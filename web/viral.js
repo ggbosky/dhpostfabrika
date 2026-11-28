@@ -86,7 +86,7 @@ function teplo(h) {
   const [a, ca] = SKALA[i - 1], [b, cb] = SKALA[i], t = omez((h - a) / (b - a));
   return [lerp(ca[0], cb[0], t), lerp(ca[1], cb[1], t), lerp(ca[2], cb[2], t)];
 }
-const TKAN = [0.93, 0.85, 0.82], RYHA = [0.55, 0.38, 0.37];
+const TKAN = [0.96, 0.74, 0.67], RYHA = [0.5, 0.24, 0.24], CEVA = [0.72, 0.28, 0.27];
 
 function sdElipsoid(x, y, z, a, b, c) {
   const k0 = Math.hypot(x / a, y / b, z / c), k1 = Math.hypot(x / (a * a), y / (b * b), z / (c * c));
@@ -95,47 +95,69 @@ function sdElipsoid(x, y, z, a, b, c) {
 const smin = (a, b, k) => { const h = omez(0.5 + (0.5 * (b - a)) / k); return lerp(b, a, h) - k * h * (1 - h); };
 const smax = (a, b, k) => -smin(-a, -b, k);
 
-// polokoule v lokálních souřadnicích: x = do strany (0 = střední rovina), y = nahoru, z = dopředu
-function sdPolokoule(x, y, z) {
-  let d = sdElipsoid(x - 0.33, y - 0.1, z + 0.03, 0.37, 0.53, 0.86);           // čelní + temenní + týlní lalok
-  d = smin(d, sdElipsoid(x - 0.31, y - 0.0, z - 0.42, 0.33, 0.43, 0.46), 0.12); // čelní lalok
-  d = smin(d, sdElipsoid(x - 0.3, y - 0.02, z + 0.6, 0.3, 0.36, 0.3), 0.1);    // týlní lalok
-  const tz = z - 0.02, ty = y + 0.3 + 0.16 * tz;                                // spánkový lalok (vpředu níž)
-  d = smin(d, sdElipsoid(x - 0.47, ty, tz, 0.225, 0.2, 0.5), 0.03);
-  d = smax(d, -(y + 0.52), 0.08);          // plošší spodní strana
-  d = smax(d, 0.01 - x, 0.02);             // rovná vnitřní stěna (podélná rýha mezi polokoulemi)
-  return d;
+// Skutečný povrch lidské kůry: FreeSurfer fsaverage5 (stejný prostor používá i Meta TRIBE v2), jednou Loop-vyhlazený.
+// Soubor: hlavička, pak pro každou polokouli základní plošky (u16), pozice v mm×100 (i16), hloubka rýh sulc (i8), zakřivení curv (i8).
+let mozekData = null;
+const nactiMozek = () => (mozekData ||= (async () => {
+  const r = await fetch("brand/mozek.bin");
+  if (!r.ok) throw new Error(`model mozku se nenačetl (${r.status})`);
+  const buf = await r.arrayBuffer(), hl = new Uint32Array(buf, 0, 4);
+  const [, nV0, nF, nV] = hl;
+  let o = 16;
+  const polokoule = [];
+  for (let h = 0; h < 2; h++) {
+    const f = new Uint16Array(buf.slice(o, o + nF * 6)); o += nF * 6;
+    const pos = new Int16Array(buf.slice(o, o + nV * 6)); o += nV * 6;
+    const sulc = new Int8Array(buf.slice(o, o + nV)); o += nV;
+    const curv = new Int8Array(buf.slice(o, o + nV)); o += nV;
+    // topologie po Loop dělení – stejné pořadí hran jako při přípravě dat
+    const hrany = new Map(); let dalsi = nV0;
+    const idx = (a, b) => { const k = a < b ? a * 65536 + b : b * 65536 + a; let i = hrany.get(k); if (i === undefined) { i = dalsi++; hrany.set(k, i); } return i; };
+    const plosky = new Uint32Array(nF * 12);
+    for (let i = 0; i < nF; i++) {
+      const a = f[i * 3], b = f[i * 3 + 1], c = f[i * 3 + 2];
+      const ab = idx(a, b), bc = idx(b, c), ca = idx(c, a);
+      plosky.set([a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca], i * 12);
+    }
+    polokoule.push({ pos, sulc, curv, plosky, n: nV });
+  }
+  return polokoule;
+})());
+
+const G = (x, y, z, cx, cy, cz, s) => Math.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / (2 * s * s));
+// oblasti podle souřadnic MNI (mm): x = vlevo/vpravo, y = vzadu/vpředu, z = dole/nahoře
+function vahyOblasti(x, y, z) {
+  const ax = Math.abs(x);
+  return {
+    zrak: G(ax, y, z, 10, -90, 4, 15) + 0.8 * G(ax, y, z, 36, -84, 0, 15) + 0.6 * krok(-72, -98, y),
+    sluch: G(ax, y, z, 54, -20, 6, 12) + 0.6 * G(ax, y, z, 60, -40, 12, 11),
+    jazyk: (x < 0 ? 1.1 : 0.35) * (G(ax, y, z, 50, 18, 10, 12) + G(ax, y, z, 56, -48, 16, 12) + 0.5 * G(ax, y, z, 60, -22, 0, 11)),
+    pozornost: G(ax, y, z, 30, -58, 54, 14) + 0.8 * G(ax, y, z, 28, -4, 58, 11) + 0.5 * G(ax, y, z, 44, 30, 30, 12),
+    emoce: G(ax, y, z, 38, 12, -30, 11) + 0.8 * G(ax, y, z, 24, 32, -20, 12) + 0.6 * G(ax, y, z, 36, 16, -2, 9),
+    pamet: G(ax, y, z, 26, -28, -18, 11) + 0.6 * G(ax, y, z, 22, -10, -28, 9),
+    drift: G(ax, y, z, 6, 52, 12, 14) + G(ax, y, z, 6, -56, 32, 13) + 0.7 * G(ax, y, z, 46, -66, 36, 11),
+  };
 }
+
+// mozeček (mm, MNI): dvě polokoule pod týlním lalokem, uprostřed vermis
 function sdMozecek(x, y, z) {
   const ax = Math.abs(x);
-  let d = sdElipsoid(ax - 0.24, y + 0.47, z + 0.56, 0.29, 0.19, 0.25);
-  return d + 0.035 * zvon(x, 0, 0.06); // vermis – mělký zářez uprostřed
+  const d = sdElipsoid(ax - 22, y + 60, z + 37, 25, 22, 15);
+  return d + 3 * zvon(x, 0, 6) - 2.5 * zvon(z + 50, 0, 6) * zvon(ax, 0, 12);
 }
 
 // paprskem ze středu najdi povrch (první průchod nulou)
-function povrch(sdf, cx, cy, cz, dx, dy, dz) {
-  let r0 = 0.17, r1 = 0;
-  for (let r = 0.2; r < 1.6; r += 0.03) { if (sdf(cx + dx * r, cy + dy * r, cz + dz * r) > 0) { r1 = r; break; } r0 = r; }
-  if (!r1) r1 = 1.6;
+function povrch(sdf, cx, cy, cz, dx, dy, dz, sk = 1) {
+  let r0 = 0.17 * sk, r1 = 0;
+  for (let r = 0.2 * sk; r < 1.6 * sk; r += 0.03 * sk) { if (sdf(cx + dx * r, cy + dy * r, cz + dz * r) > 0) { r1 = r; break; } r0 = r; }
+  if (!r1) r1 = 1.6 * sk;
   for (let i = 0; i < 10; i++) { const m = (r0 + r1) / 2; if (sdf(cx + dx * m, cy + dy * m, cz + dz * m) > 0) r1 = m; else r0 = m; }
   return (r0 + r1) / 2;
 }
-function gradient(sdf, x, y, z) {
-  const e = 0.004;
+function gradient(sdf, x, y, z, e = 0.004) {
   const gx = sdf(x + e, y, z) - sdf(x - e, y, z), gy = sdf(x, y + e, z) - sdf(x, y - e, z), gz = sdf(x, y, z + e) - sdf(x, y, z - e);
   const l = Math.hypot(gx, gy, gz) || 1;
   return [gx / l, gy / l, gz / l];
-}
-
-// závity: deformovaný šum → klikaté protáhlé hřbety s úzkými hlubokými rýhami
-function zavity(x, y, z, sid) {
-  const f = 5.4, wf = 2.3, wa = 0.6;
-  const wx = sum(x * wf + sid, y * wf, z * wf) * wa, wy = sum(x * wf, y * wf + 9, z * wf + sid) * wa, wz = sum(x * wf + 4, y * wf, z * wf - sid) * wa;
-  const n1 = Math.abs(sum(x * f + wx + sid, y * f * 1.1 + wy, z * f + wz));
-  const n2 = Math.abs(sum(x * f * 2.2 + 13, y * f * 2.2 + wy, z * f * 2.2 + wx + sid));
-  const ryha = 1 - krok(0.0, 0.15, n1), ryha2 = 1 - krok(0.0, 0.08, n2);
-  const hrbet = Math.sqrt(krok(0.0, 0.42, n1));
-  return { d: 0.024 * hrbet - 0.03 * ryha - 0.006 * ryha2 * (1 - ryha), hloubka: omez(ryha * 0.95 + 0.35 * ryha2 * (1 - ryha)) };
 }
 
 class Mozek {
@@ -169,10 +191,15 @@ class Mozek {
       sheen: 0.5, sheenRoughness: 0.6, sheenColor: new T.Color(0xffc9c0),
     });
     this.material = material;
-    this.casti = [this.hemisfera(-1), this.hemisfera(1), this.mozecek()];
-    for (const c of this.casti) this.skupina.add(c.mesh);
-    this.skupina.add(this.kmen());
-    this.skupina.position.y = 0.06;
+    const data = await nactiMozek();
+    // mm (MNI) → scéna: X = x, Y = z (nahoru), Z = y (dopředu), 1 jednotka = 100 mm, střed mozku v počátku
+    this.vnitrni = new T.Group();
+    this.vnitrni.scale.setScalar(0.01);
+    this.vnitrni.position.set(0, -0.08, 0.18);
+    this.skupina.add(this.vnitrni);
+    this.casti = [...data.map((h) => this.polokoule(h)), this.mozecek()];
+    for (const c of this.casti) this.vnitrni.add(c.mesh);
+    this.vnitrni.add(this.kmen());
     this.prebarvi();
 
     const zmena = () => {
@@ -195,76 +222,61 @@ class Mozek {
     requestAnimationFrame(this.smycka);
   }
 
-  hemisfera(strana) {
-    const T = this.T, g = new T.SphereGeometry(1, this.maly ? 180 : 380, this.maly ? 135 : 280);
-    const p = g.attributes.position, n = p.count, L = OBLASTI.length, sid = strana * 17.3;
-    const vahy = new Float32Array(n * L), skvrny = new Float32Array(n), ryhy = new Float32Array(n);
-    const cx = 0.34, cy = -0.04, cz = 0.02;
+  polokoule(h) {
+    const T = this.T, n = h.n, L = OBLASTI.length;
+    const p = new Float32Array(n * 3), vahy = new Float32Array(n * L), skvrny = new Float32Array(n), ryhy = new Float32Array(n), cevy = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      const dx = p.getX(i), dy = p.getY(i), dz = p.getZ(i);
-      const r = povrch(sdPolokoule, cx, cy, cz, dx, dy, dz);
-      let x = cx + dx * r, y = cy + dy * r, z = cz + dz * r;
-      const [nx, ny, nz] = gradient(sdPolokoule, x, y, z);
-      const stena = krok(0.06, 0.0, x) * krok(-0.2, 0.3, nx * -1 + 0.3); // vnitřní stěna má jemnější závity
-      const zv = zavity(x, y, z, sid);
-      // centrální rýha (Rolandova): z vrcholu šikmo dolů k Sylviově rýze
-      const zc = -0.08 + 0.32 * (0.45 - y);
-      const centr = zvon(z - zc, 0, 0.022) * krok(-0.15, 0.1, y) * krok(0.1, 0.3, x);
-      const d = zv.d * (1 - 0.55 * stena) - 0.03 * centr;
-      x += nx * d; y += ny * d; z += nz * d;
-      p.setXYZ(i, x * strana, y, z);
-      ryhy[i] = omez(zv.hloubka * (1 - 0.4 * stena) + centr);
-      // „fMRI“ skvrny: shluky aktivace přes několik závitů
-      skvrny[i] = krok(-0.05, 0.45, sum(x * 2.3 + 30, y * 2.3, z * 2.3 + sid) + 0.4 * sum(x * 5 + 3, y * 5, z * 5));
-      const lat = krok(0.38, 0.6, x), med = krok(0.12, 0.03, x), spod = krok(-0.2, -0.45, y);
-      const w = {
-        zrak: krok(-0.5, -0.82, z) + 0.6 * med * krok(-0.35, -0.7, z),
-        sluch: lat * zvon(y, -0.2, 0.1) * zvon(z, 0.08, 0.3),
-        jazyk: lat * (zvon(z, 0.48, 0.13) * zvon(y, -0.05, 0.14) + zvon(z, -0.22, 0.14) * zvon(y, -0.12, 0.13)) * (strana < 0 ? 1.1 : 0.35),
-        pozornost: krok(0.2, 0.42, y) * (zvon(z, -0.28, 0.2) + 0.8 * zvon(z, 0.3, 0.13)) + 0.5 * lat * zvon(z, 0.45, 0.15) * zvon(y, 0.15, 0.12),
-        emoce: spod * (zvon(z, 0.52, 0.12) * krok(0.3, 0.5, x) + zvon(z, 0.6, 0.14) * krok(0.45, 0.2, x)),
-        pamet: spod * krok(0.55, 0.3, x) * zvon(z, 0.0, 0.25),
-        drift: med * (zvon(z, 0.58, 0.18) * krok(-0.1, 0.15, y) + zvon(z, -0.38, 0.15) * krok(-0.05, 0.2, y)) + lat * zvon(y, 0.2, 0.1) * zvon(z, -0.42, 0.1),
-      };
+      const x = h.pos[i * 3] / 100, y = h.pos[i * 3 + 1] / 100, z = h.pos[i * 3 + 2] / 100;
+      p[i * 3] = -x; p[i * 3 + 1] = z; p[i * 3 + 2] = y; // pravotočivě: levá polokoule je při pohledu zepředu vpravo
+      const su = h.sulc[i] / 70, cu = h.curv[i] / 300;
+      ryhy[i] = omez(krok(-0.25, 1.0, su) * 0.8 + krok(0.0, 0.2, cu) * 0.5);
+      skvrny[i] = krok(-0.05, 0.45, sum(x * 0.055 + 30, y * 0.055, z * 0.055) + 0.4 * sum(x * 0.12 + 3, y * 0.12, z * 0.12));
+      // drobné cévy na hřbetech závitů
+      cevy[i] = (1 - krok(0.0, 0.05, Math.abs(sum(x * 0.035 + 5, y * 0.035, z * 0.035) + 0.3 * sum(x * 0.09, y * 0.09 + 7, z * 0.09)))) * (1 - krok(-0.2, 0.3, su)) * 0.28;
+      const w = vahyOblasti(x, y, z);
       OBLASTI.forEach((o, j) => { vahy[i * L + j] = omez(w[o.k]); });
     }
-    if (strana < 0) g.index.array.reverse(); // zrcadlení otočí plošky – vrátit orientaci
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.BufferAttribute(p, 3));
+    g.setIndex(new T.BufferAttribute(h.plosky, 1));
     g.computeVertexNormals();
     g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3), 3));
-    return { mesh: new T.Mesh(g, this.material()), vahy, skvrny, ryhy, n };
+    return { mesh: new T.Mesh(g, this.material()), vahy, skvrny, ryhy, cevy, n };
   }
 
   mozecek() {
-    const T = this.T, g = new T.SphereGeometry(1, this.maly ? 90 : 160, this.maly ? 70 : 120);
+    const T = this.T, g = new T.SphereGeometry(1, this.maly ? 110 : 200, this.maly ? 80 : 150);
     const p = g.attributes.position, n = p.count, L = OBLASTI.length;
     const vahy = new Float32Array(n * L), skvrny = new Float32Array(n), ryhy = new Float32Array(n);
-    const cx = 0, cy = -0.47, cz = -0.55;
+    const cx = 0, cy = -62, cz = -38;
     for (let i = 0; i < n; i++) {
       const dx = p.getX(i), dy = p.getY(i), dz = p.getZ(i);
-      const r = povrch(sdMozecek, cx, cy, cz, dx, dy, dz);
-      let x = cx + dx * r, y = cy + dy * r, z = cz + dz * r;
-      const [nx, ny, nz] = gradient(sdMozecek, x, y, z);
-      // folia: husté souběžné oblouky
-      const s = Math.atan2(y - cy - 0.12, z - cz) * 17 + sum(x * 2.5, y * 2.5, z * 2.5) * 1.2;
-      const ryha = 1 - krok(0.0, 0.3, Math.abs(Math.sin(s)));
-      const dd = 0.008 * Math.sqrt(krok(0, 0.6, Math.abs(Math.sin(s)))) - 0.014 * ryha;
+      // scéna: X = x, Y = z, Z = y → směr ze středu v mm
+      const r = povrch(sdMozecek, cx, cy, cz, -dx, dz, dy, 100);
+      let x = cx - dx * r, y = cy + dz * r, z = cz + dy * r;
+      const [nx, ny, nz] = gradient(sdMozecek, x, y, z, 0.4);
+      // folia: husté souběžné oblouky kolem příčné osy
+      const s = Math.atan2(z + 32, y + 52) * 32 + sum(x * 0.05, y * 0.05, z * 0.05) * 2.5;
+      const ryha = 1 - krok(0.0, 0.32, Math.abs(Math.sin(s)));
+      const dd = 0.6 * Math.sqrt(krok(0, 0.7, Math.abs(Math.sin(s)))) - 1.4 * ryha;
       x += nx * dd; y += ny * dd; z += nz * dd;
-      p.setXYZ(i, x, y, z);
-      ryhy[i] = ryha * 0.8;
-      skvrny[i] = krok(-0.1, 0.4, sum(x * 3 + 50, y * 3, z * 3));
-      vahy[i * L] = 0.12; vahy[i * L + 3] = 0.1; // trochu zraku a pozornosti (koordinace pohybu očí)
+      p.setXYZ(i, -x, z, y);
+      ryhy[i] = 0.3 + ryha * 0.7;
+      skvrny[i] = krok(-0.1, 0.4, sum(x * 0.04 + 50, y * 0.04, z * 0.04));
+      vahy[i * L] = 0.12; vahy[i * L + 3] = 0.1;
     }
     g.computeVertexNormals();
     g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3), 3));
-    return { mesh: new T.Mesh(g, this.material()), vahy, skvrny, ryhy, n };
+    return { mesh: new T.Mesh(g, this.material()), vahy, skvrny, ryhy, cevy: null, n };
   }
 
   kmen() {
     const T = this.T;
-    const profil = [[0.001, -0.18], [0.12, -0.2], [0.135, -0.3], [0.17, -0.42], [0.16, -0.52], [0.11, -0.6], [0.09, -0.78], [0.07, -0.92], [0.001, -0.93]]
+    // střední mozek → Varolův most → prodloužená mícha (mm, osa dolů a mírně dozadu)
+    const profil = [[0.1, 2], [11, 0], [13, -8], [17, -18], [17.5, -26], [13, -34], [10, -42], [8.5, -56], [7.5, -64], [0.1, -65]]
       .map(([r, y]) => new T.Vector2(r, y));
-    const m = new T.Mesh(new T.LatheGeometry(profil, 48), new T.MeshPhysicalMaterial({ color: 0xd9a79c, roughness: 0.55, clearcoat: 0.25, sheen: 0.4, sheenColor: new T.Color(0xffc9c0) }));
-    m.position.set(0, 0, -0.2); m.rotation.x = 0.32; m.scale.set(1, 1, 0.85);
+    const m = new T.Mesh(new T.LatheGeometry(profil, 56), new T.MeshPhysicalMaterial({ color: 0xc98476, roughness: 0.5, clearcoat: 0.3, sheen: 0.5, sheenColor: new T.Color(0xffc9c0) }));
+    m.position.set(0, -6, -20); m.rotation.x = -0.38; m.scale.set(1, 1, 0.85);
     return m;
   }
 
@@ -284,6 +296,8 @@ class Mozek {
         h = omez(h);
         const tm = c.ryhy[i], ao = 1 - 0.18 * tm;
         let R = lerp(TKAN[0], RYHA[0], tm), G = lerp(TKAN[1], RYHA[1], tm), B = lerp(TKAN[2], RYHA[2], tm);
+        const cv = c.cevy ? c.cevy[i] : 0;
+        if (cv > 0) { R = lerp(R, CEVA[0], cv); G = lerp(G, CEVA[1], cv); B = lerp(B, CEVA[2], cv); }
         const viditelnost = krok(0.08, 0.28, h) * (zv >= 0 ? 1 : 0.92);
         if (viditelnost > 0) {
           const [hr, hg, hb] = teplo(h);
