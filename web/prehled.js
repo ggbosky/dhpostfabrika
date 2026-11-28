@@ -52,6 +52,7 @@ function vykresli() {
           <button type="button" class="btn small ghost" data-plan-novy="">+ Přidat</button>
         </div>
       </div>
+      <div class="card ph-cela" id="phViral"></div>
       <div class="card ai-karta ph-sirsi">
         <h2>📅 Dnes v historii</h2>
         <p style="margin:0 0 4px">Co se v hokeji stalo <b>${den}</b> v minulých letech? AI to najde i se zdroji – hotový tip na „Dnes před X lety“.</p>
@@ -74,6 +75,7 @@ function vykresli() {
   vyplnKoncepty();
   vyplnPlan();
   vyplnStatistiky();
+  window.DHViral?.vyplnPrehled();
 }
 
 function vyplnStatistiky() {
