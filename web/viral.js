@@ -22,13 +22,20 @@ const INLINE_MAX = 14 * 1024 * 1024;   // větší soubory jdou přes Gemini Fil
 const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js";
 
 const OBLASTI = [
-  { k: "zrak", nazev: "Zraková kůra", en: "Visual Cortex", popis: "dění v obraze, pohyb, kontrast, tváře" },
-  { k: "sluch", nazev: "Sluchová kůra", en: "Auditory Cortex", popis: "zvuk, hudba, hlas, dynamika" },
-  { k: "jazyk", nazev: "Jazyková síť", en: "Language Network", popis: "mluvené slovo a text na obrazovce" },
-  { k: "pozornost", nazev: "Řízení pozornosti", en: "Attention Control", popis: "překvapení, napětí, otázky, změny" },
-  { k: "emoce", nazev: "Emoce", en: "Amygdala", popis: "silné emoce, konflikt, humor, nostalgie" },
-  { k: "pamet", nazev: "Paměť", en: "Hippocampus", popis: "příběh, zapamatovatelnost, známé tváře" },
-  { k: "drift", nazev: "Odbíhání myšlenek", en: "Focus Drift", popis: "nuda, opakování – čím víc, tím hůř", zle: true },
+  { k: "zrak", nazev: "Zraková kůra", en: "Visual Cortex", ik: "👁️", cil: [55, 85], popis: "dění v obraze, pohyb, kontrast, tváře",
+    tip: "Víc dění v obraze: střih každé 1–2 s, přiblížení, pohyb kamery a tvář hned v prvním záběru.", ok: "Obraz drží oči – udrž tempo i ve druhé polovině." },
+  { k: "sluch", nazev: "Sluchová kůra", en: "Auditory Cortex", ik: "👂", cil: [45, 80], popis: "zvuk, hudba, hlas, dynamika",
+    tip: "Výraznější zvuk: hudba s nástupem, efekty na střizích, hlas hned od 0:00 – žádné ticho na začátku.", ok: "Zvuk táhne – hlídej, ať hudba nepřebíjí hlas." },
+  { k: "jazyk", nazev: "Jazyková síť", en: "Language Network", ik: "💬", cil: [40, 75], popis: "mluvené slovo a text na obrazovce",
+    tip: "Chybí silná věta: otázka nebo tvrzení v prvních 2 s, titulky a krátký text na obrazovce.", ok: "Slovo a text fungují – drž věty krátké." },
+  { k: "pozornost", nazev: "Řízení pozornosti", en: "Attention Control", ik: "🎯", cil: [60, 90], popis: "překvapení, napětí, otázky, změny",
+    tip: "Otevři smyčku: nečekaný detail nebo otázka v 1. vteřině a slib, co divák uvidí na konci.", ok: "Napětí drží – nech odpověď až na konec." },
+  { k: "emoce", nazev: "Emoce", en: "Amygdala", ik: "❤️", cil: [50, 85], popis: "silné emoce, konflikt, humor, nostalgie",
+    tip: "Ukaž emoci: reakce lidí, dramatický moment, gradující hudba nebo osobní příběh hráče.", ok: "Emoce zabírá – postav na ní i konec videa." },
+  { k: "pamet", nazev: "Paměť", en: "Hippocampus", ik: "🧩", cil: [45, 80], popis: "příběh, zapamatovatelnost, známé tváře",
+    tip: "Dej tomu příběh a kotvu: konkrétní jméno, číslo, datum – něco, co si divák zapamatuje a řekne dál.", ok: "Je si co zapamatovat – zakonči to jednou silnou větou." },
+  { k: "drift", nazev: "Odbíhání myšlenek", en: "Focus Drift", ik: "💤", cil: [0, 35], popis: "nuda, opakování – čím víc, tím hůř", zle: true,
+    tip: "Vyhoď hluchá místa: statické záběry a opakování zkrať, každé 3–4 s musí přijít nová informace.", ok: "Video nenudí – divák nemá kdy odbíhat." },
 ];
 const PLATFORMY = { reels: "Instagram Reels", shorts: "YouTube Shorts", tiktok: "TikTok", uvod: "úvod dlouhého YouTube videa" };
 
@@ -66,22 +73,77 @@ const zvon = (x, stred, sirka) => Math.exp(-(((x - stred) / sirka) ** 2));
 const krok = (a, b, x) => { const t = omez((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // =================================================================== 3D mozek ==
+// Tvar se skládá ze „signed distance“ funkcí (elipsoidy laloků spojené hladkým sjednocením → Sylviova rýha),
+// povrch se najde paprskem ze středu polokoule a pak se do něj vyryjí závity (gyri) a rýhy (sulci) z deformovaného šumu.
 let threeSlib = null;
 const three = () => (threeSlib ||= import(THREE_URL));
 
-// barevná škála: šedobílá kůra → lososová → červená → oranžová → žlutá (jako „heatmapa“ fMRI)
-const SKALA = [[0, [0.90, 0.87, 0.86]], [0.22, [0.96, 0.66, 0.57]], [0.45, [0.91, 0.33, 0.22]], [0.7, [1.0, 0.62, 0.05]], [1, [1.0, 0.95, 0.62]]];
-function barva(h, out, o) {
+const sRGB = (c) => c * c; // vertex barvy se v three.js berou lineárně (≈ gama 2)
+// „teplo“ aktivace: tmavě červená → červená → oranžová → žlutá → světle žlutá
+const SKALA = [[0, [0.62, 0.08, 0.1]], [0.3, [0.9, 0.24, 0.16]], [0.55, [1.0, 0.5, 0.1]], [0.8, [1.0, 0.8, 0.18]], [1, [1.0, 0.96, 0.66]]];
+function teplo(h) {
   let i = 1; while (i < SKALA.length - 1 && h > SKALA[i][0]) i++;
   const [a, ca] = SKALA[i - 1], [b, cb] = SKALA[i], t = omez((h - a) / (b - a));
-  out[o] = lerp(ca[0], cb[0], t); out[o + 1] = lerp(ca[1], cb[1], t); out[o + 2] = lerp(ca[2], cb[2], t);
+  return [lerp(ca[0], cb[0], t), lerp(ca[1], cb[1], t), lerp(ca[2], cb[2], t)];
+}
+const TKAN = [0.93, 0.85, 0.82], RYHA = [0.55, 0.38, 0.37];
+
+function sdElipsoid(x, y, z, a, b, c) {
+  const k0 = Math.hypot(x / a, y / b, z / c), k1 = Math.hypot(x / (a * a), y / (b * b), z / (c * c));
+  return k1 ? (k0 * (k0 - 1)) / k1 : -Math.min(a, b, c);
+}
+const smin = (a, b, k) => { const h = omez(0.5 + (0.5 * (b - a)) / k); return lerp(b, a, h) - k * h * (1 - h); };
+const smax = (a, b, k) => -smin(-a, -b, k);
+
+// polokoule v lokálních souřadnicích: x = do strany (0 = střední rovina), y = nahoru, z = dopředu
+function sdPolokoule(x, y, z) {
+  let d = sdElipsoid(x - 0.33, y - 0.1, z + 0.03, 0.37, 0.53, 0.86);           // čelní + temenní + týlní lalok
+  d = smin(d, sdElipsoid(x - 0.31, y - 0.0, z - 0.42, 0.33, 0.43, 0.46), 0.12); // čelní lalok
+  d = smin(d, sdElipsoid(x - 0.3, y - 0.02, z + 0.6, 0.3, 0.36, 0.3), 0.1);    // týlní lalok
+  const tz = z - 0.02, ty = y + 0.3 + 0.16 * tz;                                // spánkový lalok (vpředu níž)
+  d = smin(d, sdElipsoid(x - 0.47, ty, tz, 0.225, 0.2, 0.5), 0.03);
+  d = smax(d, -(y + 0.52), 0.08);          // plošší spodní strana
+  d = smax(d, 0.01 - x, 0.02);             // rovná vnitřní stěna (podélná rýha mezi polokoulemi)
+  return d;
+}
+function sdMozecek(x, y, z) {
+  const ax = Math.abs(x);
+  let d = sdElipsoid(ax - 0.24, y + 0.47, z + 0.56, 0.29, 0.19, 0.25);
+  return d + 0.035 * zvon(x, 0, 0.06); // vermis – mělký zářez uprostřed
+}
+
+// paprskem ze středu najdi povrch (první průchod nulou)
+function povrch(sdf, cx, cy, cz, dx, dy, dz) {
+  let r0 = 0.17, r1 = 0;
+  for (let r = 0.2; r < 1.6; r += 0.03) { if (sdf(cx + dx * r, cy + dy * r, cz + dz * r) > 0) { r1 = r; break; } r0 = r; }
+  if (!r1) r1 = 1.6;
+  for (let i = 0; i < 10; i++) { const m = (r0 + r1) / 2; if (sdf(cx + dx * m, cy + dy * m, cz + dz * m) > 0) r1 = m; else r0 = m; }
+  return (r0 + r1) / 2;
+}
+function gradient(sdf, x, y, z) {
+  const e = 0.004;
+  const gx = sdf(x + e, y, z) - sdf(x - e, y, z), gy = sdf(x, y + e, z) - sdf(x, y - e, z), gz = sdf(x, y, z + e) - sdf(x, y, z - e);
+  const l = Math.hypot(gx, gy, gz) || 1;
+  return [gx / l, gy / l, gz / l];
+}
+
+// závity: deformovaný šum → klikaté protáhlé hřbety s úzkými hlubokými rýhami
+function zavity(x, y, z, sid) {
+  const f = 5.4, wf = 2.3, wa = 0.6;
+  const wx = sum(x * wf + sid, y * wf, z * wf) * wa, wy = sum(x * wf, y * wf + 9, z * wf + sid) * wa, wz = sum(x * wf + 4, y * wf, z * wf - sid) * wa;
+  const n1 = Math.abs(sum(x * f + wx + sid, y * f * 1.1 + wy, z * f + wz));
+  const n2 = Math.abs(sum(x * f * 2.2 + 13, y * f * 2.2 + wy, z * f * 2.2 + wx + sid));
+  const ryha = 1 - krok(0.0, 0.15, n1), ryha2 = 1 - krok(0.0, 0.08, n2);
+  const hrbet = Math.sqrt(krok(0.0, 0.42, n1));
+  return { d: 0.024 * hrbet - 0.03 * ryha - 0.006 * ryha2 * (1 - ryha), hloubka: omez(ryha * 0.95 + 0.35 * ryha2 * (1 - ryha)) };
 }
 
 class Mozek {
   constructor(hostitel, { maly = false } = {}) {
     this.host = hostitel; this.maly = maly; this.cil = Object.fromEntries(OBLASTI.map((o) => [o.k, 0.25]));
-    this.akt = { ...this.cil }; this.klid = true; this.rot = { x: 0.16, y: 0 }; this.tah = null; this.hotovo = false;
-    this.pripravit().catch((e) => { this.host.innerHTML = `<p class="muted vp-bez3d">3D mozek se nepodařilo načíst (${esc(e.message)}).</p>`; });
+    this.akt = { ...this.cil }; this.klid = true; this.rot = { x: 0.18, y: -0.35 }; this.cilRot = null;
+    this.tah = null; this.hotovo = false; this.otacet = true; this.zvyraznena = null; this.zmena = true;
+    this.pripravit().catch((e) => { console.error(e); this.host.innerHTML = `<p class="muted vp-bez3d">3D mozek se nepodařilo načíst (${esc(e.message)}).</p>`; });
   }
 
   async pripravit() {
@@ -92,22 +154,26 @@ class Mozek {
     this.host.appendChild(platno);
     const r = this.r = new T.WebGLRenderer({ canvas: platno, antialias: true, alpha: true });
     r.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
     this.scena = new T.Scene();
     this.kamera = new T.PerspectiveCamera(30, 1, 0.1, 50);
-    this.kamera.position.set(0, 0.02, 4.15);
-    this.scena.add(new T.HemisphereLight(0xffffff, 0x3a2020, 1.25));
-    const sv = new T.DirectionalLight(0xffffff, 1.7); sv.position.set(1.5, 2.5, 4); this.scena.add(sv);
-    const zad = new T.DirectionalLight(0xff4a3a, 0.9); zad.position.set(-2, 0.5, -4); this.scena.add(zad);
+    this.kamera.position.set(0, 0.0, this.maly ? 3.9 : 4.0);
+    this.scena.add(new T.HemisphereLight(0xfff4f0, 0x2a1414, 1.1));
+    const klic = new T.DirectionalLight(0xffffff, 2.2); klic.position.set(2, 3, 4); this.scena.add(klic);
+    const vypln = new T.DirectionalLight(0xffe2d8, 0.7); vypln.position.set(-3, 0.5, 2); this.scena.add(vypln);
+    const kontra = new T.DirectionalLight(0xff5a3c, 1.6); kontra.position.set(0, 1.5, -4); this.scena.add(kontra);
     this.skupina = new T.Group(); this.scena.add(this.skupina);
 
-    this.casti = [];
-    for (const strana of [-1, 1]) this.casti.push(this.hemisfera(strana));
-    this.casti.push(this.mozecek());
-    const kmen = new T.Mesh(new T.CylinderGeometry(0.12, 0.08, 0.62, 24),
-      new T.MeshStandardMaterial({ color: 0xf08f6e, roughness: 0.6 }));
-    kmen.position.set(0, -0.62, -0.18); kmen.rotation.x = 0.28; this.skupina.add(kmen);
+    const material = () => new T.MeshPhysicalMaterial({
+      vertexColors: true, roughness: 0.52, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.45,
+      sheen: 0.5, sheenRoughness: 0.6, sheenColor: new T.Color(0xffc9c0),
+    });
+    this.material = material;
+    this.casti = [this.hemisfera(-1), this.hemisfera(1), this.mozecek()];
     for (const c of this.casti) this.skupina.add(c.mesh);
-    this.prebarvi(true);
+    this.skupina.add(this.kmen());
+    this.skupina.position.y = 0.06;
+    this.prebarvi();
 
     const zmena = () => {
       const w = this.host.clientWidth || 300, h = this.host.clientHeight || w * 0.8;
@@ -115,11 +181,11 @@ class Mozek {
     };
     this.ro = new ResizeObserver(zmena); this.ro.observe(this.host); zmena();
 
-    platno.addEventListener("pointerdown", (e) => { this.tah = { x: e.clientX, y: e.clientY, rx: this.rot.x, ry: this.rot.y }; platno.setPointerCapture(e.pointerId); });
+    platno.addEventListener("pointerdown", (e) => { this.tah = { x: e.clientX, y: e.clientY, rx: this.rot.x, ry: this.rot.y }; this.cilRot = null; platno.setPointerCapture(e.pointerId); });
     platno.addEventListener("pointermove", (e) => {
       if (!this.tah) return;
       this.rot.y = this.tah.ry + (e.clientX - this.tah.x) * 0.01;
-      this.rot.x = omez(this.tah.rx + (e.clientY - this.tah.y) * 0.01, -1.2, 1.2);
+      this.rot.x = omez(this.tah.rx + (e.clientY - this.tah.y) * 0.01, -1.4, 1.5);
       this.posledniTah = performance.now();
     });
     const pust = () => { this.tah = null; };
@@ -129,77 +195,102 @@ class Mozek {
     requestAnimationFrame(this.smycka);
   }
 
-  // jedna polokoule: deformovaná koule se závity (gyri), rýhami (sulci) a Sylviovou rýhou
   hemisfera(strana) {
-    const T = this.T, g = new T.SphereGeometry(1, this.maly ? 130 : 240, this.maly ? 100 : 190);
-    const p = g.attributes.position, n = p.count;
-    const vahy = new Float32Array(n * OBLASTI.length), skvrny = new Float32Array(n), ryhy = new Float32Array(n);
+    const T = this.T, g = new T.SphereGeometry(1, this.maly ? 180 : 380, this.maly ? 135 : 280);
+    const p = g.attributes.position, n = p.count, L = OBLASTI.length, sid = strana * 17.3;
+    const vahy = new Float32Array(n * L), skvrny = new Float32Array(n), ryhy = new Float32Array(n);
+    const cx = 0.34, cy = -0.04, cz = 0.02;
     for (let i = 0; i < n; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const m = x * strana; // >0 = vnější (laterální) strana
-      let X = m < 0 ? x * 0.13 : x * 0.58, Y = y * 0.6, Z = z * 0.86;
-      if (y < 0) Y *= 0.82 + 0.18 * (1 + y);                        // plošší spodek
-      if (z < 0) { X *= 1 - 0.18 * (-z) ** 2; Y *= 1 - 0.12 * (-z) ** 2; } // zúžený týlní lalok
-      Y += 0.06 * zvon(y, -0.55, 0.3) * krok(0.2, 0.7, m) * zvon(z, 0.1, 0.45); // spánkový lalok
-      // závity a rýhy: hluboké rýhy tam, kde šum prochází nulou
-      // závity: zaoblené hřbety, mezi nimi úzké rýhy (kde šum prochází nulou)
-      const a = Math.abs(sum(x * 2.7 + 7 * strana, y * 2.9, z * 2.5));
-      const b = Math.abs(sum(x * 5.4 + 3, y * 5.4, z * 5.0 + 11 * strana));
-      let d = 0.034 * Math.sqrt(krok(0.0, 0.3, a)) + 0.012 * krok(0.0, 0.35, b) - 0.03;
-      const sylvius = zvon(y - (-0.12 + 0.32 * z), 0, 0.09) * krok(0.25, 0.6, m) * krok(-0.5, 0.2, z);
-      d -= 0.045 * sylvius;
-      const delka = Math.hypot(X, Y, Z) || 1;
-      X += (X / delka) * d; Y += (Y / delka) * d; Z += (Z / delka) * d;
-      p.setXYZ(i, X + strana * 0.137, Y + 0.08, Z);
-      ryhy[i] = omez(1 - (d + 0.03) / 0.04) * 0.7 + sylvius * 0.3;
-      skvrny[i] = krok(-0.15, 0.35, sum(x * 2.4 + 20, y * 2.4, z * 2.4 + 5 * strana));
-      const lat = krok(0.1, 0.6, m), med = krok(0.0, -0.5, m);
+      const dx = p.getX(i), dy = p.getY(i), dz = p.getZ(i);
+      const r = povrch(sdPolokoule, cx, cy, cz, dx, dy, dz);
+      let x = cx + dx * r, y = cy + dy * r, z = cz + dz * r;
+      const [nx, ny, nz] = gradient(sdPolokoule, x, y, z);
+      const stena = krok(0.06, 0.0, x) * krok(-0.2, 0.3, nx * -1 + 0.3); // vnitřní stěna má jemnější závity
+      const zv = zavity(x, y, z, sid);
+      // centrální rýha (Rolandova): z vrcholu šikmo dolů k Sylviově rýze
+      const zc = -0.08 + 0.32 * (0.45 - y);
+      const centr = zvon(z - zc, 0, 0.022) * krok(-0.15, 0.1, y) * krok(0.1, 0.3, x);
+      const d = zv.d * (1 - 0.55 * stena) - 0.03 * centr;
+      x += nx * d; y += ny * d; z += nz * d;
+      p.setXYZ(i, x * strana, y, z);
+      ryhy[i] = omez(zv.hloubka * (1 - 0.4 * stena) + centr);
+      // „fMRI“ skvrny: shluky aktivace přes několik závitů
+      skvrny[i] = krok(-0.05, 0.45, sum(x * 2.3 + 30, y * 2.3, z * 2.3 + sid) + 0.4 * sum(x * 5 + 3, y * 5, z * 5));
+      const lat = krok(0.38, 0.6, x), med = krok(0.12, 0.03, x), spod = krok(-0.2, -0.45, y);
       const w = {
-        zrak: krok(0.4, 0.85, -z),
-        sluch: lat * zvon(y, -0.28, 0.3) * zvon(z, 0.05, 0.45),
-        jazyk: lat * zvon(y, -0.05, 0.38) * zvon(z, 0.2, 0.5) * (strana < 0 ? 1 : 0.35),
-        pozornost: krok(0.15, 0.6, y) * (zvon(z, 0.5, 0.3) + zvon(z, -0.25, 0.3)) * (0.5 + 0.5 * lat),
-        emoce: krok(0.3, 0.7, -y) * zvon(z, 0.35, 0.3),
-        pamet: krok(0.25, 0.6, -y) * (med + 0.4 * lat) * zvon(z, 0.0, 0.4),
-        drift: (med * (zvon(z, 0.6, 0.3) + zvon(z, -0.35, 0.3)) + 0.4 * lat * zvon(y, 0.35, 0.3) * zvon(z, -0.35, 0.25)),
+        zrak: krok(-0.5, -0.82, z) + 0.6 * med * krok(-0.35, -0.7, z),
+        sluch: lat * zvon(y, -0.2, 0.1) * zvon(z, 0.08, 0.3),
+        jazyk: lat * (zvon(z, 0.48, 0.13) * zvon(y, -0.05, 0.14) + zvon(z, -0.22, 0.14) * zvon(y, -0.12, 0.13)) * (strana < 0 ? 1.1 : 0.35),
+        pozornost: krok(0.2, 0.42, y) * (zvon(z, -0.28, 0.2) + 0.8 * zvon(z, 0.3, 0.13)) + 0.5 * lat * zvon(z, 0.45, 0.15) * zvon(y, 0.15, 0.12),
+        emoce: spod * (zvon(z, 0.52, 0.12) * krok(0.3, 0.5, x) + zvon(z, 0.6, 0.14) * krok(0.45, 0.2, x)),
+        pamet: spod * krok(0.55, 0.3, x) * zvon(z, 0.0, 0.25),
+        drift: med * (zvon(z, 0.58, 0.18) * krok(-0.1, 0.15, y) + zvon(z, -0.38, 0.15) * krok(-0.05, 0.2, y)) + lat * zvon(y, 0.2, 0.1) * zvon(z, -0.42, 0.1),
       };
-      OBLASTI.forEach((o, j) => { vahy[i * OBLASTI.length + j] = omez(w[o.k]); });
+      OBLASTI.forEach((o, j) => { vahy[i * L + j] = omez(w[o.k]); });
     }
+    if (strana < 0) g.index.array.reverse(); // zrcadlení otočí plošky – vrátit orientaci
     g.computeVertexNormals();
     g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3), 3));
-    const mesh = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.02 }));
-    return { mesh, vahy, skvrny, ryhy, n };
+    return { mesh: new T.Mesh(g, this.material()), vahy, skvrny, ryhy, n };
   }
 
   mozecek() {
-    const T = this.T, g = new T.SphereGeometry(1, 80, 60), p = g.attributes.position, n = p.count;
-    const vahy = new Float32Array(n * OBLASTI.length), skvrny = new Float32Array(n), ryhy = new Float32Array(n);
+    const T = this.T, g = new T.SphereGeometry(1, this.maly ? 90 : 160, this.maly ? 70 : 120);
+    const p = g.attributes.position, n = p.count, L = OBLASTI.length;
+    const vahy = new Float32Array(n * L), skvrny = new Float32Array(n), ryhy = new Float32Array(n);
+    const cx = 0, cy = -0.47, cz = -0.55;
     for (let i = 0; i < n; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const d = 0.018 * Math.sin(y * 30 + sum(x * 3, y * 3, z * 3) * 3);
-      p.setXYZ(i, x * (0.5 + d), y * (0.25 + d) - 0.4, z * (0.3 + d) - 0.62);
-      ryhy[i] = d < 0 ? 0.6 : 0;
+      const dx = p.getX(i), dy = p.getY(i), dz = p.getZ(i);
+      const r = povrch(sdMozecek, cx, cy, cz, dx, dy, dz);
+      let x = cx + dx * r, y = cy + dy * r, z = cz + dz * r;
+      const [nx, ny, nz] = gradient(sdMozecek, x, y, z);
+      // folia: husté souběžné oblouky
+      const s = Math.atan2(y - cy - 0.12, z - cz) * 17 + sum(x * 2.5, y * 2.5, z * 2.5) * 1.2;
+      const ryha = 1 - krok(0.0, 0.3, Math.abs(Math.sin(s)));
+      const dd = 0.008 * Math.sqrt(krok(0, 0.6, Math.abs(Math.sin(s)))) - 0.014 * ryha;
+      x += nx * dd; y += ny * dd; z += nz * dd;
+      p.setXYZ(i, x, y, z);
+      ryhy[i] = ryha * 0.8;
       skvrny[i] = krok(-0.1, 0.4, sum(x * 3 + 50, y * 3, z * 3));
-      vahy[i * OBLASTI.length] = 0.35; // trochu zraku/pohybu
+      vahy[i * L] = 0.12; vahy[i * L + 3] = 0.1; // trochu zraku a pozornosti (koordinace pohybu očí)
     }
     g.computeVertexNormals();
     g.setAttribute("color", new T.BufferAttribute(new Float32Array(n * 3), 3));
-    return { mesh: new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), vahy, skvrny, ryhy, n };
+    return { mesh: new T.Mesh(g, this.material()), vahy, skvrny, ryhy, n };
+  }
+
+  kmen() {
+    const T = this.T;
+    const profil = [[0.001, -0.18], [0.12, -0.2], [0.135, -0.3], [0.17, -0.42], [0.16, -0.52], [0.11, -0.6], [0.09, -0.78], [0.07, -0.92], [0.001, -0.93]]
+      .map(([r, y]) => new T.Vector2(r, y));
+    const m = new T.Mesh(new T.LatheGeometry(profil, 48), new T.MeshPhysicalMaterial({ color: 0xd9a79c, roughness: 0.55, clearcoat: 0.25, sheen: 0.4, sheenColor: new T.Color(0xffc9c0) }));
+    m.position.set(0, 0, -0.2); m.rotation.x = 0.32; m.scale.set(1, 1, 0.85);
+    return m;
   }
 
   prebarvi() {
-    const akt = OBLASTI.map((o) => omez(this.akt[o.k] ?? 0));
-    const pr = prumer(akt);
+    const akt = OBLASTI.map((o) => omez(this.akt[o.k] ?? 0)), pr = prumer(akt), L = OBLASTI.length;
+    const zv = this.zvyraznena ? OBLASTI.findIndex((o) => o.k === this.zvyraznena) : -1;
     for (const c of this.casti) {
-      const barvy = c.mesh.geometry.attributes.color.array, L = OBLASTI.length;
+      const barvy = c.mesh.geometry.attributes.color.array;
       for (let i = 0; i < c.n; i++) {
-        let h = 0;
-        for (let j = 0; j < L; j++) h += c.vahy[i * L + j] * akt[j];
-        const s = c.skvrny[i];
-        h = omez((h * 1.45 + 0.75 * pr) * (0.3 + 0.95 * s) - 0.04);
-        barva(h, barvy, i * 3);
-        const tm = 1 - 0.2 * c.ryhy[i];
-        barvy[i * 3] *= tm; barvy[i * 3 + 1] *= tm; barvy[i * 3 + 2] *= tm;
+        let h;
+        if (zv >= 0) h = c.vahy[i * L + zv] * (0.45 + 0.75 * akt[zv]) * (0.55 + 0.6 * c.skvrny[i]);
+        else {
+          h = 0;
+          for (let j = 0; j < L; j++) h += c.vahy[i * L + j] * akt[j];
+          h = (h * 1.5 + 0.45 * pr) * (0.15 + 1.0 * c.skvrny[i]) - 0.06;
+        }
+        h = omez(h);
+        const tm = c.ryhy[i], ao = 1 - 0.18 * tm;
+        let R = lerp(TKAN[0], RYHA[0], tm), G = lerp(TKAN[1], RYHA[1], tm), B = lerp(TKAN[2], RYHA[2], tm);
+        const viditelnost = krok(0.08, 0.28, h) * (zv >= 0 ? 1 : 0.92);
+        if (viditelnost > 0) {
+          const [hr, hg, hb] = teplo(h);
+          R = lerp(R, hr * ao, viditelnost); G = lerp(G, hg * ao, viditelnost); B = lerp(B, hb * ao, viditelnost);
+        }
+        if (zv >= 0 && viditelnost < 0.05) { R *= 0.62; G *= 0.6; B *= 0.6; }
+        barvy[i * 3] = sRGB(R); barvy[i * 3 + 1] = sRGB(G); barvy[i * 3 + 2] = sRGB(B);
       }
       c.mesh.geometry.attributes.color.needsUpdate = true;
     }
@@ -209,23 +300,31 @@ class Mozek {
     for (const o of OBLASTI) if (Number.isFinite(hodnoty?.[o.k])) this.cil[o.k] = omez(hodnoty[o.k] / 100);
     this.klid = klid;
   }
+  zvyrazni(k) { if (this.zvyraznena !== k) { this.zvyraznena = k; this.zmena = true; } }
+  pohled(nazev) {
+    const P = { predek: [0.18, 0], bok: [0.1, -Math.PI / 2], pravy: [0.1, Math.PI / 2], shora: [1.35, 0], zezadu: [0.25, Math.PI] };
+    if (nazev === "otacet") { this.otacet = !this.otacet; this.cilRot = null; return this.otacet; }
+    if (P[nazev]) { this.otacet = false; this.cilRot = { x: P[nazev][0], y: P[nazev][1] }; }
+    return this.otacet;
+  }
 
   smycka(t) {
     if (!this.host.isConnected) { this.znic(); return; }
     requestAnimationFrame(this.smycka);
     const sekce = this.host.closest("section");
     if (sekce?.hidden || document.hidden) return;
-    let zmena = false;
     const cil = this.klid
-      ? Object.fromEntries(OBLASTI.map((o, j) => [o.k, 0.22 + 0.16 * Math.sin(t / 900 + j * 1.7)]))
+      ? Object.fromEntries(OBLASTI.map((o, j) => [o.k, 0.25 + 0.2 * Math.sin(t / 900 + j * 1.7)]))
       : this.cil;
     for (const o of OBLASTI) {
       const d = cil[o.k] - this.akt[o.k];
-      if (Math.abs(d) > 0.002) { this.akt[o.k] += d * 0.12; zmena = true; }
+      if (Math.abs(d) > 0.002) { this.akt[o.k] += d * 0.12; this.zmena = true; }
     }
-    if (zmena && (!this.posledni || t - this.posledni > 50)) { this.prebarvi(); this.posledni = t; }
-    if (!this.tah && (!this.posledniTah || t - this.posledniTah > 2500)) this.rot.y = Math.sin(t / 4200) * 0.55;
-    this.skupina.rotation.set(this.rot.x, this.rot.y, 0);
+    if (this.zmena && (!this.posledni || t - this.posledni > (this.maly ? 90 : 60))) { this.prebarvi(); this.posledni = t; this.zmena = false; }
+    if (this.cilRot) {
+      this.rot.x += (this.cilRot.x - this.rot.x) * 0.1; this.rot.y += (this.cilRot.y - this.rot.y) * 0.1;
+    } else if (this.otacet && !this.tah && (!this.posledniTah || t - this.posledniTah > 2500)) this.rot.y += 0.0035;
+    this.skupina.rotation.set(this.rot.x, this.rot.y, 0, "XYZ");
     this.r.render(this.scena, this.kamera);
   }
 
@@ -358,8 +457,10 @@ const SCHEMA = (() => {
       slabe: { type: "array", items: { type: "string" } },
       upravy: { type: "array", items: { type: "object", properties: { cas: { type: "string" }, co: { type: "string" } }, required: ["cas", "co"] } },
       hooky: { type: "array", items: { type: "string" } },
+      tipy: { type: "object", properties: Object.fromEntries(OBLASTI.map((o) => [o.k, { type: "string" }])), required: OBLASTI.map((o) => o.k) },
+      vylepseni: { type: "array", items: { type: "object", properties: { oblast: { type: "string", enum: [...OBLASTI.map((o) => o.k), "obecne"] }, co: { type: "string" }, proc: { type: "string" }, dopad: { type: "string", enum: ["vysoký", "střední", "nízký"] } }, required: ["oblast", "co", "proc", "dopad"] } },
     },
-    required: ["skore", "hook", "vrchol_hooku_s", "udrzeni", "oblasti", "casova_osa", "momenty", "shrnuti", "silne", "slabe", "upravy", "hooky"],
+    required: ["skore", "hook", "vrchol_hooku_s", "udrzeni", "oblasti", "casova_osa", "momenty", "shrnuti", "silne", "slabe", "upravy", "hooky", "tipy", "vylepseni"],
   };
 })();
 
@@ -378,7 +479,9 @@ Hodnoť realisticky a kriticky: průměrné video má skóre 40–55, nad 75 jen
 skore = celkový virální potenciál; hook = síla prvních 1–3 s; vrchol_hooku_s = čas nejsilnějšího momentu v prvních 5 s;
 udrzeni = odhad, kolik % diváků dokouká do konce; casova_osa = průběh po sekundách (u delších videí krok uveden v zadání);
 momenty = 2–6 nejdůležitějších vrcholů a poklesů pozornosti s krátkým popisem, co se v tu chvíli děje;
-upravy = 3–6 konkrétních úprav střihu s časem (např. "0:00–0:02"), hooky = 2 lepší varianty prvních 3 sekund (co ukázat + co říct / napsat).
+upravy = 3–6 konkrétních úprav střihu s časem (např. "0:00–0:02"), hooky = 2 lepší varianty prvních 3 sekund (co ukázat + co říct / napsat);
+tipy = pro každou oblast jedna konkrétní rada pro TOTO video, jak hodnotu zlepšit (u drift jak ho snížit), max 1 věta;
+vylepseni = 3–5 nejdůležitějších změn seřazených od největšího dopadu na skóre: co udělat (konkrétně, s časem), proč, dopad.
 Kontext kanálu: Deník hokeje – česká hokejová historie, příběhy a dokumenty. Piš česky, stručně a konkrétně.`;
 }
 
@@ -491,7 +594,7 @@ function jenMereni(m, l) {
     oblasti: { zrak: Math.round(po), sluch: Math.round(zv), jazyk: 30, pozornost: l.hook, emoce: 30, pamet: 30, drift: Math.round(omez(100 - l.celkem, 5, 95)) },
     casova_osa: osa, momenty: l.rizika.map((r) => ({ t: r.t, typ: "pokles", popis: r.popis })),
     shrnuti: "Odhad jen z měření střihu, pohybu a zvuku (bez AI). Pro rozbor obsahu vlož Gemini klíč (zdarma) v Můj styl a AI.",
-    silne: [], slabe: l.rizika.map((r) => `${cas(r.t)} – ${r.popis}`), upravy: [], hooky: [], model: "jen měření",
+    silne: [], slabe: l.rizika.map((r) => `${cas(r.t)} – ${r.popis}`), upravy: [], hooky: [], tipy: {}, vylepseni: [], model: "jen měření",
   };
 }
 
@@ -568,17 +671,27 @@ function krivkaSvg(v) {
   <div class="vp-osa-popis"><span>0:00</span><span class="muted">pozornost diváků · <i class="vp-leg-zvuk"></i> hlasitost · <i class="vp-leg-strih"></i> střih</span><span>${cas(d)}</span></div>`;
 }
 
+const uroven = (ob, h) => {
+  if (h == null) return { t: "–", c: "" };
+  if (ob.zle) return h <= ob.cil[1] ? { t: "Nízké ✓", c: "ok" } : h <= ob.cil[1] + 20 ? { t: "Zvýšené", c: "warn" } : { t: "Vysoké", c: "bad" };
+  return h >= ob.cil[0] ? (h > ob.cil[1] ? { t: "Velmi silná", c: "ok" } : { t: "V cíli", c: "ok" }) : h >= ob.cil[0] - 15 ? { t: "Pod cílem", c: "warn" } : { t: "Slabá", c: "bad" };
+};
+const mezera = (ob, h) => (ob.zle ? Math.max(0, h - ob.cil[1]) : Math.max(0, ob.cil[0] - h));
+
+function sparkline(v, k) {
+  const osa = v.casova_osa;
+  if (!osa?.length || !Number.isFinite(osa[0][k])) return "";
+  const W = 120, H = 30, d = Math.max(osa.at(-1).t, 1);
+  const body = osa.map((b) => `${((b.t / d) * W).toFixed(1)},${(H - 2 - (omez(b[k], 0, 100) / 100) * (H - 4)).toFixed(1)}`).join(" ");
+  return `<svg class="vp-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${body}"/></svg>`;
+}
+
 function panelMozku(v) {
-  const o = v?.oblasti;
-  const radek = (ob) => {
-    const h = o ? o[ob.k] : null;
-    return `<div class="vp-oblast${ob.zle ? " zle" : ""}" title="${esc(ob.popis)}"><div class="vp-ob-hlava"><span>${esc(ob.nazev)}<small>${esc(ob.en)}</small></span><b data-vp-ob="${ob.k}">${h == null ? "–" : `${h}%`}</b></div>
-      <div class="vp-bar"><i data-vp-bar="${ob.k}" style="width:${h ?? 0}%"></i></div></div>`;
-  };
   return `<div class="vp-mozek-panel">
     <div class="vp-legenda"><div class="vp-skala"></div><div><span>NÍZKÁ</span><span>VYSOKÁ</span></div></div>
-    <div class="vp-potencial"><small>Virální potenciál</small><b>${v ? v.skore : "–"}<span>/100</span></b></div>
+    <div class="vp-potencial"><small>Virální potenciál</small><b>${v ? v.skore : "–"}<span>/100</span></b>${v ? `<em class="${v.skore >= 65 ? "ok" : v.skore >= 45 ? "warn" : "bad"}">${v.skore >= 75 ? "Výborné" : v.skore >= 65 ? "Silné" : v.skore >= 45 ? "Průměrné" : v.skore >= 30 ? "Slabší" : "Slabé"}</em>` : ""}</div>
     <div class="vp-mozek" id="vpMozek"></div>
+    <div class="vp-pohledy">${[["predek", "Zepředu"], ["bok", "Zleva"], ["pravy", "Zprava"], ["shora", "Shora"], ["zezadu", "Zezadu"], ["otacet", "⟳ Otáčet"]].map(([k, n]) => `<button type="button" data-vp-pohled="${k}">${n}</button>`).join("")}</div>
     ${v?.nahled ? `<div class="vp-mini"><img src="${v.nahled}" alt=""><span>${cas(v.delka)}</span></div>` : ""}
     <div class="vp-metriky">
       <div><small>Délka</small><b>${v ? cas(v.delka) : "–"}</b></div>
@@ -586,7 +699,63 @@ function panelMozku(v) {
       <div><small>Hold Rate</small><b>${v ? `${v.udrzeni}%` : "–"}</b></div>
     </div>
   </div>
-  <div class="vp-oblasti">${OBLASTI.map(radek).join("")}</div>`;
+  <p class="muted vp-napoveda">Táhni myší pro otočení · najeď na oblast níž a mozek ji zvýrazní${v && videoUrl && v.nazev === soubor?.name ? " · při přehrávání se mozek mění s videem" : ""}</p>`;
+}
+
+function oblastiHtml(v) {
+  const o = v.oblasti, tipy = v.tipy || {};
+  return `<div class="card vp-odezva"><div class="st-hlava"><h2>Mozková odezva</h2><span class="muted">7 oblastí · pruh = hodnota, světlá zóna = cíl pro krátká videa</span></div>
+    <div class="vp-ob-mrizka">${OBLASTI.map((ob) => {
+      const h = o[ob.k], u = uroven(ob, h), tip = tipy[ob.k] || (mezera(ob, h) > 0 ? ob.tip : ob.ok);
+      return `<div class="vp-ob ${u.c}${ob.zle ? " zle" : ""}" data-vp-zvyrazni="${ob.k}" title="${esc(ob.popis)}">
+        <div class="vp-ob-top"><span class="vp-ob-ik">${ob.ik}</span><div class="vp-ob-jm"><b>${esc(ob.nazev)}</b><small>${esc(ob.en)}</small></div>
+          <strong data-vp-ob="${ob.k}">${h}%</strong></div>
+        <div class="vp-bar2"><u style="left:${ob.cil[0]}%;width:${ob.cil[1] - ob.cil[0]}%"></u><i data-vp-bar="${ob.k}" style="width:${h}%"></i></div>
+        <div class="vp-ob-meta"><span class="vp-chip ${u.c}">${u.t}</span><span class="muted">cíl ${ob.zle ? `pod ${ob.cil[1]}` : `${ob.cil[0]}–${ob.cil[1]}`} %</span>${sparkline(v, ob.k)}</div>
+        <p class="vp-tip">💡 ${esc(tip)}</p></div>`;
+    }).join("")}
+    <div class="vp-ob vp-ob-souhrn"><small class="muted">Nejsilnější</small><b>${(() => { const x = OBLASTI.filter((ob) => !ob.zle).sort((a, b) => o[b.k] - o[a.k])[0]; return `${x.ik} ${esc(x.nazev)} · ${o[x.k]} %`; })()}</b>
+      <small class="muted">Největší rezerva</small><b>${(() => { const x = [...OBLASTI].sort((a, b) => mezera(b, o[b.k]) - mezera(a, o[a.k]))[0]; return mezera(x, o[x.k]) > 0 ? `${x.ik} ${esc(x.nazev)} · ${o[x.k]} %` : "vše v cíli 👌"; })()}</b></div>
+  </div></div>`;
+}
+
+function vylepseniSeznam(v) {
+  if (v.vylepseni?.length) return v.vylepseni.slice(0, 5);
+  const o = v.oblasti;
+  const z = OBLASTI.map((ob) => ({ ob, m: mezera(ob, o[ob.k]) })).filter((x) => x.m > 0).sort((a, b) => b.m - a.m)
+    .map(({ ob, m }) => ({ oblast: ob.k, co: (v.tipy || {})[ob.k] || ob.tip, proc: `${ob.nazev} ${o[ob.k]} % (cíl ${ob.zle ? `pod ${ob.cil[1]}` : `od ${ob.cil[0]}`} %)`, dopad: m > 25 ? "vysoký" : m > 10 ? "střední" : "nízký" }));
+  const r = (v.lokal?.rizika || []).map((x) => ({ oblast: "drift", co: `${cas(x.t)}: ${x.popis} – zkrať nebo přidej střih / zvuk`, proc: "naměřeno ve videu", dopad: "střední" }));
+  return [...z, ...r].slice(0, 5);
+}
+
+function vylepseniHtml(v) {
+  const seznam = vylepseniSeznam(v);
+  const ob = (k) => OBLASTI.find((o) => o.k === k);
+  return `<div class="card ai-karta vp-vylepseni"><div class="st-hlava"><h2>🛠️ Co vylepšit</h2><span class="muted">seřazeno podle dopadu na skóre</span></div>
+    ${seznam.length ? `<ol class="vp-vyl-seznam">${seznam.map((x) => `<li data-vp-zvyrazni="${ob(x.oblast) ? x.oblast : ""}">
+      <div class="vp-vyl-hlava"><span class="vp-chip ${x.dopad === "vysoký" ? "bad" : x.dopad === "střední" ? "warn" : ""}">dopad: ${esc(x.dopad)}</span>${ob(x.oblast) ? `<span class="vp-vyl-ob">${ob(x.oblast).ik} ${esc(ob(x.oblast).nazev)}</span>` : ""}</div>
+      <b>${esc(x.co)}</b>${x.proc ? `<small class="muted">${esc(x.proc)}</small>` : ""}</li>`).join("")}</ol>`
+      : `<p class="muted" style="margin:0">Všechny oblasti jsou v cíli. Zkus 2–3 varianty háčku a porovnej je v historii.</p>`}</div>`;
+}
+
+function signalyHtml(v) {
+  const l = v.lokal || {}, osa = v.casova_osa || [];
+  const staticke = (l.rizika || []).filter((r) => /pohybu/.test(r.popis)).reduce((a, r) => a + parseInt(r.popis, 10), 0);
+  const ticho = (l.rizika || []).filter((r) => /ticho/.test(r.popis)).reduce((a, r) => a + parseInt(r.popis, 10), 0);
+  let pokles = null;
+  for (let i = 1; i < osa.length; i++) { const d = osa[i - 1].pozornost - osa[i].pozornost; if (!pokles || d > pokles.d) pokles = { d, t: osa[i].t }; }
+  const pr = osa.length ? Math.round(prumer(osa.map((b) => b.pozornost))) : null;
+  const t = (n, h, p, c = "") => `<div class="vp-sig ${c}"><small>${n}</small><b>${h}</b><span>${p}</span></div>`;
+  const tempo = l.strihu10;
+  return `<div class="card vp-signaly"><div class="st-hlava"><h2>📏 Signály z videa</h2><span class="muted">naměřeno přímo z obrazu a zvuku</span></div>
+    <div class="vp-sig-mrizka">
+      ${t("Tempo střihu", tempo != null ? `${tempo.toLocaleString("cs-CZ")}<em>/10 s</em>` : "–", "ideál 2–6 střihů", tempo == null ? "" : tempo >= 2 && tempo <= 6 ? "ok" : "warn")}
+      ${t("Síla začátku", l.hook ?? "–", "pohyb + střih + zvuk v 0–2 s", (l.hook ?? 0) >= 60 ? "ok" : (l.hook ?? 0) >= 40 ? "warn" : "bad")}
+      ${t("Statické úseky", `${staticke}<em> s</em>`, "bez pohybu a střihu", staticke ? (staticke >= 6 ? "bad" : "warn") : "ok")}
+      ${t("Ticho", v.hlasitost ? `${ticho}<em> s</em>` : "–", v.hlasitost ? "úseky bez zvuku" : "video nemá zvuk", !v.hlasitost ? "bad" : ticho ? "warn" : "ok")}
+      ${t("Průměrná pozornost", pr != null ? `${pr}<em> %</em>` : "–", "z křivky pozornosti", pr == null ? "" : pr >= 60 ? "ok" : pr >= 45 ? "warn" : "bad")}
+      ${t("Největší pokles", pokles && pokles.d > 0 ? `−${Math.round(pokles.d)}<em> b.</em>` : "–", pokles && pokles.d > 0 ? `v čase ${cas(pokles.t)}` : "bez propadu", pokles && pokles.d > 15 ? "bad" : pokles && pokles.d > 7 ? "warn" : "ok")}
+    </div></div>`;
 }
 
 function rozborHtml(v) {
@@ -641,7 +810,7 @@ function vykresli() {
       </div>
       <div class="card vp-vysledek">${panelMozku(v)}</div>
     </div>
-    ${v ? `<div class="card vp-krivka-karta"><div class="st-hlava"><h2>Křivka pozornosti</h2><span class="muted">${videoUrl && v.nazev === soubor?.name ? "klikni na bod – video skočí na to místo, mozek se mění s videem" : "průběh odhadované pozornosti"}</span></div>${krivkaSvg(v)}</div>
+    ${v ? `${oblastiHtml(v)}<div class="vp-dva-karty">${vylepseniHtml(v)}${signalyHtml(v)}</div><div class="card vp-krivka-karta"><div class="st-hlava"><h2>Křivka pozornosti</h2><span class="muted">${videoUrl && v.nazev === soubor?.name ? "klikni na bod – video skočí na to místo, mozek se mění s videem" : "průběh odhadované pozornosti"}</span></div>${krivkaSvg(v)}</div>
       <div class="vp-spodek">${rozborHtml(v)}${historieHtml(v.id)}</div>` : historieHtml(null) ? `<div class="vp-spodek">${historieHtml(null)}</div>` : ""}`;
 
   const host = $("#vpMozek");
@@ -718,6 +887,7 @@ function init() {
     if (!t) return;
     const d = t.dataset;
     if (d.vp === "spust") return analyzuj();
+    if (d.vpPohled) { const ot = mozek?.pohled(d.vpPohled); $$("[data-vp-pohled]").forEach((b) => b.classList.toggle("on", b === t && d.vpPohled !== "otacet")); $('[data-vp-pohled="otacet"]')?.classList.toggle("on", !!ot); return; }
     if (d.vp === "jine") { if (videoUrl) URL.revokeObjectURL(videoUrl); soubor = null; videoUrl = ""; vysledek = null; return vykresli(); }
     if (d.vp === "smazat-hist") { if (confirm("Smazat celou historii testů?")) { uloz(HIST, []); vykresli(); vyplnPrehled(); } return; }
     if (d.vpHist) { vysledek = historie().find((x) => x.id === d.vpHist) || null; vykresli(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
@@ -734,6 +904,8 @@ function init() {
     const r = svg.getBoundingClientRect();
     video.currentTime = omez((e.clientX - r.left) / r.width) * Math.max(vysledek.delka, 1);
   });
+  el.addEventListener("mouseover", (e) => { const z = e.target.closest("[data-vp-zvyrazni]"); mozek?.zvyrazni(z?.dataset.vpZvyrazni || null); });
+  el.addEventListener("mouseleave", () => mozek?.zvyrazni(null));
   el.addEventListener("change", (e) => {
     if (e.target.id === "vpSoubor") vyberSoubor(e.target.files[0]);
     if (e.target.id === "vpPlatforma") platforma = e.target.value;
@@ -750,6 +922,6 @@ function init() {
   vyplnPrehled();
 }
 
-window.DHViral = { vyplnPrehled, historie };
+window.DHViral = { vyplnPrehled, historie, pohled: (n) => mozek?.pohled(n) };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
