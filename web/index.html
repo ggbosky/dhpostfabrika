@@ -946,7 +946,7 @@
   .vp-potencial em.ok, .vp-chip.ok { background: var(--ok-bg); color: var(--ok-text); }
   .vp-potencial em.warn, .vp-chip.warn { background: var(--warn-bg); color: var(--warn-text); }
   .vp-potencial em.bad, .vp-chip.bad { background: var(--err-bg); color: var(--err-text); }
-  .vp-pohledy { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; gap: 5px; z-index: 2; }
+  .vp-pohledy { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 4px 0 12px; z-index: 2; }
   .vp-pohledy button { background: rgba(20,20,20,.8); border: 1px solid var(--line-2); color: #bbb; border-radius: 8px; padding: 4px 9px; font: 600 12px Inter, sans-serif; cursor: pointer; text-align: left; }
   .vp-pohledy button:hover, .vp-pohledy button.on { border-color: var(--red-hot); color: #fff; }
   .vp-napoveda { font-size: 12px; text-align: center; margin: 8px 0 0; }
@@ -988,7 +988,7 @@
   .vp-platno { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
   .vp-platno:active { cursor: grabbing; }
   .vp-bez3d { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
-  .vp-mini { position: absolute; left: 18px; bottom: 86px; width: 150px; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 22px rgba(0,0,0,.5); }
+  .vp-mini { position: absolute; left: 18px; bottom: 120px; width: 150px; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 22px rgba(0,0,0,.5); }
   .vp-mini img { width: 100%; display: block; aspect-ratio: 16 / 10; object-fit: cover; }
   .vp-mini span { position: absolute; right: 7px; bottom: 7px; background: rgba(0,0,0,.75); border-radius: 6px; padding: 1px 7px; font: 700 12px Inter, sans-serif; }
   .vp-metriky { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -1057,7 +1057,7 @@
   @media (max-width: 1000px) { .vp-mrizka, .vp-spodek, .vp-dva-karty { grid-template-columns: 1fr; } .vp-ph { grid-template-columns: 200px 1fr; } .vp-ph-hist { grid-column: 1 / -1; border-left: 0; padding-left: 0; } }
   @media (max-width: 600px) {
     .vp-oblasti, .vp-dva, .vp-hooky { grid-template-columns: 1fr; }
-    .vp-mozek { height: 340px; } .vp-mini { width: 104px; bottom: 82px; } .vp-ob-mrizka, .vp-sig-mrizka { grid-template-columns: 1fr; } .vp-pohledy { top: 64px; flex-wrap: wrap; justify-content: center; width: 92%; }
+    .vp-mozek { height: 340px; } .vp-mini { width: 104px; bottom: 82px; } .vp-ob-mrizka, .vp-sig-mrizka { grid-template-columns: 1fr; }
     .vp-ph { grid-template-columns: 1fr; } .vp-ph-hist { border-left: 0; padding-left: 0; }
   }
 </style>
@@ -1827,7 +1827,7 @@
 <script src="yt-studio.js?v=20261125c"></script>
 <script src="yt-analytics.js?v=20261125c"></script>
 <script src="schranka.js?v=20261125c"></script>
-<script src="viral.js?v=20261128c"></script>
+<script src="viral.js?v=20261128d"></script>
 <script src="shell.js?v=20261125c"></script>
 </body>
 </html>

@@ -179,7 +179,7 @@ class Mozek {
     r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
     this.scena = new T.Scene();
     this.kamera = new T.PerspectiveCamera(30, 1, 0.1, 50);
-    this.kamera.position.set(0, 0.0, this.maly ? 3.9 : 4.0);
+    this.kamera.position.set(0, 0.0, this.maly ? 3.4 : 3.3);
     this.scena.add(new T.HemisphereLight(0xfff4f0, 0x2a1414, 1.1));
     const klic = new T.DirectionalLight(0xffffff, 2.2); klic.position.set(2, 3, 4); this.scena.add(klic);
     const vypln = new T.DirectionalLight(0xffe2d8, 0.7); vypln.position.set(-3, 0.5, 2); this.scena.add(vypln);
