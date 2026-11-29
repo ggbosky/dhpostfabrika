@@ -1067,11 +1067,23 @@ async function prehrat() {
 
 // ------------------------------------------------------------- 7. export --
 
+// potvrzení práv přímo z kontroly (jedním klikem pro všechny vypsané záběry)
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-potvrd-prava]");
+  if (!b || !p) return;
+  for (const id of b.dataset.potvrdPrava.split(",")) {
+    const k = p.klipy[id];
+    if (k) k.licence = { ...(k.licence || {}), stav: "prava", poznamka: (k.licence?.poznamka ? k.licence.poznamka + " · " : "") + "práva potvrzena při exportu", potvrzeno: Date.now() };
+  }
+  ulozPozdeji();
+  obnovKontrolu();
+});
+
 async function obnovKontrolu() {
   if (!p) return null;
   const k = await R.kontrola(p);
   const ikona = { ok: "✅", varovani: "⚠️", chyba: "⛔" };
-  $("#rKontrola").innerHTML = `<ul class="overeni">${k.body.map((b) => `<li class="r-qc ${b.stav}"><span>${ikona[b.stav]}</span><div>${esc(b.text)}</div></li>`).join("")}</ul>`;
+  $("#rKontrola").innerHTML = `<ul class="overeni">${k.body.map((b) => `<li class="r-qc ${b.stav}"><span>${ikona[b.stav]}</span><div>${esc(b.text)}${b.prava?.length ? `<div class="akce" style="margin-top:6px"><button type="button" class="btn small ghost" data-potvrd-prava="${b.prava.join(",")}">✔ Mám práva k těmto záběrům</button></div>` : ""}</div></li>`).join("")}</ul>`;
   const tvrde = k.body.filter((b) => b.stav === "chyba" && b.tvrda);
   const tl = $("#rRender");
   tl.disabled = tvrde.length > 0;
@@ -1090,7 +1102,8 @@ async function vyrenderuj() {
   if (!k.ok) {
     if (k.body.some((x) => x.stav === "chyba" && x.tvrda)) return;
     const problemy = k.body.filter((x) => x.stav === "chyba").map((x) => `• ${x.text}`).join("\n");
-    if (!confirm(`Kontrola našla tyto problémy:\n\n${problemy}\n\nVyrenderovat video i tak?`)) return;
+    const prava = k.body.some((x) => x.prava?.length);
+    if (!confirm(`Kontrola našla tyto problémy:\n\n${problemy}\n\nVyrenderovat video i tak?${prava ? "\n\n(U záběrů bez potvrzených práv ručíš za jejich použití ty.)" : ""}`)) return;
   }
   nahled?.zastav();
   zrusit = false;

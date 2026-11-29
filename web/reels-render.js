@@ -766,8 +766,8 @@ function prekryv(a, b) { return a.od < b.do && b.od < a.do; }
 async function kontrola(p) {
   const osa = casovaOsa(p);
   const vysl = [];
-  // tvrda = nejde obejít (bez scén, nepodporovaný formát, nepotvrzená práva); ostatní ⛔ jde vyrenderovat i tak
-  const pridej = (stav, text, tvrda = false) => vysl.push({ stav, text, tvrda });
+  // tvrda = nejde obejít (bez scén, nepodporovaný formát); ostatní ⛔ (i nepotvrzená práva) jde vyrenderovat i tak
+  const pridej = (stav, text, tvrda = false, extra = {}) => vysl.push({ stav, text, tvrda, ...extra });
   const sceny = p.sceny;
   if (!sceny.length) { pridej("chyba", "Projekt nemá žádné scény – nejdřív napiš scénář.", true); return { body: vysl, ok: false, osa }; }
 
@@ -805,7 +805,7 @@ async function kontrola(p) {
 
   // 3) práva
   const bezPrav = [...new Set(pouziti.map((u) => u.klip))].map((id) => p.klipy[id]).filter((k) => k && !["volna", "prava"].includes(k.licence?.stav));
-  if (bezPrav.length) pridej("chyba", `Chybí potvrzení práv u ${bezPrav.length} záběrů: ${bezPrav.map((k) => `„${k.nazev}“`).join(", ")}. Potvrď je v knihovně záběrů.`, true);
+  if (bezPrav.length) pridej("chyba", `Chybí potvrzení práv u ${bezPrav.length} záběrů: ${bezPrav.map((k) => `„${k.nazev}“`).join(", ")}. Potvrď je v knihovně záběrů (nebo tlačítkem níže), jinak je jejich použití na tvou odpovědnost.`, false, { prava: bezPrav.map((k) => k.id) });
   else if (pouziti.length) pridej("ok", "Všechny záběry mají volnou licenci nebo potvrzená práva.");
 
   // 4) hlas a čeština (upoutávka bez namlouvání tyhle body přeskočí)
