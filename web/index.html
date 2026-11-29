@@ -956,6 +956,152 @@
     .plan-tyden { width: 100%; justify-content: space-between; }
     .plan-tyden b { min-width: 0; font-size: 14px; }
   }
+  /* ------------------------------------------------------- virální potenciál */
+  .vp-mrizka { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 20px; align-items: start; }
+  .vp-vstup h2 { margin-top: 0; }
+  .vp-rozbor .st-h3 { margin-top: 18px; }
+  .vp-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 260px; padding: 24px; border: 2px dashed var(--line-2); border-radius: 14px; background: #0e0e0e; text-align: center; cursor: pointer; transition: border-color .15s, color .15s; color: var(--muted); }
+  .vp-drop .ik { width: 46px; height: 46px; color: var(--red-hot); stroke-width: 1.5; }
+  .vp-drop b { color: #fff; font: 800 18px var(--uzke); text-transform: uppercase; letter-spacing: .06em; }
+  .vp-drop span { font-size: 13.5px; }
+  .vp-drop.drop, .vp-drop:hover { border-color: var(--red-hot); color: #ddd; }
+  .vp-prehravac { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .vp-prehravac video { width: 100%; max-height: 440px; border-radius: 12px; background: #000; }
+  .vp-pole { display: grid; gap: 12px; margin: 16px 0; }
+  .vp-spust { width: 100%; }
+  .vp-spust .ik { width: 20px; height: 20px; }
+  .vp-spust:disabled { filter: grayscale(.7) brightness(.7); cursor: not-allowed; }
+  .vp-postup { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: #ddd; font-size: 14px; }
+  .vp-postup i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--red-hot); animation: vpToc 0.8s linear infinite; }
+  @keyframes vpToc { to { transform: rotate(360deg); } }
+  .vp-info { font-size: 12.5px; margin: 12px 0 0; }
+  .vp-vysledek { padding: 14px; background: #0c0c0c; }
+  .vp-mozek-panel { position: relative; background: radial-gradient(420px 260px at 50% 45%, #1d1d1d, #111 70%); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .vp-legenda { position: absolute; left: 20px; top: 18px; width: 170px; z-index: 2; }
+  .vp-skala { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #b0121a, #e8553a, #ffa000, #fff2a8); }
+  .vp-legenda div:last-child { display: flex; justify-content: space-between; font: 800 10.5px var(--uzke); letter-spacing: .08em; margin-top: 6px; color: #ddd; }
+  .vp-potencial { position: absolute; right: 20px; top: 14px; text-align: right; z-index: 2; }
+  .vp-potencial small { display: block; color: var(--muted); font-size: 13px; }
+  .vp-potencial b { font: 800 30px var(--uzke); color: #fff; }
+  .vp-potencial b span { color: #777; font-size: 26px; margin-left: 2px; }
+  .vp-potencial em { display: inline-block; font: 800 11px var(--uzke); letter-spacing: .1em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: #222; }
+  .vp-potencial em.ok, .vp-chip.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .vp-potencial em.warn, .vp-chip.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .vp-potencial em.bad, .vp-chip.bad { background: var(--err-bg); color: var(--err-text); }
+  .vp-pohledy { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 4px 0 12px; z-index: 2; }
+  .vp-pohledy button { background: rgba(20,20,20,.8); border: 1px solid var(--line-2); color: #bbb; border-radius: 8px; padding: 4px 9px; font: 600 12px Inter, sans-serif; cursor: pointer; text-align: left; }
+  .vp-pohledy button:hover, .vp-pohledy button.on { border-color: var(--red-hot); color: #fff; }
+  .vp-napoveda { font-size: 12px; text-align: center; margin: 8px 0 0; }
+  .vp-odezva { margin-top: 20px; }
+  .vp-ob-mrizka { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .vp-ob { background: #141414; border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, transform .15s; cursor: default; }
+  .vp-ob:hover { border-color: var(--red-hot); transform: translateY(-2px); }
+  .vp-ob-top { display: flex; align-items: center; gap: 10px; }
+  .vp-ob-ik { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: #1f1f1f; font-size: 17px; flex: none; }
+  .vp-ob-jm { flex: 1; min-width: 0; } .vp-ob-jm b { display: block; font-size: 14px; } .vp-ob-jm small { color: #777; font-size: 11px; }
+  .vp-ob-top strong { font: 800 26px var(--uzke); }
+  .vp-ob.bad .vp-ob-top strong { color: var(--err-text); } .vp-ob.warn .vp-ob-top strong { color: var(--warn-text); }
+  .vp-bar2 { position: relative; height: 9px; border-radius: 5px; background: #262626; overflow: hidden; }
+  .vp-bar2 u { position: absolute; top: 0; bottom: 0; background: rgba(255,255,255,.1); border-left: 1px dashed rgba(255,255,255,.35); border-right: 1px dashed rgba(255,255,255,.35); }
+  .vp-bar2 i { position: relative; display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #b0121a, #e8553a, #ffc000); transition: width .35s ease; }
+  .vp-ob.zle .vp-bar2 i { background: linear-gradient(90deg, #3a3a3a, #b0121a); }
+  .vp-ob-meta { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+  .vp-chip { font: 800 10.5px var(--uzke); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: #222; color: #ccc; white-space: nowrap; }
+  .vp-spark { width: 70px; height: 22px; margin-left: auto; overflow: visible; }
+  .vp-spark polyline { fill: none; stroke: #ffc000; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .vp-tip { margin: 0; font-size: 12.5px; color: #cfcfcf; line-height: 1.45; }
+  .vp-ob-souhrn { justify-content: center; gap: 3px; background: linear-gradient(180deg, rgba(176,18,26,.16), #141414); }
+  .vp-ob-souhrn b { font-size: 14.5px; margin-bottom: 8px; }
+  .vp-dva-karty { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; margin-top: 20px; align-items: start; }
+  .vp-vyl-seznam { margin: 0; padding: 0; list-style: none; counter-reset: v; display: grid; gap: 10px; }
+  .vp-vyl-seznam li { counter-increment: v; position: relative; padding: 11px 12px 11px 46px; background: #151515; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 4px; }
+  .vp-vyl-seznam li:hover { border-color: var(--red-hot); }
+  .vp-vyl-seznam li::before { content: counter(v); position: absolute; left: 12px; top: 11px; width: 24px; height: 24px; border-radius: 50%; background: var(--red-hot); color: #fff; display: grid; place-items: center; font: 800 13px var(--uzke); }
+  .vp-vyl-hlava { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .vp-vyl-ob { font-size: 12px; color: #bbb; }
+  .vp-vyl-seznam b { font-size: 14.5px; } .vp-vyl-seznam small { font-size: 12.5px; }
+  .vp-sig-mrizka { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vp-sig { background: #151515; border: 1px solid var(--line); border-left: 3px solid #444; border-radius: 10px; padding: 10px 12px; }
+  .vp-sig.ok { border-left-color: #3fd16a; } .vp-sig.warn { border-left-color: var(--yellow); } .vp-sig.bad { border-left-color: var(--red-hot); }
+  .vp-sig small { display: block; color: var(--muted); font-size: 12px; }
+  .vp-sig b { font: 800 24px var(--uzke); } .vp-sig b em { font-style: normal; font-size: 13px; color: #999; margin-left: 2px; }
+  .vp-sig span { display: block; font-size: 11.5px; color: #888; }
+  .vp-mozek { height: 560px; margin: 10px 0 0; position: relative; }
+  .vp-platno { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  .vp-platno:active { cursor: grabbing; }
+  .vp-bez3d { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .vp-mini { position: absolute; left: 18px; bottom: 120px; width: 150px; border-radius: 10px; overflow: hidden; box-shadow: 0 8px 22px rgba(0,0,0,.5); }
+  .vp-mini img { width: 100%; display: block; aspect-ratio: 16 / 10; object-fit: cover; }
+  .vp-mini span { position: absolute; right: 7px; bottom: 7px; background: rgba(0,0,0,.75); border-radius: 6px; padding: 1px 7px; font: 700 12px Inter, sans-serif; }
+  .vp-metriky { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .vp-metriky > div:nth-child(2) { text-align: center; }
+  .vp-metriky > div:nth-child(3) { text-align: right; }
+  .vp-metriky small { display: block; color: var(--muted); font-size: 13px; }
+  .vp-metriky b { font: 800 24px var(--uzke); color: #fff; }
+  .vp-metriky em { display: block; font-style: normal; font-size: 11.5px; color: var(--yellow); }
+  .vp-oblasti { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 26px; margin-top: 12px; background: #141414; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  .vp-ob-hlava { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 700; font-size: 14px; }
+  .vp-ob-hlava small { color: #777; font-weight: 500; font-size: 11px; margin-left: 6px; }
+  .vp-ob-hlava b { font-size: 14px; }
+  .vp-bar { height: 7px; border-radius: 4px; background: #2a2a2a; margin-top: 6px; overflow: hidden; }
+  .vp-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #e8553a, #ffc000); transition: width .35s ease; }
+  .vp-oblast.zle .vp-bar i { background: linear-gradient(90deg, #666, #b0121a); }
+  .vp-krivka-karta { margin-top: 20px; }
+  .vp-krivka { width: 100%; height: 200px; display: block; cursor: pointer; overflow: visible; }
+  .vp-mrizka-k line { stroke: #232323; stroke-width: 1; }
+  .vp-cara { fill: none; stroke: #ffc000; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+  .vp-zvuk { fill: none; stroke: #4aa3ff; stroke-opacity: .45; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .vp-strihy line { stroke: #888; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .vp-hlava { stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .vp-moment circle { stroke: #000; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: pointer; }
+  .vp-moment.dolu circle { fill: var(--red-hot); } .vp-moment.nahoru circle { fill: #3fd16a; }
+  .vp-moment text { fill: #fff; font: 700 12px Inter, sans-serif; text-anchor: middle; }
+  .vp-osa-popis { display: flex; justify-content: space-between; font-size: 12px; color: #888; margin-top: 4px; }
+  .vp-leg-zvuk, .vp-leg-strih { display: inline-block; width: 14px; height: 2px; background: #4aa3ff; vertical-align: middle; margin-left: 6px; }
+  .vp-leg-strih { width: 2px; height: 10px; background: #888; }
+  .vp-spodek { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; margin-top: 20px; align-items: start; }
+  .vp-spodek > :only-child { grid-column: 1 / -1; }
+  .vp-shrnuti { font-size: 15.5px; margin: 0 0 6px; }
+  .vp-momenty { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+  .vp-momenty li { display: flex; gap: 10px; align-items: baseline; }
+  .vp-cas { flex: none; background: #222; border: 1px solid var(--line-2); color: #fff; border-radius: 6px; padding: 2px 8px; font: 700 12.5px Inter, sans-serif; cursor: pointer; }
+  .vp-cas:hover { border-color: var(--red-hot); }
+  .vp-dva { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .vp-dva ul { margin: 0; padding-left: 18px; }
+  .vp-upravy { display: grid; gap: 8px; }
+  .vp-upravy div { display: grid; grid-template-columns: 96px 1fr; gap: 10px; background: #151515; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+  .vp-upravy b { color: var(--yellow); font-size: 13.5px; }
+  .vp-hooky { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .vp-hooky > div { background: #151515; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .vp-hooky p { margin: 6px 0 10px; }
+  .vp-pozn { font-size: 12.5px; margin: 14px 0 0; }
+  .vp-hist-seznam { display: grid; gap: 8px; max-height: 620px; overflow-y: auto; }
+  .vp-hist { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; width: 100%; text-align: left; background: #131313; border: 1px solid var(--line); border-radius: 10px; padding: 8px; color: inherit; cursor: pointer; }
+  .vp-hist:hover, .vp-hist.on { border-color: var(--red-hot); }
+  .vp-hist img, .vp-hist > span:first-child { width: 64px; height: 40px; object-fit: cover; border-radius: 6px; background: #222; }
+  .vp-hist-txt { min-width: 0; } .vp-hist-txt b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .vp-hist-txt small, .vp-hist-sk small { color: var(--muted); font-size: 11.5px; display: block; }
+  .vp-hist-sk { text-align: right; } .vp-hist-sk b { font: 800 22px var(--uzke); }
+  .vp-hist-sk.nej b { color: var(--yellow); }
+  .vp-ph { display: grid; grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+  .vp-ph-hist { display: grid; gap: 7px; align-self: stretch; align-content: center; border-left: 1px solid var(--line); padding-left: 20px; }
+  .vp-ph-radek { display: grid; grid-template-columns: 48px 1fr auto; gap: 10px; align-items: center; font-size: 13.5px; }
+  .vp-ph-radek img, .vp-ph-radek > span:first-child { width: 48px; height: 30px; object-fit: cover; border-radius: 5px; background: #222; }
+  .vp-ph-radek > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vp-ph-radek b { font: 800 18px var(--uzke); }
+  .vp-ph-kroky { margin: 0; padding-left: 18px; font-size: 13.5px; color: #ccc; display: grid; gap: 4px; }
+  .vp-ph h2 { margin: 0 0 8px; }
+  .vp-ph-mozek { height: 190px; position: relative; background: radial-gradient(160px 110px at 50% 50%, #1d1d1d, transparent 75%); border-radius: 12px; }
+  .vp-ph-cisla { display: flex; gap: 22px; margin-bottom: 12px; }
+  .vp-ph-cisla b { display: block; font: 800 26px var(--uzke); color: #fff; } .vp-ph-cisla div:first-child b { color: var(--yellow); }
+  .vp-ph-cisla small { color: var(--muted); font-size: 12px; }
+  @media (max-width: 1200px) { .vp-ob-mrizka { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1000px) { .vp-mrizka, .vp-spodek, .vp-dva-karty { grid-template-columns: 1fr; } .vp-ph { grid-template-columns: 200px 1fr; } .vp-ph-hist { grid-column: 1 / -1; border-left: 0; padding-left: 0; } }
+  @media (max-width: 600px) {
+    .vp-oblasti, .vp-dva, .vp-hooky { grid-template-columns: 1fr; }
+    .vp-mozek { height: 340px; } .vp-mini { width: 104px; bottom: 82px; } .vp-ob-mrizka, .vp-sig-mrizka { grid-template-columns: 1fr; }
+    .vp-ph { grid-template-columns: 1fr; } .vp-ph-hist { border-left: 0; padding-left: 0; }
+  }
 </style>
 </head>
 <body>
@@ -983,6 +1129,7 @@
   <symbol id="i-miniatura" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m2 16 5-5 4 4 3-3 8 7"/><circle cx="16" cy="9" r="1.5"/></symbol>
   <symbol id="i-youtube" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></symbol>
   <symbol id="i-ytstats" viewBox="0 0 24 24"><path d="M3 20h18M6 16l4-5 3 3 5-7"/><circle cx="18" cy="7" r="1.5"/></symbol>
+  <symbol id="i-mozek" viewBox="0 0 24 24"><path d="M12 5a3 3 0 0 0-5.6-1.5A3 3 0 0 0 3.5 8a3 3 0 0 0-.5 5 3 3 0 0 0 2 4.5A3 3 0 0 0 9 20a3 3 0 0 0 3-1.5V5zM12 5a3 3 0 0 1 5.6-1.5A3 3 0 0 1 20.5 8a3 3 0 0 1 .5 5 3 3 0 0 1-2 4.5A3 3 0 0 1 15 20a3 3 0 0 1-3-1.5"/><path d="M8 9.5c1 0 2 .7 2 2M16 9.5c-1 0-2 .7-2 2M7.5 14.5h2M14.5 14.5h2"/></symbol>
   <symbol id="i-statistiky" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
   <symbol id="i-sipka" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
 </svg>
@@ -998,6 +1145,7 @@
     <button type="button" class="tab" data-tab="prehled"><svg class="ik"><use href="#i-domu"/></svg><span class="tab-txt"><span>Přehled</span><em>Přehled</em><small>rychlý start a rozpracované</small></span></button>
     <button type="button" class="tab" data-tab="temata"><svg class="ik"><use href="#i-temata"/></svg><span class="tab-txt"><span>Témata</span><em>Témata</em><small>AI najde zajímavosti se zdroji</small></span></button>
     <button type="button" class="tab" data-tab="statistiky"><svg class="ik"><use href="#i-statistiky"/></svg><span class="tab-txt"><span>Statistiky</span><em>Statistiky</em><small>co funguje na Instagramu</small></span></button>
+    <button type="button" class="tab" data-tab="viral"><svg class="ik"><use href="#i-mozek"/></svg><span class="tab-txt"><span>Virální potenciál</span><em>Virál</em><small>AI ohodnotí video: háček, udržení</small></span></button>
     <div class="skupina">Tvořit</div>
     <button type="button" class="tab" data-tab="post"><svg class="ik"><use href="#i-post"/></svg><span class="tab-txt"><span>Nový post</span><em>Post</em><small>fotka + titulek + text</small></span></button>
     <button type="button" class="tab" data-tab="carousel"><svg class="ik"><use href="#i-carousel"/></svg><span class="tab-txt"><span>Carousel</span><em>Carousel</em><small>více slidů, swipe</small></span></button>
@@ -1032,6 +1180,7 @@
   <section id="zalozkaPrehled" hidden data-zalozka="prehled"><div id="prehledObsah"></div></section>
   <section id="zalozkaPlan" hidden data-zalozka="plan"><div id="planObsah"></div></section>
   <section id="zalozkaStatistiky" hidden data-zalozka="statistiky"><div id="statistikyObsah"></div></section>
+  <section id="zalozkaViral" hidden data-zalozka="viral"><div id="viralObsah"></div></section>
   <section id="zalozkaPromo" hidden data-zalozka="promo"><div id="promoObsah"></div></section>
   <section id="zalozkaProfil" hidden data-zalozka="profil"><div id="profilObsah"></div></section>
   <section id="zalozkaMiniatury" hidden data-zalozka="miniatury"><div id="miniaturyObsah"></div></section>
@@ -1663,6 +1812,7 @@
       <button type="button" class="list-odkaz" data-jdi="promo"><svg class="ik"><use href="#i-promo"/></svg>Promo hráče (fire grafika)</button>
       <button type="button" class="list-odkaz" data-jdi="miniatury"><svg class="ik"><use href="#i-miniatura"/></svg>YouTube miniatura (Thumbnail Factory)</button>
       <button type="button" class="list-odkaz" data-jdi="youtube"><svg class="ik"><use href="#i-youtube"/></svg>YouTube Studio – nahrát a publikovat</button>
+      <button type="button" class="list-odkaz" data-jdi="viral"><svg class="ik"><use href="#i-mozek"/></svg>Virální potenciál videa (AI)</button>
       <button type="button" class="list-odkaz" data-jdi="ytstats"><svg class="ik"><use href="#i-ytstats"/></svg>YouTube Analytics</button>
       <button type="button" class="list-odkaz" data-jdi="profil"><svg class="ik"><use href="#i-profil"/></svg>Bio a odpovědi na komentáře</button>
       <button type="button" class="list-odkaz" data-jdi="styl"><svg class="ik"><use href="#i-styl"/></svg>Můj styl a AI klíč</button>
@@ -1735,6 +1885,7 @@
 <script src="yt-studio.js?v=20261125c"></script>
 <script src="yt-analytics.js?v=20261125c"></script>
 <script src="schranka.js?v=20261125c"></script>
-<script src="shell.js?v=20261129a"></script>
+<script src="viral.js?v=20261128d"></script>
+<script src="shell.js?v=20261129b"></script>
 </body>
 </html>
