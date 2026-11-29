@@ -6,6 +6,7 @@ const VZORKOVANI = 48000;
 // Piper (open-source, zdarma, běží v prohlížeči přes ONNX). Model se stáhne jednou (~60 MB) z Hugging Face
 // a prohlížeč si ho uloží; pak funguje i bez dalšího stahování.
 const HLASY = {
+  gemini: "✨ Gemini – realistický hlas (zdarma s Gemini klíčem)",
   eleven: "🎙️ ElevenLabs (tvůj hlas z nastavení)",
   "cs_CZ-jirka-medium": "Jirka – lepší kvalita (Piper, zdarma)",
   "cs_CZ-jirka-low": "Jirka – rychlejší, menší model (Piper, zdarma)",
@@ -299,6 +300,164 @@ async function syntetizuj(text, hlasId = "cs_CZ-jirka-medium", pokrok = () => {}
   });
 }
 
+
+// ------------------------------------------------------------- Gemini TTS --
+// Realistický hlas přes Google Gemini TTS přímo z prohlížeče. Klíč = stejný Gemini klíč jako pro AI
+// (Můj styl → AI), požadavky jdou jen na generativelanguage.googleapis.com, klíč se nikde neloguje.
+// Každá scéna se namluví zvlášť s režijní poznámkou podle typu scény → přesně známe, kde scéna začíná,
+// a obraz i titulky sedí na hlas. Nahrávky se ořežou, zkrátí se dlouhé pauzy a spojí s krátkým nádechem.
+const GEM_SR = 24000, GEM_NADECH = 0.14;
+const GEM_HLAS = "dhpf_gemini_hlas";
+const GEM_MODELY = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+const GEM_HLASY = {
+  Puck: "Puck – svižný, sebevědomý (výchozí)",
+  Charon: "Charon – hluboký, vypravěč",
+  Fenrir: "Fenrir – energický, vzrušený",
+  Orus: "Orus – pevný, klidný",
+  Kore: "Kore – ženský, jistý",
+  Aoede: "Aoede – ženský, lehký",
+  Leda: "Leda – ženský, mladý",
+};
+const gemKlic = () => { try { return (localStorage.getItem("dhpf_gemini_klic") || "").trim(); } catch { return ""; } };
+const gemHlas = () => { try { const h = localStorage.getItem(GEM_HLAS) || "Puck"; return GEM_HLASY[h] ? h : "Puck"; } catch { return "Puck"; } };
+const gemUlozHlas = (h) => { try { localStorage.setItem(GEM_HLAS, h); } catch { /* nic */ } };
+const maGeminiHlas = () => !!gemKlic();
+const spi = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// Režijní poznámky – Gemini TTS se řídí přirozeným jazykem.
+const GEM_ZAKLAD = "Mluv česky, jako sebevědomý mladý český tvůrce hokejového obsahu na Instagramu. Přirozeně, svižně, žádný robotický přednes. ";
+const GEM_STYL = {
+  hook: "Tohle je háček na začátku videa: energicky, rychle, s důrazem na klíčové slovo, ať divák přestane scrollovat.",
+  kontext: "Vtáhni diváka do příběhu: plynule, s napětím, jako když vyprávíš kamarádovi něco neuvěřitelného.",
+  fakta: "Věcně, ale s nadšením pro hokej, o kousek klidnějším tempem, čísla a jména zřetelně.",
+  napeti: "Napínavě, s krátkou pauzou před tím hlavním, ať divák čeká, co přijde.",
+  odhaleni: "Nadšeně, jako komentátor, když padne gól: hlavní slovo s radostí a důrazem, zbytek věty už klidněji.",
+  cta: "Závěrečná výzva: vřele a přesvědčivě, jasně a bez spěchu, poslední slova s důrazem.",
+};
+const gemPrompt = (typ, text, holy) => (holy ? text : `${GEM_ZAKLAD}${GEM_STYL[typ] || GEM_STYL.fakta}\n\nŘekni přesně tento text a nic jiného: ${text}`);
+
+async function gemVolani(model, text, klic, hlas) {
+  let r;
+  try {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": klic },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: hlas } } } },
+      }),
+    });
+  } catch { throw Object.assign(new Error("Google je nedostupný (síť)."), { status: 0 }); }
+  const j = await r.json().catch(() => ({}));
+  const msg = j.error?.message || "";
+  if (/API key|PERMISSION|API_KEY/i.test(msg) || r.status === 403) throw Object.assign(new Error("Gemini klíč nefunguje – zkontroluj ho v Můj styl → AI."), { fatal: true });
+  const c = j.candidates?.[0];
+  const b64 = c?.content?.parts?.find((x) => x.inlineData)?.inlineData?.data;
+  if (b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  }
+  const proc = msg || (c?.finishReason ? `bez zvuku (${c.finishReason})` : j.promptFeedback?.blockReason ? `zablokováno (${j.promptFeedback.blockReason})` : "bez zvuku");
+  throw Object.assign(new Error(`${model}: ${r.status} ${proc}`), { status: r.status });
+}
+
+// Jedna věta/scéna: se stylem → holý text → znovu se stylem → model pro → pro s holým textem. Limit (429) přečká.
+async function gemVeta(typ, text, klic, hlas, stav) {
+  const pokusy = [[GEM_MODELY[0], false], [GEM_MODELY[0], true], [GEM_MODELY[0], false], [GEM_MODELY[1], false], [GEM_MODELY[1], true]];
+  let posledni;
+  for (const [model, holy] of pokusy) {
+    try {
+      const pcm = await gemVolani(model, gemPrompt(typ, text, holy), klic, hlas);
+      if (pcm.length > GEM_SR * 0.25) return pcm;
+      throw Object.assign(new Error("příliš krátká nahrávka"), { status: 200 });
+    } catch (e) {
+      if (e.fatal) throw e;
+      posledni = e;
+      console.warn("Gemini TTS", typ, e.message);
+      if (e.status === 429) { stav?.("Gemini limit – chvilku čekám (25 s)…"); await spi(25000); } else await spi(800);
+    }
+  }
+  throw new Error(`Hlas pro „${text.slice(0, 40)}…“ se nepovedl: ${posledni?.message || "?"}${posledni?.status === 429 ? " – bezplatný limit klíče je vyčerpaný, zkus to za chvíli" : ""}`);
+}
+
+// Ořez ticha na začátku a konci (≈ −42 dB), ~15 ms před a ~25 ms za řečí.
+function gemOrez(pcm) {
+  const prah = 32768 * 0.008;
+  let a = 0, b = pcm.length - 1;
+  while (a < b && Math.abs(pcm[a]) < prah) a++;
+  while (b > a && Math.abs(pcm[b]) < prah) b--;
+  return pcm.subarray(Math.max(0, a - 360), Math.min(pcm.length, b + 600));
+}
+// Vnitřní pauzy delší než 0,22 s se zkrátí na 0,22 s (okna 10 ms podle špičky) – svižný přednes.
+function gemZhust(pcm) {
+  const okno = 240, prah = 32768 * 0.01, kusy = [];
+  let ticho = 0;
+  for (let i = 0; i < pcm.length; i += okno) {
+    const kus = pcm.subarray(i, i + okno);
+    let spicka = 0;
+    for (const v of kus) spicka = Math.max(spicka, Math.abs(v));
+    ticho = spicka < prah ? ticho + okno : 0;
+    if (ticho > GEM_SR * 0.22) continue;
+    kusy.push(kus);
+  }
+  const out = new Int16Array(kusy.reduce((n, k) => n + k.length, 0));
+  let o = 0;
+  for (const k of kusy) { out.set(k, o); o += k.length; }
+  return out;
+}
+function gemWav(kusy) {
+  const n = kusy.reduce((s, c) => s + c.length, 0), buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, GEM_SR, true); v.setUint32(28, GEM_SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const c of kusy) for (const s of c) { v.setInt16(o, s, true); o += 2; }
+  return new Blob([buf], { type: "audio/wav" });
+}
+// Časy slov podle počtu písmen (délka řeči se rozdělí mezi slova).
+function gemSlova(text, delkaReci) {
+  const slova = String(text || "").split(/\s+/).filter(Boolean);
+  // váha = délka toho, co se opravdu vysloví („1998“ → „devatenáct set devadesát osm“)
+  const vaha = (w) => { let m = w; try { m = textProHlas(w); } catch { /* nic */ } return m.replace(/[^\p{L}\p{N}]/gu, "").length + 1; };
+  const celkem = slova.reduce((a, w) => a + vaha(w), 0) || 1;
+  let u = 0;
+  return slova.map((w) => { const k = delkaReci * vaha(w) / celkem; const x = { text: w, od: +u.toFixed(3), do: +(u + k).toFixed(3) }; u += k; return x; });
+}
+
+// sceny = [{ typ, mluva, text }] → [{ blob, delka, delkaReci, slova }] – po dvou souběžně (šetrně k bezplatnému limitu).
+async function geminiHlas(sceny, stav = () => {}, { hlas = gemHlas(), klic = gemKlic() } = {}) {
+  if (!klic) throw new Error("Chybí Gemini klíč – vlož ho v Můj styl → AI.");
+  const radky = sceny.map((s) => ({ ...s, mluva: textProHlas(s.mluva || s.text || "") }));
+  if (!radky.some((r) => r.mluva)) throw new Error("Scény nemají žádný text pro hlas.");
+  const vysledek = new Array(radky.length);
+  let dalsi = 0, hotovo = 0;
+  const pracovnik = async () => {
+    while (dalsi < radky.length) {
+      const i = dalsi++;
+      const r = radky[i];
+      if (!r.mluva) { vysledek[i] = null; continue; }
+      const pcm = gemZhust(gemOrez(await gemVeta(r.typ, r.mluva, klic, hlas, stav)));
+      const delkaReci = pcm.length / GEM_SR;
+      vysledek[i] = {
+        blob: gemWav([pcm, new Int16Array(Math.round(GEM_NADECH * GEM_SR))]),
+        delkaReci, delka: delkaReci + GEM_NADECH,
+        slova: gemSlova(r.text || r.mluva, delkaReci),
+      };
+      stav(`Namlouvám ${++hotovo}/${radky.length}…`);
+    }
+  };
+  await Promise.all([pracovnik(), pracovnik()]);
+  return vysledek;
+}
+async function geminiVyzkousej(klic = gemKlic()) {
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": klic } }).catch(() => null);
+  return !!r?.ok;
+}
+
 // ------------------------------------------------------------- mikrofon --
 
 async function nahravkaZMikrofonu() {
@@ -342,23 +501,48 @@ async function delkaZvuku(blob) {
 
 // ---------------------------------------------------------------- mix --
 // stopy: [{ buffer, od, offset=0, delka, hlasitost=1, rychlost=1, prolnuti=0.08 }]
+// Hlasitost řeči (RMS jen z úseků, kde se mluví) – hlas se srovná na stálou úroveň ≈ 0,18.
+function rmsReci(buf) {
+  const d = buf.getChannelData(0);
+  let suma = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) { const v = Math.abs(d[i]); if (v > 0.02) { suma += v * v; n++; } }
+  return n > 100 ? Math.sqrt(suma / n) : 0;
+}
+
 async function smichej({ celkem, stopy = [], hudba = null }) {
   const delkaVzorku = Math.max(1, Math.ceil(celkem * VZORKOVANI));
   const ctx = new OfflineAudioContext(2, delkaVzorku, VZORKOVANI);
+  // celý mix přes kompresor jako limiter (žádné přebuzení, hlas drží pohromadě)
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.2;
+  limiter.connect(ctx.destination);
+  // obálka hlasu po 20 ms (kde se mluví, ztlumí se hudba)
+  const KROK = 0.02, obalka = new Uint8Array(Math.ceil(celkem / KROK) + 1);
+  for (const s of stopy) {
+    if (!s.hlas || !s.buffer) continue;
+    const d = s.buffer.getChannelData(0), sr = s.buffer.sampleRate, r = s.rychlost || 1;
+    for (let t = 0; t < s.delka; t += KROK) {
+      const a = Math.floor(((s.offset || 0) + t * r) * sr), b = Math.min(d.length, a + Math.floor(KROK * r * sr));
+      let pk = 0;
+      for (let i = a; i < b; i += 8) pk = Math.max(pk, Math.abs(d[i]));
+      if (pk > 0.02) { const k = Math.floor((s.od + t) / KROK); if (k < obalka.length) obalka[k] = 1; }
+    }
+  }
   for (const s of stopy) {
     if (!s.buffer || s.delka <= 0) continue;
     const src = ctx.createBufferSource();
     src.buffer = s.buffer;
     src.playbackRate.value = s.rychlost || 1;
     const g = ctx.createGain();
-    const h = s.hlasitost ?? 1;
+    let h = s.hlasitost ?? 1;
+    if (s.hlas) { const rms = rmsReci(s.buffer); if (rms > 0) h *= Math.min(3, Math.max(0.5, 0.18 / rms)); }
     const pIn = Math.min(s.nabeh ?? s.prolnuti ?? 0.08, s.delka / 3);
     const pOut = Math.min(s.dobeh ?? s.prolnuti ?? 0.08, s.delka / 3);
     g.gain.setValueAtTime(0, s.od);
     g.gain.linearRampToValueAtTime(h, s.od + pIn);
     g.gain.setValueAtTime(h, Math.max(s.od + pIn, s.od + s.delka - pOut));
     g.gain.linearRampToValueAtTime(0, s.od + s.delka);
-    src.connect(g).connect(ctx.destination);
+    src.connect(g).connect(limiter);
     src.start(s.od, s.offset || 0, s.delka * (s.rychlost || 1));
   }
   if (hudba?.buffer && hudba.hlasitost > 0) {
@@ -370,7 +554,16 @@ async function smichej({ celkem, stopy = [], hudba = null }) {
     g.gain.linearRampToValueAtTime(hudba.hlasitost, 1);
     g.gain.setValueAtTime(hudba.hlasitost, Math.max(1, celkem - 2.5));
     g.gain.linearRampToValueAtTime(0, celkem);
-    src.connect(g).connect(ctx.destination);
+    // ducking: kde mluví hlas, hudba jde na ~42 % (vyhlazeně), v pauzách se vrátí
+    const duck = ctx.createGain();
+    let stav = 0;
+    for (let k = 0; k < obalka.length; k++) {
+      // malá hystereze: hlas „drží“ ještě 0,2 s po posledním slově
+      let mluvi = 0;
+      for (let j = Math.max(0, k - 10); j <= k; j++) if (obalka[j]) { mluvi = 1; break; }
+      if (mluvi !== stav) { duck.gain.setTargetAtTime(mluvi ? 0.42 : 1, k * KROK, 0.05); stav = mluvi; }
+    }
+    src.connect(g).connect(duck).connect(limiter);
     src.start(0);
   }
   // Jemný limiter, aby se součet stop nepřebudil.
@@ -683,5 +876,5 @@ function initNastaveni() {
 }
 initNastaveni();
 
-window.DHReelsHlas = { slovaZeZarovnani, textProEleven, vetyZPauz, ceskaCisla, cisloSlovy, elNavrhniHlasy, elUlozNavrh, najdiPauzy, rozdelNaSceny, vyrizni, textProElevenLabs, EL_MODELY, maEleven, elKlic, elNastaveni, elUloz, elHlasy, elevenTTS, HLASY, VZORKOVANI, textProHlas, syntetizuj, nahravkaZMikrofonu, dekoduj, zapomen, delkaZvuku, smichej, prehraj, naWav };
+window.DHReelsHlas = { geminiHlas, geminiVyzkousej, maGeminiHlas, gemHlas, gemUlozHlas, GEM_HLASY, GEM_STYL, slovaZeZarovnani, textProEleven, vetyZPauz, ceskaCisla, cisloSlovy, elNavrhniHlasy, elUlozNavrh, najdiPauzy, rozdelNaSceny, vyrizni, textProElevenLabs, EL_MODELY, maEleven, elKlic, elNastaveni, elUloz, elHlasy, elevenTTS, HLASY, VZORKOVANI, textProHlas, syntetizuj, nahravkaZMikrofonu, dekoduj, zapomen, delkaZvuku, smichej, prehraj, naWav };
 })();

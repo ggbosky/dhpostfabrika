@@ -63,7 +63,7 @@ function novyProjekt({ tema, delka, ton, jazyky }) {
     vytvoreno: Date.now(), upraveno: Date.now(),
     vyzkum: { fakta: [] }, scenar: { hooky: [], hook: 0, cta: "", popisek: "", hashtagy: [], nejiste: [] },
     sceny: [], klipy: {}, vysledky: {}, webVysledky: [],
-    hlas: { hlasId: A.maEleven() ? "eleven" : "cs_CZ-jirka-medium", rychlost: 1 },
+    hlas: { hlasId: A.maGeminiHlas() ? "gemini" : A.maEleven() ? "eleven" : "cs_CZ-jirka-medium", rychlost: 1 },
     hudba: null,
     vzhled: { titulky: true, zvyrazneni: true, prolnuti: true, barvy: "prirozene", logo: false, logoVolba: true, outro: true, strih: "fire" },
   };
@@ -647,7 +647,13 @@ function vykresliStrih() {
 function vykresliHlas() {
   const el = A.elNastaveni();
   $("#rHlasId").innerHTML = Object.entries(A.HLASY).map(([id, n]) => `<option value="${id}" ${p.hlas.hlasId === id ? "selected" : ""}>${esc(id === "eleven" && el.voiceName ? `🎙️ ${el.voiceName} (ElevenLabs)` : n)}</option>`).join("");
-  $("#rHlasInfo").innerHTML = p.hlas.hlasId === "eleven"
+  $("#rHlasInfo").innerHTML = p.hlas.hlasId === "gemini"
+    ? (A.maGeminiHlas()
+      ? `Realistický hlas Google Gemini – každá scéna se namluví zvlášť s režií (háček energicky, pointa jako gólový komentátor, výzva vřele), takže obraz i titulky sedí přesně na hlas.
+         <label style="display:block;margin-top:8px;max-width:360px">Hlas<select id="rGemHlas">${Object.entries(A.GEM_HLASY).map(([k, v]) => `<option value="${k}" ${k === A.gemHlas() ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+         <button type="button" class="btn small ghost" id="rGemZkouska" style="margin-top:6px">▶ Poslechnout ukázku</button>`
+      : `⚠️ Gemini hlas potřebuje Gemini klíč – <a href="#" data-jdi-na-ai>vlož ho v Můj styl → AI</a>.`)
+    : p.hlas.hlasId === "eleven"
     ? (A.maEleven() ? `Namlouvá <b>${esc(el.voiceName || "hlas z ElevenLabs")}</b> (${esc(A.EL_MODELY[el.model] || el.model)}). Platí se znaky z tvého ElevenLabs účtu. Nastavení hlasu: <a href="#styl" data-jdi-na-hlas>Můj styl → Hlas pro reels</a>.`
       : `⚠️ ElevenLabs ještě není nastavený – <a href="#styl" data-jdi-na-hlas>vlož klíč a vyber hlas</a>.`)
     : "Hlas Piper „Jirka“ běží zdarma přímo v prohlížeči (model ~60 MB se stáhne poprvé).";
@@ -660,7 +666,7 @@ function vykresliHlas() {
     const zastaraly = s.hlas && s.hlas.textHash !== R.hashTextu(s.text);
     return `<div class="r-hlas-scena" data-i="${i}">
       <div class="slide-hlava"><b>Scéna ${i + 1}</b><span class="radek">
-        ${s.hlas ? `<span class="${zastaraly ? "bez-zdroje" : "r-prirazeno"}">${zastaraly ? "⚠️ text se změnil" : `✔ ${s.hlas.zdroj === "mikrofon" ? "🎙️" : s.hlas.zdroj === "elevenlabs" || s.hlas.zdroj === "import" ? "🎧" : "🤖"} ${s.hlas.delka.toFixed(1)} s`}</span><button type="button" class="btn small ghost" data-r-hakce="prehrat">▶</button>` : '<span class="bez-zdroje">bez hlasu</span>'}
+        ${s.hlas ? `<span class="${zastaraly ? "bez-zdroje" : "r-prirazeno"}">${zastaraly ? "⚠️ text se změnil" : `✔ ${s.hlas.zdroj === "mikrofon" ? "🎙️" : s.hlas.zdroj === "gemini" ? "✨" : s.hlas.zdroj === "elevenlabs" || s.hlas.zdroj === "import" ? "🎧" : "🤖"} ${s.hlas.delka.toFixed(1)} s`}</span><button type="button" class="btn small ghost" data-r-hakce="prehrat">▶</button>` : '<span class="bez-zdroje">bez hlasu</span>'}
         <button type="button" class="btn small ghost" data-r-hakce="tts">🤖 Hlas</button>
         <button type="button" class="btn small ghost" data-r-hakce="soubor" title="Nahrát audio soubor jen pro tuhle scénu">📥 Soubor</button>
         <button type="button" class="btn small ghost" data-r-hakce="mic">🎙️ Nahrát sám</button></span></div>
@@ -724,6 +730,19 @@ const mluvenyText = (s) => (s.mluva?.hash === R.hashTextu(s.text) ? s.mluva.text
 
 async function hlasScenu(i, tiche = false) {
   const s = p.sceny[i];
+  if (p.hlas.hlasId === "gemini") {
+    if (!tiche) zprava("#rHlasZprava", `Namlouvám scénu ${i + 1} (Gemini)…`);
+    await pripravMluvu([i]);
+    const [v] = await A.geminiHlas([{ typ: typSceny(i), mluva: mluvenyText(s), text: s.text }], (t) => !tiche && zprava("#rHlasZprava", t));
+    const souborId = await U.ulozSoubor(v.blob, { nazev: `hlas-${i + 1}.wav` });
+    A.zapomen(souborId);
+    const dek = await A.dekoduj(souborId, async () => v.blob);
+    s.hlas = { souborId, delka: dek.duration, zdroj: "gemini", hlasId: "gemini", gemHlas: A.gemHlas(), typ: typSceny(i), souvisly: true,
+      textHash: R.hashTextu(s.text), slova: v.slova, slovaHash: R.hashTextu(s.text) };
+    p.hlas.souvisly = p.sceny.every((x) => x.hlas?.souvisly);
+    prepocitejTitulky(s);
+    return;
+  }
   await pripravMluvu([i]);
   const eleven = p.hlas.hlasId === "eleven";
   if (!tiche) zprava("#rHlasZprava", eleven ? `Generuji hlas pro scénu ${i + 1} na ElevenLabs…` : `Generuji hlas pro scénu ${i + 1}… (poprvé se stahuje hlasový model ~60 MB)`);
@@ -769,9 +788,53 @@ async function hlasNajednou() {
   return true;
 }
 
+// Typ scény pro režii hlasu: háček, kontext, fakta, napětí, odhalení (pointa), výzva.
+function typSceny(i) {
+  const n = p.sceny.length, t = p.sceny[i].text || "";
+  if (i === 0) return "hook";
+  if (i === n - 1 && n > 2 && (p.scenar?.cta || /sleduj|ulož|napiš|pošli|komentář/i.test(t))) return "cta";
+  if (i === n - 2 && n > 3) return "odhaleni";
+  if (/\?|jenže|ale pak|nikdo netušil|až do/i.test(t)) return "napeti";
+  if (i === 1) return "kontext";
+  return "fakta";
+}
+
+async function hlasGemini() {
+  if (p.sceny.some((s) => /\d/.test(s.text))) { zprava("#rHlasZprava", "Připravuji čísla pro hlas (roky, skóre, data)…"); await pripravMluvu(p.sceny.map((_, i) => i)); }
+  const hlas = A.gemHlas();
+  const potreba = p.sceny.map((s, i) => i).filter((i) => {
+    const h = p.sceny[i].hlas;
+    return !(h && h.zdroj === "gemini" && h.textHash === R.hashTextu(p.sceny[i].text) && h.gemHlas === hlas && h.typ === typSceny(i));
+  });
+  if (potreba.length) {
+    zprava("#rHlasZprava", `Namlouvám realistickým hlasem (${hlas})… 0/${potreba.length}`);
+    const vys = await A.geminiHlas(potreba.map((i) => ({ typ: typSceny(i), mluva: mluvenyText(p.sceny[i]), text: p.sceny[i].text })), (t) => zprava("#rHlasZprava", t));
+    for (let k = 0; k < potreba.length; k++) {
+      const i = potreba[k], v = vys[k];
+      if (!v) continue;
+      const s = p.sceny[i];
+      const souborId = await U.ulozSoubor(v.blob, { nazev: `hlas-${i + 1}.wav` });
+      A.zapomen(souborId);
+      const dek = await A.dekoduj(souborId, async () => v.blob);
+      s.hlas = { souborId, delka: dek.duration, zdroj: "gemini", hlasId: "gemini", gemHlas: hlas, typ: typSceny(i), souvisly: true,
+        textHash: R.hashTextu(s.text), slova: v.slova, slovaHash: R.hashTextu(s.text) };
+      prepocitejTitulky(s);
+      ulozPozdeji();
+    }
+  }
+  p.hlas.souvisly = true;
+}
+
 async function hlasVse() {
   const b = $("#rGenHlas"); b.disabled = true;
   try {
+    if (p.hlas.hlasId === "gemini") {
+      if (!A.maGeminiHlas()) throw new Error("Gemini hlas potřebuje Gemini klíč – vlož ho v Můj styl → AI.");
+      await hlasGemini();
+      ulozPozdeji(); vykresliHlas(); vykresliStrih(); obnovNahled();
+      zprava("#rHlasZprava", `Hlas je hotový ✓ Každá scéna má vlastní režii, titulky jsou časované na slova. Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
+      return;
+    }
     if (p.hlas.hlasId === "eleven" && A.maEleven()) {
       if (p.sceny.some((s) => /\d/.test(s.text))) { zprava("#rHlasZprava", "Připravuji čísla pro hlas (roky, skóre, data)…"); await pripravMluvu(p.sceny.map((_, i) => i)); }
       let vcelku = false;
@@ -1165,7 +1228,18 @@ function init() {
   for (const [id, klic] of [["#rStrihStyl", "strih"], ["#rBarvy", "barvy"], ["#rProlnuti", "prolnuti"], ["#rTitulkyZap", "titulky"], ["#rZvyrazneni", "zvyrazneni"], ["#rLogoZap", "logo"], ["#rOutro", "outro"]]) {
     $(id).addEventListener("change", (e) => { if (!p) return; p.vzhled[klic] = e.target.type === "checkbox" ? e.target.checked : e.target.value; ulozPozdeji(); obnovNahled(+$("#rPosuv").value); });
   }
-  $("#rHlasId").addEventListener("change", (e) => { p.hlas.hlasId = e.target.value; ulozPozdeji(); });
+  $("#rHlasId").addEventListener("change", (e) => { p.hlas.hlasId = e.target.value; ulozPozdeji(); vykresliHlas(); });
+  $("#rHlasInfo").addEventListener("change", (e) => { if (e.target.id === "rGemHlas") A.gemUlozHlas(e.target.value); });
+  $("#rHlasInfo").addEventListener("click", async (e) => {
+    const b = e.target.closest("#rGemZkouska");
+    if (!b) return;
+    b.disabled = true; b.textContent = "Namlouvám ukázku…";
+    try {
+      const [v] = await A.geminiHlas([{ typ: "hook", mluva: "Šest zákroků. Jeden brankář. A celý národ v ulicích. Tohle je Deník hokeje." }], () => {});
+      const a = new Audio(URL.createObjectURL(v.blob)); await a.play();
+    } catch (er) { zprava("#rHlasZprava", esc(er.message), "chyba"); }
+    finally { b.disabled = false; b.textContent = "▶ Poslechnout ukázku"; }
+  });
   $("#rRychlost").addEventListener("input", (e) => {
     p.hlas.rychlost = +e.target.value;
     $("#rRychlostHodnota").textContent = `${Math.round(p.hlas.rychlost * 100)} %`;

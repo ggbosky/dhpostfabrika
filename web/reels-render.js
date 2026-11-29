@@ -517,7 +517,7 @@ async function smichejProjekt(p, osa, pokrok = () => {}) {
     const s = seg.scena;
     if (s.hlas?.souborId) {
       const buf = await A().dekoduj(s.hlas.souborId, () => U().souborBlob(s.hlas.souborId));
-      stopy.push({ buffer: buf, od: seg.hlasOd, delka: Math.min(buf.duration / (p.hlas?.rychlost || 1), seg.do - seg.hlasOd), hlasitost: 1, rychlost: p.hlas?.rychlost || 1, prolnuti: 0.02 });
+      stopy.push({ buffer: buf, od: seg.hlasOd, delka: Math.min(buf.duration / (p.hlas?.rychlost || 1), seg.do - seg.hlasOd), hlasitost: 1, rychlost: p.hlas?.rychlost || 1, prolnuti: 0.02, hlas: true });
     }
     const klip = s.klip && p.klipy[s.klip.klipId];
     if (klip && klip.typ === "video" && (s.klip.zvuk || 0) > 0) {
