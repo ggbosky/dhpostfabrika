@@ -78,6 +78,8 @@ async function otevri(id) {
   // vodoznak v rohu je nově vypnutý; starší projekty ho měly zapnutý automaticky
   if (!p.vzhled.logoVolba) { p.vzhled.logo = false; p.vzhled.logoVolba = true; }
   if (!p.vzhled.strih) p.vzhled.strih = "fire";
+  // realistický hlas Gemini je nově výchozí (bez placení za znaky, bez blokace hlasů z knihovny ElevenLabs)
+  if (p.hlas && !p.hlas.gemVolba && p.hlas.hlasId !== "gemini" && A.maGeminiHlas()) { p.hlas.hlasId = "gemini"; p.hlas.gemVolba = true; ulozPozdeji(); }
   if (p.bezHlasu && !p.verzeUpoutavky) {
     p.sceny.forEach((s) => { if (s.klip) s.klip.rezim = "vyplnit"; prepocitejTitulky(s); });
     p.verzeUpoutavky = 2; ulozPozdeji();
@@ -657,6 +659,7 @@ function vykresliHlas() {
     ? (A.maEleven() ? `Namlouvá <b>${esc(el.voiceName || "hlas z ElevenLabs")}</b> (${esc(A.EL_MODELY[el.model] || el.model)}). Platí se znaky z tvého ElevenLabs účtu. Nastavení hlasu: <a href="#styl" data-jdi-na-hlas>Můj styl → Hlas pro reels</a>.`
       : `⚠️ ElevenLabs ještě není nastavený – <a href="#styl" data-jdi-na-hlas>vlož klíč a vyber hlas</a>.`)
     : "Hlas Piper „Jirka“ běží zdarma přímo v prohlížeči (model ~60 MB se stáhne poprvé).";
+  $(".r-eleven").hidden = p.hlas.hlasId === "gemini";
   $("#rRychlost").value = p.hlas.rychlost;
   $("#rRychlostHodnota").textContent = `${Math.round(p.hlas.rychlost * 100)} %`;
   $("#rHudbaInfo").innerHTML = p.hudba ? `🎵 ${esc(p.hudba.nazev)} <button type="button" class="btn small ghost" id="rHudbaPryc">Odebrat</button>` : "bez hudby";
@@ -829,7 +832,7 @@ async function hlasVse() {
   const b = $("#rGenHlas"); b.disabled = true;
   try {
     if (p.hlas.hlasId === "gemini") {
-      if (!A.maGeminiHlas()) throw new Error("Gemini hlas potřebuje Gemini klíč – vlož ho v Můj styl → AI.");
+      if (!A.maGeminiHlas()) throw new Error("Gemini hlas potřebuje Gemini klíč (zdarma z aistudio.google.com/apikey) – vlož ho v Můj styl → AI.");
       await hlasGemini();
       ulozPozdeji(); vykresliHlas(); vykresliStrih(); obnovNahled();
       zprava("#rHlasZprava", `Hlas je hotový ✓ Každá scéna má vlastní režii, titulky jsou časované na slova. Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
@@ -860,7 +863,20 @@ async function hlasVse() {
     }
     vykresliHlas(); vykresliStrih(); obnovNahled();
     zprava("#rHlasZprava", `Hlas je hotový ve všech scénách. Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
-  } catch (e) { zprava("#rHlasZprava", esc(e.message), "chyba"); }
+  } catch (e) {
+    // ElevenLabs / Piper selže (knihovní hlas na free plánu, kredity, model) → samo se namluví hlasem Gemini
+    if (p.hlas.hlasId !== "gemini" && A.maGeminiHlas()) {
+      try {
+        zprava("#rHlasZprava", "ElevenLabs nepovolil namluvení – namlouvám místo toho realistickým hlasem Gemini…");
+        p.hlas.hlasId = "gemini"; p.hlas.gemVolba = true;
+        await hlasGemini();
+        ulozPozdeji(); vykresliHlas(); vykresliStrih(); obnovNahled();
+        zprava("#rHlasZprava", `Hlas je hotový ✓ (Gemini, protože ElevenLabs odmítl: ${esc(e.message.slice(0, 120))}…) Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
+        return;
+      } catch (e2) { zprava("#rHlasZprava", esc(e2.message), "chyba"); return; }
+    }
+    zprava("#rHlasZprava", esc(e.message), "chyba");
+  }
   finally { b.disabled = false; }
 }
 
@@ -1228,7 +1244,7 @@ function init() {
   for (const [id, klic] of [["#rStrihStyl", "strih"], ["#rBarvy", "barvy"], ["#rProlnuti", "prolnuti"], ["#rTitulkyZap", "titulky"], ["#rZvyrazneni", "zvyrazneni"], ["#rLogoZap", "logo"], ["#rOutro", "outro"]]) {
     $(id).addEventListener("change", (e) => { if (!p) return; p.vzhled[klic] = e.target.type === "checkbox" ? e.target.checked : e.target.value; ulozPozdeji(); obnovNahled(+$("#rPosuv").value); });
   }
-  $("#rHlasId").addEventListener("change", (e) => { p.hlas.hlasId = e.target.value; ulozPozdeji(); vykresliHlas(); });
+  $("#rHlasId").addEventListener("change", (e) => { p.hlas.hlasId = e.target.value; p.hlas.gemVolba = true; ulozPozdeji(); vykresliHlas(); });
   $("#rHlasInfo").addEventListener("change", (e) => { if (e.target.id === "rGemHlas") A.gemUlozHlas(e.target.value); });
   $("#rHlasInfo").addEventListener("click", async (e) => {
     const b = e.target.closest("#rGemZkouska");
