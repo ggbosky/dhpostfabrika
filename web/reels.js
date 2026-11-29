@@ -292,6 +292,39 @@ const TONY = {
   kontroverze: "kontroverzní moment – fakta z obou stran, bez senzacechtivosti",
 };
 
+// Hlídač AI frází (podle „humanizer“ – Signs of AI writing): najde typické prázdné obraty ve scénáři.
+const AI_FRAZE = [
+  [/\bnejen\b[^.!?]{0,60}\bale\b/i, "nejen… ale"], [/\bnení to jen\b|\bnebyl(?:a|o)? to jen\b|\bto není jen\b/i, "není to jen…"],
+  [/\blegendární|\bikonick|\bneuvěřiteln|\bepick|\bfenomén/i, "nafouknutý přívlastek"],
+  [/zapsal(?:a|o|i)? se do historie|navždy změnil|nesmazateln|klíčovou roli|posunul(?:a|i)? hranice|odkaz žije|dech beroucí|magick/i, "nafouknutá fráze"],
+  [/zbytek je historie|a to je hokej|jedno je jisté|a to není vše|připravte se|věděli jste|pojďme/i, "prázdná fráze"],
+  [/[—–]/, "pomlčka"],
+];
+function najdiAIFraze(text) { return AI_FRAZE.filter(([re]) => re.test(text || "")).map(([, n]) => n); }
+
+// Druhé kolo: scény s AI frázemi AI přepíše (fakta, čísla a jména se nemění).
+async function odstranAIFraze() {
+  const vadne = p.sceny.map((s, i) => ({ i, text: s.text, fraze: najdiAIFraze(s.text) })).filter((x) => x.fraze.length);
+  if (!vadne.length || !AI()?.maKlic()) return 0;
+  try {
+    const r = await AI().gemini({
+      system: `Jsi editor mluveného textu hokejových reelů Deníku hokeje. Přepisuješ věty tak, aby zněly jako člověk, který o hokeji ví, ne jako chatbot.
+Pravidla: žádné „nejen… ale“, „není to jen“, žádné nafouknuté přívlastky (legendární, ikonický, neuvěřitelný, epický), žádné prázdné fráze, žádné pomlčky.
+Fakta, čísla, jména, data a *hvězdičky* u klíčových slov zachovej. Nepřidávej nic nového. Délka zhruba stejná nebo kratší. Mluvená čeština, krátké věty.`,
+      zadani: JSON.stringify(vadne.map((x) => ({ i: x.i, text: x.text, problem: x.fraze }))),
+      schema: { type: "object", properties: { sceny: { type: "array", items: { type: "object", properties: { i: { type: "integer" }, text: { type: "string" } }, required: ["i", "text"] } } }, required: ["sceny"] },
+      teplota: 0.4,
+    });
+    let n = 0;
+    for (const x of r.sceny || []) {
+      const s = p.sceny[x.i];
+      if (!s || !x.text?.trim() || x.text.length > s.text.length * 1.4 + 20) continue;
+      s.text = x.text.trim(); prepocitejTitulky(s); n++;
+    }
+    return n;
+  } catch (e) { console.warn("Přepis AI frází selhal:", e?.message); return 0; }
+}
+
 async function napisScenar() {
   if (!AI().maKlic()) { zprava("#rScenarZprava", 'Scénář potřebuje AI klíč (Claude nebo Gemini). <a href="#" data-jdi-na-ai>Nastavit</a>', "chyba"); return; }
   const fakta = p.vyzkum.fakta.map((f, i) => ({ ...f, i })).filter((f) => f.pouzit !== false && f.jistota !== "rozpor");
@@ -320,9 +353,19 @@ HÁČKY: dej 8 variant, každou podle jiného vzorce – šokující číslo · 
 odvážné tvrzení · otázka, která pojmenuje bolest fanouška · „výsledek napřed“. Každý háček: mluvená verze do 10 slov, "obrazovka" = 3–5 slov
 na obrazovku (nadpis, ne přepis), "vzorec", síla 1–10. Vyber nejlepší (vybrany = index).
 Zakázané začátky: „Věděli jste, že“, „Dnes si povíme“, „Pojďme“, „Tohle je příběh“.
+ŽÁDNÉ AI FRÁZE (text musí znít jako člověk, který o hokeji ví, ne jako chatbot):
+- žádné „nejen… ale i“, „není to jen X, je to Y“, „nebyl to jen zápas“ – řekni rovnou, co se stalo;
+- žádné prázdné závěry, které jen opakují předchozí větu („A to je hokej.“, „Navždy.“, „Zbytek je historie.“);
+- žádné nafouknuté výrazy: legendární, ikonický, neuvěřitelný, epický, fenomén, zapsal se do historie, navždy změnil, nesmazatelná stopa,
+  klíčovou roli, posunul hranice, symbol, odkaz žije dál, magický, dech beroucí. Místo přívlastku dej FAKT (číslo, jméno, místo, okamžik);
+- žádné trojice jen pro rytmus („rychlost, síla a vůle“), žádné pomlčky v mluveném textu;
+- žádné řečnické úvody („Věděli jste“, „Pojďme“, „Připravte se“, „A to není vše“).
+Každá věta musí přinést novou informaci. Konkrétní detail (kdo, kdy, kolik, kde) je vždy lepší než emoce.
 MLUVENÝ TEXT: krátké věty k vyslovení nahlas, žádná vata, žádné opakování. Čte se plynule jako jeden souvislý komentář –
 navazuj scény spojkami a pointami („Jenže…“, „O rok později…“), ať hlas plyne a střihy sedí na slovo.
 - V každé scéně 1–2 klíčová slova obal *hvězdičkami* (zvýrazní se v titulcích).
+- "zaber" = KONKRÉTNÍ záběr, který ukazuje přesně to, o čem scéna mluví (hráč při zákroku, střídačka, tabule se skóre, oslava),
+  žádné obecné „hokejová atmosféra“. Dva po sobě jdoucí záběry se nesmí opakovat. Každý záběr má svou větu, jinak ho vyhoď.
 - "titulek" = NADPIS SCÉNY NA OBRAZOVCE pro diváky bez zvuku (80 % lidí kouká potichu): u KAŽDÉ scény, max 6 slov, je to titulek
   toho momentu, NE přepis mluveného textu. Jedno slovo, které má bouchnout, dej do *hvězdiček*. Zkouška: když si přečteš jen
   nadpisy za sebou, musí dávat smysl celý příběh. U poslední scény je nadpisem výzva (např. „SLEDUJ *DENÍK HOKEJE*“).
@@ -367,6 +410,8 @@ Tón: ${TONY[p.ton] || TONY.dokument}.`,
     }
     p.sceny.forEach((s) => { s.titulky = R.autoTitulky(s.text, null); });
     vykresliVse(); ulozPozdeji(); obnovNahled();
+    const opraveno = await odstranAIFraze();
+    if (opraveno) { vykresliScenar(); }
     const odhad = R.casovaOsa(p).celkem;
     zprava("#rScenarZprava", odhad > p.delka * 1.2
       ? `Scénář má ${p.sceny.length} scén, ale odhadem ${Math.round(odhad)} s místo ${p.delka} s – zkrať texty scén (nebo zvol delší reel).`

@@ -424,6 +424,38 @@ async function kresliOutro(ctx, alfa, texty = null, tlacitko = "Sledovat") {
   ctx.restore();
 }
 
+// Filmové zrno: jedna dlaždice šumu, každý snímek s jiným posunem (živé, ne statické).
+let zrnoVzor = null;
+function zrno(ctx, t) {
+  if (!zrnoVzor) {
+    const c = document.createElement("canvas"); c.width = c.height = 192;
+    const g = c.getContext("2d"), d = g.createImageData(192, 192);
+    for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (Math.random() - 0.5) * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0);
+    zrnoVzor = c;
+  }
+  const f = Math.floor(t * 24);
+  const ox = (f * 73) % 192, oy = (f * 131) % 192;
+  ctx.save();
+  ctx.globalAlpha = 0.07;
+  ctx.globalCompositeOperation = "overlay";
+  ctx.translate(-ox, -oy);
+  ctx.fillStyle = ctx.createPattern(zrnoVzor, "repeat");
+  ctx.fillRect(0, 0, W + 192, H + 192);
+  ctx.restore();
+}
+// Je právě vyslovované slovo zvýrazněné (*slovo*)? → jemný „punch-in“ kamery na to slovo.
+function punchNaSlovo(s, lokal) {
+  const kus = (s.titulky || []).find((k) => lokal >= k.od && lokal < k.do);
+  if (!kus?.slova?.length) return 0;
+  const slova = kus.text.split(/\s+/).filter(Boolean);
+  if (slova.length !== kus.slova.length) return 0;
+  const i = kus.slova.findIndex((w, j) => lokal >= w.od && lokal < (kus.slova[j + 1]?.od ?? kus.do));
+  if (i < 0 || !/\*/.test(slova[i])) return 0;
+  const d = lokal - kus.slova[i].od;
+  return Math.max(0, Math.min(1, d / 0.09)) * Math.max(0, 1 - Math.max(0, d - 0.35) / 0.4);
+}
+
 // Jeden snímek v čase t. Média musí být už nastavená na správný čas (seek / přehrávání).
 async function kresliSnimek(ctx, p, osa, t, elementy) {
   const vz = p.vzhled || {};
@@ -444,8 +476,17 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
     const sila = fire ? 1 : 0.5;
     let z = jeFoto ? 1.03 + 0.15 * sila * (smer > 0 ? prog : 1 - prog) : 1 + (fire ? 0.06 : 0) * prog;
     const px = jeFoto ? smer * 0.04 * sila * (prog - 0.5) : 0;
-    if (fire && (segV.i > 0 || a.idx > 0)) { const k = Math.max(0, 1 - a.lokal / 0.22); z *= 1 + 0.12 * k * k; }
+    if (fire && (segV.i > 0 || a.idx > 0)) { const k = Math.max(0, 1 - a.lokal / 0.22); z *= 1 + 0.08 * k * k; }
+    // punch-in na zvýrazněné slovo (jen dynamický edit) – kamera „kývne“ na důležité slovo
+    if (fire && !p.upoutavka) z *= 1 + 0.045 * punchNaSlovo(s, t - seg.od);
     kresliKlip(ctx, el, a.zaber, vz.barvy || "prirozene", { z, px, py: 0 });
+    // švihnutí kamery (whip) na střihu: směrové rozmazání prvních ~0,12 s záběru místo levného bílého záblesku
+    if (fire && (segV.i > 0 || a.idx > 0) && a.lokal < 0.12) {
+      const k = 1 - a.lokal / 0.12;
+      ctx.save();
+      for (let j = 1; j <= 4; j++) { ctx.globalAlpha = 0.16 * k; ctx.drawImage(ctx.canvas, smer * j * 26 * k, 0); }
+      ctx.restore();
+    }
   } else {
     ctx.fillStyle = "#140607"; ctx.fillRect(0, 0, W, H);
     ctx.font = `800 44px ${PISMO_T}`; ctx.fillStyle = "#ff8d92"; ctx.textAlign = "center";
@@ -475,21 +516,12 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
     if (kus) kresliTitulky(ctx, kus, lokal, vz.zvyrazneni !== false, 1 + 0.06 * Math.max(0, 1 - (lokal - kus.od) / 0.12));
   }
   if (fire) {
-    // viněta + krátký záblesk na každém střihu
+    // viněta + filmové zrno (realistický, ne „AI“ vzhled); záblesk jen jemný a jen na přechodu z háčku
     const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.32, W / 2, H / 2, H * 0.72);
-    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.42)");
+    vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.38)");
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-    let zablesk = 0;
-    for (const sg of osa.segmenty) {
-      const n = Math.max(1, zaberySceny(sg.scena).length);
-      for (let j = 0; j < n; j++) {
-        const zacatek = sg.od + (sg.delka / n) * j;
-        if (zacatek <= 0.01) continue;
-        const d = t - zacatek;
-        if (d >= 0 && d < 0.08) zablesk = Math.max(zablesk, 0.5 * (1 - d / 0.08));
-      }
-    }
-    if (zablesk > 0) { ctx.fillStyle = `rgba(255,255,255,${zablesk})`; ctx.fillRect(0, 0, W, H); }
+    const druha = osa.segmenty[1];
+    if (druha) { const d = t - druha.od; if (d >= 0 && d < 0.06) { ctx.fillStyle = `rgba(255,255,255,${0.22 * (1 - d / 0.06)})`; ctx.fillRect(0, 0, W, H); } }
   } else if (vz.prolnuti !== false) {
     // střih přes černou (velmi krátký)
     let a = 0;
@@ -504,8 +536,10 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
     const zbyva = osa.celkem - t;
     if (zbyva < 2.6) await kresliOutro(ctx, Math.min(1, (2.6 - zbyva) / 0.35), vz.outroText, vz.outroTlacitko);
   }
-  // nájezd z černé na začátku
-  if (t < 0.25) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.25})`; ctx.fillRect(0, 0, W, H); }
+  // filmové zrno přes všechno kromě závěrečné karty (sjednotí různé zdroje záběrů)
+  if (vz.zrno !== false && (osa.celkem - t) > 2.2) zrno(ctx, t);
+  // háček musí být vidět hned – jen velmi krátký nájezd z černé
+  if (t < 0.1) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.1})`; ctx.fillRect(0, 0, W, H); }
   ctx.restore();
 }
 

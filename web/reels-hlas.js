@@ -245,6 +245,44 @@ function koncovkaRadove(slovo) {
   if (/(u|e)$/.test(s)) return "ém";
   return "ý";
 }
+// Číslovky v pádech po předložkách: „s 5 góly“ → „s pěti góly“, „před 20 lety“ → „před dvaceti lety“,
+// „od 3 let“ → „od tří let“, „díky 2 gólům“ → „díky dvěma gólům“, „v 5 zápasech“ → „v pěti zápasech“.
+const PAD_JEDN = {
+  gen: { 2: "dvou", 3: "tří", 4: "čtyř" }, dat: { 2: "dvěma", 3: "třem", 4: "čtyřem" },
+  lok: { 2: "dvou", 3: "třech", 4: "čtyřech" }, ins: { 2: "dvěma", 3: "třemi", 4: "čtyřmi" },
+};
+const PAD_STO = { gen: "sta", dat: "stu", lok: "stu", ins: "stem" };
+function cisloVPadu(n, pad) {
+  if (n < 2 || n > 100) return null;
+  if (n === 100) return PAD_STO[pad];
+  const jedn = (k) => (k <= 4 ? PAD_JEDN[pad][k] : k === 9 ? "devíti" : JEDN[k] + "i");
+  if (n < 20) return n === 1 ? null : jedn(n);
+  const des = DES[Math.floor(n / 10)].replace(/t$/, "ti");
+  return n % 10 ? (n % 10 === 1 ? null : `${des} ${jedn(n % 10)}`) : des;
+}
+const PREDLOZKY_PAD = [
+  [/^(od|do|z|ze|bez|kolem|okolo|u|během|kromě|podle|místo|vedle|zpoza)$/i, "gen"],
+  [/^(k|ke|díky|proti|kvůli|naproti)$/i, "dat"],
+  [/^(s|se|před|nad|pod|mezi)$/i, "ins"],
+  [/^(v|ve|po|při|o)$/i, "lok"],
+];
+function padyPoPredlozkach(t) {
+  return t.replace(/(^|[^\p{L}])(\p{L}{1,6})\s+(\d{1,3})(?=[\s.,!?;:]|$)(\s+)(\p{L}+)(?:(\s+a\s+)(\d{1,3})(\s+)(\p{L}+))?/gu, (m, pred, prl, n, mez, slovo, a2, n2, mez2, slovo2) => {
+    const pravidlo = PREDLOZKY_PAD.find(([re]) => re.test(prl));
+    if (!pravidlo) return m;
+    let pad = pravidlo[1];
+    // v/ve/po/o/při jen s lokálem množného čísla (v 5 zápasech, po 3 letech); „o 2 góly“ je akuzativ
+    if (pad === "lok" && !/(ech|ích|ách|ách)$/i.test(slovo)) return m;
+    // před + čas: „před 20 lety“ (instrumentál); „před 3 zápasy“ taky
+    const slovy = cisloVPadu(+n, pad);
+    if (!slovy) return m;
+    // „s 5 góly a 3 asistencemi“ – druhé číslo za „a“ ve stejném pádě
+    const dalsi = a2 ? cisloVPadu(+n2, pad) : null;
+    const konec = a2 ? `${a2}${dalsi || n2}${mez2}${slovo2}` : "";
+    return `${pred}${prl} ${slovy}${mez}${slovo}${konec}`;
+  });
+}
+
 const POCITANE = /^(gól|bod|zápas|utkání|divák|fanouš|minut|sekund|sezón|let|rok|hráč|titul|medail|asistenc|výhr|proher|kilometr|km|kč|korun|dolar|euro|tým|klub|krát)/i;
 
 function ceskaCisla(text) {
@@ -258,6 +296,14 @@ function ceskaCisla(text) {
   // data: 1. 9. 2011 / 1. září 2011
   t = t.replace(/\b(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b/g, (m, d, mes, r) => (+mes >= 1 && +mes <= 12 && +d >= 1 && +d <= 31 ? `${RAD_GEN(+d)} ${MESICE[+mes - 1]} ${rokSlovy(+r)}` : m));
   t = t.replace(new RegExp(`\\b(\\d{1,2})\\.\\s?(${MESICE.join("|")})`, "gi"), (m, d, mes) => `${RAD_GEN(+d)} ${mes}`);
+  // sezóny: 1997/98, 1997/1998, 1997-98 → „devatenáct set devadesát sedm až devadesát osm“
+  t = t.replace(/\b(1[89]\d{2}|20\d{2})\s?[/–—-]\s?(\d{2}|\d{4})\b/g, (m, a, b) => {
+    const r1 = +a, r2 = b.length === 2 ? Math.floor(r1 / 100) * 100 + +b + (+b < r1 % 100 ? 100 : 0) : +b;
+    if (r2 < r1 || r2 - r1 > 30) return m;
+    return b.length === 2 ? `${rokSlovy(r1)} až ${r2 % 100 === 0 ? rokSlovy(r2) : podTisic(r2 % 100)}` : `${rokSlovy(r1)} až ${rokSlovy(r2)}`;
+  });
+  // pády číslovek po předložkách (s pěti góly, před dvaceti lety…)
+  t = padyPoPredlozkach(t);
   // rozsahy let: 1990–1995 / 1990-95
   t = t.replace(/\b(1[89]\d{2}|20\d{2})\s?[–—-]\s?(1[89]\d{2}|20\d{2})\b/g, (m, a, b) => `${rokSlovy(+a)} až ${rokSlovy(+b)}`);
   // skóre 5:3
@@ -334,7 +380,8 @@ const GEM_STYL = {
   odhaleni: "Nadšeně, jako komentátor, když padne gól: hlavní slovo s radostí a důrazem, zbytek věty už klidněji.",
   cta: "Závěrečná výzva: vřele a přesvědčivě, jasně a bez spěchu, poslední slova s důrazem.",
 };
-const gemPrompt = (typ, text, holy) => (holy ? text : `${GEM_ZAKLAD}${GEM_STYL[typ] || GEM_STYL.fakta}\n\nŘekni přesně tento text a nic jiného: ${text}`);
+const GEM_CTENI = " Čísla a letopočty jsou napsané slovy – čti je přesně tak, jak jsou napsané, plynule jako jedno slovo, bez zaváhání. Jména hráčů a klubů vyslov česky, jak je říká hokejový komentátor.";
+const gemPrompt = (typ, text, holy) => (holy ? text : `${GEM_ZAKLAD}${GEM_STYL[typ] || GEM_STYL.fakta}${GEM_CTENI}\n\nŘekni přesně tento text a nic jiného: ${text}`);
 
 async function gemVolani(model, text, klic, hlas) {
   let r;
