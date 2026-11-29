@@ -847,9 +847,38 @@ function typSceny(i) {
   return "fakta";
 }
 
+// Celý reel jedním požadavkem → rozdělit podle pauz mezi scénami. Vrací false, když se dělení nepovede.
+async function hlasGeminiVcelku(hlas) {
+  const sceny = p.sceny.map((s, i) => ({ typ: typSceny(i), mluva: mluvenyText(s), text: s.text }));
+  const r = await A.geminiHlasVcelku(sceny, (t) => zprava("#rHlasZprava", t));
+  const buf = await A.dekoduj(`gem-celek-${Date.now()}`, async () => r.blob);
+  let casy;
+  try { casy = A.rozdelNaSceny(buf, p.sceny.map((s) => s.text)); } catch { return false; }
+  // pojistka: délka každé scény musí odpovídat jejímu textu (jinak se dělení netrefilo)
+  const znaky = sceny.map((s) => A.textProHlas(s.mluva).length || 1), celkZn = znaky.reduce((a, b) => a + b, 0);
+  const rec = casy.reduce((a, c) => a + (c.do - c.od), 0);
+  if (casy.some((c, i) => { const ocek = rec * znaky[i] / celkZn; return (c.do - c.od) < ocek * 0.4 || (c.do - c.od) > ocek * 2.2; })) return false;
+  const rezy = casy.map((c, i) => (i ? (casy[i - 1].do + c.od) / 2 : 0));
+  rezy.push(buf.duration);
+  for (let i = 0; i < p.sceny.length; i++) {
+    const od = rezy[i], doS = rezy[i + 1];
+    const slova = A.gemSlova(p.sceny[i].text, casy[i].do - casy[i].od).map((w) => ({ ...w, od: +(w.od + casy[i].od - od).toFixed(3), do: +(w.do + casy[i].od - od).toFixed(3) }));
+    await ulozHlasSceny(i, A.vyrizni(buf, od, doS), "gemini", `hlas-${i + 1}.wav`,
+      { souvisly: true, hlasId: "gemini", gemHlas: hlas, typ: typSceny(i), slova });
+  }
+  return true;
+}
+
 async function hlasGemini() {
   if (p.sceny.some((s) => /\d/.test(s.text))) { zprava("#rHlasZprava", "Připravuji čísla pro hlas (roky, skóre, data)…"); await pripravMluvu(p.sceny.map((_, i) => i)); }
   const hlas = A.gemHlas();
+  const nicNeni = p.sceny.every((s) => !(s.hlas?.zdroj === "gemini" && s.hlas.textHash === R.hashTextu(s.text) && s.hlas.gemHlas === hlas));
+  // nový reel: celý jedním požadavkem (5–10× méně požadavků → limit skoro nehrozí)
+  if (nicNeni && p.sceny.length > 1) {
+    try { if (await hlasGeminiVcelku(hlas)) { p.hlas.souvisly = true; return; } }
+    catch (e) { if (e.limit) throw e; console.warn("Gemini vcelku:", e.message); }
+    zprava("#rHlasZprava", "Namlouvám po scénách…");
+  }
   const potreba = p.sceny.map((s, i) => i).filter((i) => {
     const h = p.sceny[i].hlas;
     return !(h && h.zdroj === "gemini" && h.textHash === R.hashTextu(p.sceny[i].text) && h.gemHlas === hlas && h.typ === typSceny(i));

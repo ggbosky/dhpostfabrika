@@ -354,7 +354,9 @@ async function syntetizuj(text, hlasId = "cs_CZ-jirka-medium", pokrok = () => {}
 // a obraz i titulky sedí na hlas. Nahrávky se ořežou, zkrátí se dlouhé pauzy a spojí s krátkým nádechem.
 const GEM_SR = 24000, GEM_NADECH = 0.14;
 const GEM_HLAS = "dhpf_gemini_hlas";
-const GEM_MODELY = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+// Každý model má vlastní limit – když jeden narazí, hned se zkusí další (žádné zbytečné čekání).
+const GEM_MODELY = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+const gemMimo = new Map(); // model → do kdy je mimo (limit / neexistuje)
 const GEM_HLASY = {
   Puck: "Puck – svižný, sebevědomý (výchozí)",
   Charon: "Charon – hluboký, vypravěč",
@@ -398,6 +400,13 @@ async function gemVolani(model, text, klic, hlas) {
   const j = await r.json().catch(() => ({}));
   const msg = j.error?.message || "";
   if (/API key|PERMISSION|API_KEY/i.test(msg) || r.status === 403) throw Object.assign(new Error("Gemini klíč nefunguje – zkontroluj ho v Můj styl → AI."), { fatal: true });
+  if (r.status === 429) {
+    const det = j.error?.details || [];
+    const cekani = parseFloat(det.find((d) => /RetryInfo/.test(d["@type"] || ""))?.retryDelay || "") || 0;
+    const kvoty = det.filter((d) => /QuotaFailure/.test(d["@type"] || "")).flatMap((d) => d.violations || []).map((v) => `${v.quotaId || ""} ${v.quotaMetric || ""}`).join(" ");
+    throw Object.assign(new Error(`${model}: limit`), { status: 429, cekani, denni: /PerDay/i.test(kvoty) || /per day|daily/i.test(msg), zdarma: /FreeTier|free_tier|free tier/i.test(kvoty + msg) });
+  }
+  if (r.status === 404 || /not found|is not supported/i.test(msg)) throw Object.assign(new Error(`${model}: model není dostupný`), { status: 404 });
   const c = j.candidates?.[0];
   const b64 = c?.content?.parts?.find((x) => x.inlineData)?.inlineData?.data;
   if (b64) {
@@ -410,23 +419,54 @@ async function gemVolani(model, text, klic, hlas) {
   throw Object.assign(new Error(`${model}: ${r.status} ${proc}`), { status: r.status });
 }
 
-// Jedna věta/scéna: se stylem → holý text → znovu se stylem → model pro → pro s holým textem. Limit (429) přečká.
-async function gemVeta(typ, text, klic, hlas, stav) {
-  const pokusy = [[GEM_MODELY[0], false], [GEM_MODELY[0], true], [GEM_MODELY[0], false], [GEM_MODELY[1], false], [GEM_MODELY[1], true]];
-  let posledni;
-  for (const [model, holy] of pokusy) {
-    try {
-      const pcm = await gemVolani(model, gemPrompt(typ, text, holy), klic, hlas);
-      if (pcm.length > GEM_SR * 0.25) return pcm;
-      throw Object.assign(new Error("příliš krátká nahrávka"), { status: 200 });
-    } catch (e) {
-      if (e.fatal) throw e;
-      posledni = e;
-      console.warn("Gemini TTS", typ, e.message);
-      if (e.status === 429) { stav?.("Gemini limit – chvilku čekám (25 s)…"); await spi(25000); } else await spi(800);
+// Jedno namluvení s rotací modelů: při limitu (429) hned další model, čekání jen na minutový limit a jen tolik,
+// kolik Google řekne (retryDelay). Denní limit = model se dnes přeskakuje. Prázdná odpověď = zkusí se znovu / holý text.
+let gemPosledniLimit = null;
+async function gemNamluv(prompty, klic, hlas, stav) {
+  let posledni = null;
+  for (let kolo = 0; kolo < 3; kolo++) {
+    let nejkratsi = Infinity;
+    for (const model of GEM_MODELY) {
+      const mimo = gemMimo.get(model) || 0;
+      if (mimo > Date.now()) { nejkratsi = Math.min(nejkratsi, mimo - Date.now()); continue; }
+      for (const prompt of prompty) {
+        try {
+          const pcm = await gemVolani(model, prompt, klic, hlas);
+          if (pcm.length > GEM_SR * 0.25) return pcm;
+          throw Object.assign(new Error("příliš krátká nahrávka"), { status: 200 });
+        } catch (e) {
+          if (e.fatal) throw e;
+          posledni = e;
+          console.warn("Gemini TTS", model, e.message);
+          if (e.status === 404) { gemMimo.set(model, Date.now() + 864e5); break; }
+          if (e.status === 429) {
+            gemPosledniLimit = e;
+            const pauza = e.denni ? 6 * 3600e3 : Math.max(5000, (e.cekani || 20) * 1000);
+            gemMimo.set(model, Date.now() + pauza);
+            if (!e.denni) nejkratsi = Math.min(nejkratsi, pauza);
+            break; // další model
+          }
+          await spi(600);
+        }
+      }
     }
+    // všechny modely mají minutový limit → počkej přesně, kolik je potřeba (max 60 s), pak znovu
+    if (!Number.isFinite(nejkratsi) || nejkratsi > 65000) break;
+    stav?.(`Google chce chvilku pauzu – pokračuji za ${Math.ceil(nejkratsi / 1000)} s…`);
+    await spi(nejkratsi + 300);
   }
-  throw new Error(`Hlas pro „${text.slice(0, 40)}…“ se nepovedl: ${posledni?.message || "?"}${posledni?.status === 429 ? " – bezplatný limit klíče je vyčerpaný, zkus to za chvíli" : ""}`);
+  if (gemPosledniLimit && GEM_MODELY.every((m) => (gemMimo.get(m) || 0) > Date.now())) {
+    const e = gemPosledniLimit;
+    throw Object.assign(new Error(e.zdarma
+      ? "Gemini klíč běží v bezplatném režimu (Google ho tak hlásí), proto ten limit. Předplatné Gemini / Google One se na API klíč nevztahuje – v aistudio.google.com u projektu tohoto klíče zapni „Set up billing“ (platba za použití, jeden reel vyjde řádově na haléře). Pak limity zmizí."
+      : e.denni ? "Denní limit Gemini hlasu na tomhle klíči je dnes vyčerpaný. Zítra se obnoví; nebo v aistudio.google.com zvyš úroveň účtu (Tier)." : "Gemini hlas je teď přetížený, zkus to za minutu."), { limit: true });
+  }
+  throw new Error(`Hlas se nepovedl: ${posledni?.message || "?"}`);
+}
+
+// Jedna věta/scéna: se stylem → holý text; mezi modely se přepíná při limitu.
+async function gemVeta(typ, text, klic, hlas, stav) {
+  return gemNamluv([gemPrompt(typ, text, false), gemPrompt(typ, text, true)], klic, hlas, stav);
 }
 
 // Ořez ticha na začátku a konci (≈ −42 dB), ~15 ms před a ~25 ms za řečí.
@@ -497,9 +537,21 @@ async function geminiHlas(sceny, stav = () => {}, { hlas = gemHlas(), klic = gem
       stav(`Namlouvám ${++hotovo}/${radky.length}…`);
     }
   };
-  await Promise.all([pracovnik(), pracovnik()]);
+  await pracovnik(); // po jedné – rovnoměrně, bez špiček, které spouští minutový limit
   return vysledek;
 }
+// Celý reel JEDNÍM požadavkem (šetří limit 5–10×, plynulejší intonace). Scény oddělí delší pauza,
+// podle ní se pak audio rozdělí. Vrací { blob } – dělení a časy dělá reels.js.
+async function geminiHlasVcelku(sceny, stav = () => {}, { hlas = gemHlas(), klic = gemKlic() } = {}) {
+  if (!klic) throw new Error("Chybí Gemini klíč – vlož ho v Můj styl → AI.");
+  const casti = sceny.map((s) => textProHlas(s.mluva || s.text || "")).filter(Boolean);
+  const popis = sceny.map((s, i) => `${i + 1}. část: ${({ hook: "háček – energicky, rychle, s důrazem, ať divák přestane scrollovat", kontext: "vtáhni do příběhu, plynule a s napětím", fakta: "věcně, s nadšením, čísla a jména zřetelně", napeti: "napínavě, s krátkou pauzou před tím hlavním", odhaleni: "nadšeně jako komentátor, když padne gól", cta: "závěrečná výzva – vřele, přesvědčivě, poslední slova s důrazem" })[s.typ] || "věcně"}`).join("\n");
+  const rezie = `${GEM_ZAKLAD}${GEM_CTENI}\nText má ${casti.length} částí oddělených prázdným řádkem. Mezi částmi udělej zřetelnou pauzu asi půl vteřiny, uvnitř části mluv plynule bez dlouhých pauz.\nRežie jednotlivých částí:\n${popis}\n\nPřečti přesně tento text a nic jiného (čísla částí ani režii nečti):\n\n${casti.join("\n\n")}`;
+  stav("Namlouvám celý reel najednou…");
+  const pcm = gemOrez(await gemNamluv([rezie], klic, hlas, stav));
+  return { blob: gemWav([pcm, new Int16Array(Math.round(GEM_NADECH * GEM_SR))]), delka: pcm.length / GEM_SR + GEM_NADECH };
+}
+
 async function geminiVyzkousej(klic = gemKlic()) {
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": klic } }).catch(() => null);
   return !!r?.ok;
@@ -923,5 +975,5 @@ function initNastaveni() {
 }
 initNastaveni();
 
-window.DHReelsHlas = { geminiHlas, geminiVyzkousej, maGeminiHlas, gemHlas, gemUlozHlas, GEM_HLASY, GEM_STYL, slovaZeZarovnani, textProEleven, vetyZPauz, ceskaCisla, cisloSlovy, elNavrhniHlasy, elUlozNavrh, najdiPauzy, rozdelNaSceny, vyrizni, textProElevenLabs, EL_MODELY, maEleven, elKlic, elNastaveni, elUloz, elHlasy, elevenTTS, HLASY, VZORKOVANI, textProHlas, syntetizuj, nahravkaZMikrofonu, dekoduj, zapomen, delkaZvuku, smichej, prehraj, naWav };
+window.DHReelsHlas = { geminiHlasVcelku, gemSlova, geminiHlas, geminiVyzkousej, maGeminiHlas, gemHlas, gemUlozHlas, GEM_HLASY, GEM_STYL, slovaZeZarovnani, textProEleven, vetyZPauz, ceskaCisla, cisloSlovy, elNavrhniHlasy, elUlozNavrh, najdiPauzy, rozdelNaSceny, vyrizni, textProElevenLabs, EL_MODELY, maEleven, elKlic, elNastaveni, elUloz, elHlasy, elevenTTS, HLASY, VZORKOVANI, textProHlas, syntetizuj, nahravkaZMikrofonu, dekoduj, zapomen, delkaZvuku, smichej, prehraj, naWav };
 })();
