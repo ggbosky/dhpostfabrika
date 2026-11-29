@@ -82,11 +82,11 @@ function num(x) {
 
 // ------------------------------------------------------------- Instagram API --
 
-async function api(host, cesta, params = {}) {
+async function api(host, cesta, params = {}, metoda = "GET") {
   const u = new URL(`https://${host}/${VERZE}/${cesta.replace(/^\//, "")}`);
-  Object.entries({ ...params, access_token: token() }).forEach(([k, v]) => u.searchParams.set(k, v));
+  Object.entries({ ...params, access_token: token() }).forEach(([k, v]) => u.searchParams.set(k, typeof v === "object" ? JSON.stringify(v) : v));
   let r;
-  try { r = await fetch(u); } catch { throw new Error("Instagram API je nedostupné (síť). Zkus to znovu."); }
+  try { r = await fetch(u, { method: metoda }); } catch { throw new Error("Instagram API je nedostupné (síť). Zkus to znovu."); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) {
     const e = j.error || {};
@@ -881,6 +881,6 @@ function prehled() {
   };
 }
 
-window.DHStatistiky = { prehled, zCSV, demoData, FORMATY };
+window.DHStatistiky = { prehled, zCSV, demoData, FORMATY, api, zjistiUcet, maToken: () => !!token(), data: () => data || nactiData() };
 init();
 })();

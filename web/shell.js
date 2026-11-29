@@ -50,6 +50,9 @@ const STRANKY = {
   plan: { skupina: "Organizace", nazev: "Plán publikace", ikona: "plan",
     popis: "Rozvrhni si obsah do týdne. Záznamy přetahuj mezi dny, kliknutím měň stav a jedním tlačítkem je otevři k tvorbě.",
     akce: ["novy", "kopirovat"] },
+  profil: { skupina: "Organizace", nazev: "Profil a komentáře", ikona: "profil",
+    popis: "Bio, které z návštěv dělá sledující (jméno do vyhledávání, 3 řádky, odkaz, připnuté příspěvky podle statistik), a odpovědi na komentáře – AI připraví odpověď i zprávu s tím, o co si kdo napsal, ty schválíš.",
+    kroky: ["Bio a připnuté příspěvky", "Načti komentáře", "Schval a odešli odpovědi"] },
   koncepty: { skupina: "Organizace", nazev: "Koncepty", ikona: "koncepty",
     popis: "Rozpracované posty i s fotkami. Ukládají se jen v tomhle prohlížeči a práce se navíc průběžně ukládá sama." },
   styl: { skupina: "Nastavení", nazev: "Můj styl a AI", ikona: "styl",
@@ -458,6 +461,16 @@ function odhlasit() {
 }
 
 window.DHToast = toast;
+// obecné tlačítko „kopírovat“: <button data-kopiruj="#idPole">
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-kopiruj]");
+  if (!b) return;
+  const el = document.querySelector(b.dataset.kopiruj);
+  const text = el ? (el.value ?? el.textContent ?? "").trim() : "";
+  if (!text) { toast("Není co kopírovat.", "info"); return; }
+  try { await navigator.clipboard.writeText(text); toast("Zkopírováno ✓"); }
+  catch { el.select?.(); toast("Kopírování nepovoleno – text je označený, zkopíruj ho ručně.", "info"); }
+});
 window.DHShell = { jdi, tvor, reel, hledatVyroci, otevriIG, FORMATY, get aktualni() { return aktualni; } };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
 else init();

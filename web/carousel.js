@@ -612,7 +612,7 @@ const SCHEMA_CAROUSEL = {
       },
     },
     barva_nadpisu: { type: "string", description: "hex barva zvýraznění v nadpisech slidů podle tématu (barvy týmu, země, emoce příběhu), světlá a čitelná na černém pozadí, NIKDY červená ani žlutá" },
-    popisek: { type: "string", description: "text pod příspěvek bez hashtagů podle pravidel POPISEK: úvod „Podmět. Definující věta.“, pak 2–4 odstavce souvislostí, bez otázky a bez emoji, cca 400–800 znaků" },
+    popisek: { type: "string", description: "text pod příspěvek bez hashtagů podle pravidel POPISEK: úvod „Podmět. Definující věta.“ – je to DRUHÝ háček, slib obálky řečený jinými slovy (ne doslovné opakování), pak 2–4 odstavce souvislostí, bez otázky a bez emoji, cca 400–800 znaků" },
     dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu popisku (podmět. definující věta), každá z jiného úhlu" },
     hashtagy: { type: "array", items: { type: "string" }, description: "3–5 hashtagů" },
     k_overeni: { type: "array", items: { type: "string" } },
@@ -649,6 +649,9 @@ Formát:
 - Nadpisy jsou úderné jako titulky novin: konkrétní slovo, sloveso v akci, žádné „Začátek příběhu.“, „Co se stalo dál.“.
   Poslední slide má emoci nebo překvapivou pointu, žádné shrnutí.
 - Na slidech žádná vata: žádné „V tomto příspěvku“, „Pojďme na to“, žádné opakování titulku.
+- Jeden slide = JEDNA myšlenka (tučný nadpis + max 2 řádky textu). Když se nevejde, patří na další slide.
+- Obálka celkem max 8 slov. Slide 2 hned splní slib obálky.
+- Zkouška swipu: kdyby někdo viděl jen obálku a slide 2, chce vidět slide 3? Když ne, přepiš slide 2.
 
 Ukázka (carousel o tragédii Lokomotivu Jaroslavl):
   titul: cerveny "Jaroslavl", bily "2011."
@@ -802,6 +805,15 @@ async function navrhniCarousel(bezPotvrzeni = false) {
   if (!AI.maKlic()) { cAiZprava('AI pomocník potřebuje AI klíč (Claude nebo Gemini). <a href="#" data-jdi-na-ai>Nastavit klíč</a>', "chyba"); return; }
   if (bezPotvrzeni !== true && maObsah() && !confirm("Návrh od AI přepíše současné slidy. Pokračovat?")) return;
   const pocet = Number($("#cAiPocet").value) || 4;
+  const vyzva = $("#cAiVyzva")?.value ?? "sledovat";
+  const VYZVY = {
+    sledovat: "sledovat Deník hokeje (např. nadpis „Takových příběhů.\\n*Máme stovky*.“, text „Sleduj *@denik_hokeje*.\\nKaždý den jeden.“)",
+    ulozit: "uložit si carousel (např. nadpis „Ulož si *to*.\\nAť to *máš po ruce*.“, text „Další příběh už *zítra*.\\nSleduj *@denik_hokeje*.“)",
+    komentovat: "napsat názor do komentářů (nadpis = konkrétní otázka k tématu, na kterou jde odpovědět jménem nebo číslem, text „Napiš to do *komentářů*.\\nNejlepší odpověď *připneme*.“)",
+  };
+  const pravidloVyzvy = vyzva && VYZVY[vyzva]
+    ? `\nPOSLEDNÍ SLIDE (navíc k těm ${pocet}) = JEDNA výzva: ${VYZVY[vyzva]}. Jen jedna prosba, s důvodem, žádné „lajkuj, sdílej a sleduj“. Předposlední slide = pointa příběhu.`
+    : "";
   const b = $("#cAiNavrhni");
   b.disabled = true;
   b.textContent = "Píšu…";
@@ -809,7 +821,7 @@ async function navrhniCarousel(bezPotvrzeni = false) {
   try {
     const r = await AI.gemini({
       system: `${SYSTEM_CAROUSEL}\nPOPISEK POD CAROUSEL:\n${AI.COPY}\n\n${AI.stylDoPromptu()}\n\n${AI.PRAVIDLA}\n- Dnešní datum: ${AI.dnes()}.`,
-      zadani: `TÉMA A PODKLADY OD REDAKTORA:\n${zadani}\n\nVytvoř titulní slide a přesně ${pocet} dalších slidů.`,
+      zadani: `TÉMA A PODKLADY OD REDAKTORA:\n${zadani}\n\nVytvoř titulní slide a přesně ${pocet} dalších slidů${pravidloVyzvy ? " + 1 závěrečný slide s výzvou" : ""}.${pravidloVyzvy}`,
       schema: SCHEMA_CAROUSEL,
     });
     barvaNadpisu = tematickaBarva(r.barva_nadpisu) || BARVA_NADPISU;

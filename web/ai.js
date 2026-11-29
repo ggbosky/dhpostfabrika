@@ -974,6 +974,8 @@ function vykresliStav() {
 // Pod popisky postu / carouselu / výročí: jiný hook, zkrátit, úderněji (+ vrátit zpět).
 
 const CILE_TEXTU = { post: "#text", carousel: "#cPopisek", vyroci: "#vPopisek" };
+// obrázek, který k popisku patří (alt text popisuje to, co je opravdu vidět)
+const OBRAZ_TEXTU = { text: "#platno", cPopisek: "#cPlatno", vPopisek: "#vPlatno", prPopisek: "#prPlatno" };
 const CHRANENE = /^\s*(#|📸|ℹ️)/u;
 
 function rozdelText(text) {
@@ -1062,10 +1064,57 @@ async function upravText(ta, akce, tlacitko) {
   }
 }
 
+// Doplňky k popisku podle osvědčených pravidel: první komentář od účtu (otázka, která rozjede diskusi),
+// rozšířené hashtagy do komentáře (široké / střední / úzké) a alt text obrázku (dosah + přístupnost).
+async function doplnkyPopisku(ta, tlacitko) {
+  const box = boxNastroju(ta);
+  const stav = box.querySelector(".tn-stav");
+  const { obsah, chranene } = rozdelText(ta.value);
+  if (!obsah.length) { stav.textContent = "Nejdřív je potřeba nějaký text."; return; }
+  if (!maKlic()) { stav.innerHTML = 'Potřebuje AI klíč – <a href="#" data-jdi-na-ai>nastavit</a>.'; return; }
+  const puvodni = tlacitko.textContent;
+  tlacitko.disabled = true; tlacitko.textContent = "Píšu…"; stav.textContent = "";
+  const vPopisku = (chranene.join(" ").match(/#[\p{L}\p{N}_]+/gu) || []).map((h) => h.toLowerCase());
+  let obrazky = [];
+  const platno = OBRAZ_TEXTU[ta.id] && $(OBRAZ_TEXTU[ta.id]);
+  if (platno) { try { obrazky = [await obrazekProAI(platno, 768, 0.8)]; } catch { obrazky = []; } }
+  try {
+    const r = await gemini({
+      system: `Jsi community manager Instagramu @denik_hokeje (český hokej, historie a příběhy). Píšeš česky, věcně, bez emoji.\n${PRAVIDLA}`,
+      zadani: `POPISEK POSTU:\n${obsah.join("\n\n")}\n${vPopisku.length ? `\nHashtagy v popisku: ${vPopisku.join(" ")}` : ""}\n\n` +
+        `Napiš doplňky k příspěvku:\n` +
+        `1) "komentar" = první komentář od účtu hned po zveřejnění. JEDNA otázka, na kterou fanoušek odpoví jménem, číslem nebo názorem (ne ano/ne), přímo k tématu postu – např. „Kdo byl podle vás nejlepší brankář 90. let?“ nebo „Který gól z té série si pamatujete vy?“. Max 140 znaků. Žádné „dejte like“, žádné emoji.\n` +
+        `2) "hashtagy" = 8–12 dalších hashtagů do komentáře, malými písmeny bez diakritiky, NEopakuj ty z popisku: 2 široké (#hockey, #nhl…), 5 středních (liga, tým, éra, druh obsahu), 4 úzké přímo k tématu (jméno hráče, klub, akce). Jen skutečné, smysluplné tagy, žádné vymyšlené dlouhé spojeniny.\n` +
+        `3) "alt" = alternativní text obrázku pro nevidomé: 1–2 věty, co je na obrázku opravdu vidět (kdo, co dělá, dres/barvy, nápis na grafice). ${obrazky.length ? "Obrázek je přiložený – popiš ho podle něj." : "Obrázek nemáš – popiš ho obecně podle popisku."} Nezačínej „Obrázek zobrazuje“.`,
+      schema: { type: "object", properties: { komentar: { type: "string" }, hashtagy: { type: "array", items: { type: "string" } }, alt: { type: "string" } }, required: ["komentar", "hashtagy", "alt"] },
+      obrazky,
+      teplota: 0.7,
+    });
+    const videne = new Set(vPopisku);
+    const tagy = (r.hashtagy || []).flatMap((x) => String(x).split(/[#,\s]+/))
+      .map((x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_]/g, "").toLowerCase())
+      .filter((x) => x.length >= 2 && !videne.has("#" + x) && videne.add("#" + x)).slice(0, 12).map((x) => "#" + x);
+    const d = box.querySelector(".tn-doplnky");
+    d.querySelector(".tn-komentar").value = [String(r.komentar || "").trim(), tagy.join(" ")].filter(Boolean).join("\n\n");
+    d.querySelector(".tn-alt").value = String(r.alt || "").trim();
+    d.hidden = false;
+    stav.textContent = "První komentář a alt text jsou dole ✓";
+  } catch (e) {
+    stav.textContent = e.message;
+  } finally {
+    tlacitko.disabled = false; tlacitko.textContent = puvodni;
+  }
+}
+
 function initNastroje() {
-  for (const sel of Object.values(CILE_TEXTU)) {
-    const ta = $(sel);
-    if (!ta || boxNastroju(ta)) continue;
+  for (const sel of Object.values(CILE_TEXTU)) pripojNastroje(sel);
+}
+
+// Panel nástrojů pod libovolným popiskem (volá se i z modulů, které si popisek vykreslují samy – Promo).
+function pripojNastroje(sel) {
+  {
+    const ta = typeof sel === "string" ? $(sel) : sel;
+    if (!ta || boxNastroju(ta)) return;
     const box = document.createElement("div");
     box.className = "text-nastroje";
     box.dataset.pro = ta.id;
@@ -1073,10 +1122,16 @@ function initNastroje() {
         <button type="button" class="tn-btn" data-tn="hook" title="AI napíše nové varianty úvodu">🔁 Jiný úvod</button>
         <button type="button" class="tn-btn" data-tn="kratsi" title="Zkrátí text zhruba na polovinu">✂️ Zkrátit</button>
         <button type="button" class="tn-btn" data-tn="udernejsi" title="Přepíše text úderněji, fakta nechá">🔥 Úderněji</button>
+        <button type="button" class="tn-btn" data-tn="doplnky" title="První komentář od účtu, hashtagy navíc a alt text obrázku">💬 1. komentář + alt</button>
         <button type="button" class="tn-btn" data-tn="zpet" hidden>↶ Vrátit</button>
         <span class="tn-stav muted"></span>
       </div>
-      <div class="tn-hooky"></div>`;
+      <div class="tn-hooky"></div>
+      <div class="tn-doplnky" hidden>
+        <label>První komentář (vlož hned po zveřejnění – otázka rozjede diskusi, hashtagy navíc nezahltí popisek)<textarea class="tn-komentar" id="${ta.id}Komentar" rows="3"></textarea></label>
+        <label>Alt text obrázku (Instagram: Upřesnit nastavení → Přístupnost → Alternativní text)<textarea class="tn-alt" id="${ta.id}Alt" rows="2"></textarea></label>
+        <div class="tn-radek"><button type="button" class="tn-btn" data-kopiruj="#${ta.id}Komentar">📋 Komentář</button><button type="button" class="tn-btn" data-kopiruj="#${ta.id}Alt">📋 Alt text</button></div>
+      </div>`;
     ta.insertAdjacentElement("afterend", box);
     ta.addEventListener("input", () => zvyrazniHook(ta));
     box.addEventListener("click", (e) => {
@@ -1091,7 +1146,8 @@ function initNastroje() {
         if (box.dataset.zpet !== undefined) nastavText(ta, box.dataset.zpet);
         b.hidden = true;
         box.querySelector(".tn-stav").textContent = "Vráceno.";
-      } else if (b.dataset.tn) upravText(ta, b.dataset.tn, b);
+      } else if (b.dataset.tn === "doplnky") doplnkyPopisku(ta, b);
+      else if (b.dataset.tn) upravText(ta, b.dataset.tn, b);
     });
   }
 }
@@ -1171,6 +1227,6 @@ function init() {
   });
 }
 
-window.DHAI = { geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();

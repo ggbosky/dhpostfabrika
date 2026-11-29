@@ -29,7 +29,14 @@ function casovaOsa(p) {
     t += delka;
     return seg;
   });
-  return { segmenty, celkem: t };
+  return { segmenty, celkem: t, predstih: souvisly ? 0.13 : 0 };
+}
+// Záběr v čase t: u souvislého hlasu se střih udělá o ~4 snímky dřív, než zazní první slovo scény
+// (obraz vede zvuk – působí to plynuleji a „na slovo“). Titulky a nadpisy dál podle zvuku.
+function zaberVCase(osa, t) {
+  const tv = Math.min(osa.celkem - 0.001, t + (osa.predstih || 0));
+  const seg = osa.segmenty.find((s) => tv >= s.od && tv < s.do) || osa.segmenty[osa.segmenty.length - 1];
+  return { seg, a: seg ? aktivniZaber(seg, tv) : null };
 }
 
 // Záběry scény: hlavní + další (rychlé střihy). Délka scény se mezi ně rozdělí rovným dílem.
@@ -386,12 +393,12 @@ function kresliPruhYouTube(ctx, p, t) {
   ctx.restore();
 }
 
-async function kresliOutro(ctx, alfa, texty = null) {
+async function kresliOutro(ctx, alfa, texty = null, tlacitko = "Sledovat") {
   if (alfa <= 0) return;
   const av = await nactiAvatar();
   ctx.save();
   ctx.globalAlpha = alfa;
-  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillStyle = "rgba(0,0,0,0.86)"; // karta s výzvou překryje titulky i nadpis scény
   ctx.fillRect(0, 0, W, H);
   if (av) {
     ctx.save();
@@ -403,10 +410,16 @@ async function kresliOutro(ctx, alfa, texty = null) {
   ctx.font = `800 46px ${PISMO_T}`;
   ctx.fillStyle = "#fff";
   ctx.textAlign = "center";
-  const [r1, r2] = texty?.length ? texty : ["Sledujte další příběhy", "z historie hokeje"];
-  ctx.fillText(r1, W / 2, 1020, W - 120);
+  const [r1, r2] = texty?.length ? texty : ["Sleduj Deník hokeje", "každý den příběh z historie"];
+  ctx.font = `900 58px ${PISMO_T}`;
+  ctx.fillText(String(r1).toUpperCase(), W / 2, 1030, W - 120);
+  ctx.font = `800 42px ${PISMO_T}`;
   ctx.fillStyle = "#ffc000";
-  if (r2) ctx.fillText(r2, W / 2, 1080, W - 120);
+  if (r2) ctx.fillText(r2, W / 2, 1096, W - 120);
+  // tlačítko „Sledovat“ jako na Instagramu
+  ctx.fillStyle = "#0095f6"; ctx.beginPath(); ctx.roundRect(W / 2 - 170, 1160, 340, 84, 18); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = `800 40px ${PISMO_T}`; ctx.textBaseline = "middle";
+  ctx.fillText(tlacitko || "Sledovat", W / 2, 1203); ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
   ctx.restore();
 }
@@ -421,17 +434,17 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
   if (!seg) { ctx.restore(); return; }
   const s = seg.scena;
   const fire = (vz.strih || "fire") === "fire";
-  const a = aktivniZaber(seg, t);
+  const { seg: segV, a } = zaberVCase(osa, t);
   const el = a && elementy.get(a.zaber.klipId);
   if (el) {
     // pohyb kamery: fotky Ken Burns (střídavě přiblížení / oddálení), video jemný nájezd; ve fire stylu „punch“ na střihu
     const prog = Math.min(1, a.lokal / a.delka);
     const jeFoto = el.tagName !== "VIDEO";
-    const smer = (seg.i + a.idx) % 2 ? -1 : 1;
+    const smer = (segV.i + a.idx) % 2 ? -1 : 1;
     const sila = fire ? 1 : 0.5;
     let z = jeFoto ? 1.03 + 0.15 * sila * (smer > 0 ? prog : 1 - prog) : 1 + (fire ? 0.06 : 0) * prog;
     const px = jeFoto ? smer * 0.04 * sila * (prog - 0.5) : 0;
-    if (fire && (seg.i > 0 || a.idx > 0)) { const k = Math.max(0, 1 - a.lokal / 0.22); z *= 1 + 0.12 * k * k; }
+    if (fire && (segV.i > 0 || a.idx > 0)) { const k = Math.max(0, 1 - a.lokal / 0.22); z *= 1 + 0.12 * k * k; }
     kresliKlip(ctx, el, a.zaber, vz.barvy || "prirozene", { z, px, py: 0 });
   } else {
     ctx.fillStyle = "#140607"; ctx.fillRect(0, 0, W, H);
@@ -452,8 +465,10 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
   const lokal = t - seg.od;
   if (p.upoutavka) await kresliPruhYouTube(ctx, p, t);
   else if (s.titulek) {
-    const alfa = Math.min(1, lokal / 0.25) * Math.min(1, Math.max(0, (2.6 - lokal) / 0.3));
-    kresliNadpisSceny(ctx, s.titulek, seg.i === 0 ? Math.min(1, lokal / 0.25) * Math.min(1, Math.max(0, (3.2 - lokal) / 0.3)) : alfa);
+    // nadpis = „titulek beatu“ pro diváky bez zvuku: drží celou scénu, u háčku hned od prvního snímku
+    const nabeh = seg.i === 0 ? 1 : Math.min(1, lokal / 0.18);
+    const konec = Math.min(1, Math.max(0, (seg.delka - lokal) / 0.2));
+    kresliNadpisSceny(ctx, s.titulek, nabeh * konec);
   }
   if (vz.titulky !== false) {
     const kus = (s.titulky || []).find((k) => lokal >= k.od && lokal < k.do);
@@ -487,7 +502,7 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
   }
   if (vz.outro !== false) {
     const zbyva = osa.celkem - t;
-    if (zbyva < 2.4) await kresliOutro(ctx, Math.min(1, (2.4 - zbyva) / 0.4), vz.outroText);
+    if (zbyva < 2.6) await kresliOutro(ctx, Math.min(1, (2.6 - zbyva) / 0.35), vz.outroText, vz.outroTlacitko);
   }
   // nájezd z černé na začátku
   if (t < 0.25) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.25})`; ctx.fillRect(0, 0, W, H); }
@@ -553,8 +568,7 @@ class Nahled {
   }
   async snimek(t) {
     if (!this.p) return;
-    const seg = this.osa.segmenty.find((s) => t >= s.od && t < s.do);
-    const a = seg && aktivniZaber(seg, t);
+    const { a } = zaberVCase(this.osa, t);
     if (a) await nastavVideo(this.el.get(a.zaber.klipId), a);
     await kresliSnimek(this.ctx, this.p, this.osa, t, this.el);
   }
@@ -569,8 +583,7 @@ class Nahled {
       if (!this.bezi) return;
       const t = this.zvuk.cas();
       if (t >= this.osa.celkem) { this.zastav(); priCase(this.osa.celkem, true); return; }
-      const seg = this.osa.segmenty.find((s) => t >= s.od && t < s.do);
-      const a = seg && aktivniZaber(seg, t);
+      const { seg, a } = zaberVCase(this.osa, t);
       if (a) {
         const klic = `${seg.i}:${a.idx}`;
         const el = this.el.get(a.zaber.klipId);
@@ -695,8 +708,7 @@ async function render(p, { pokrok = () => {}, zruseno = () => false } = {}) {
     if (zruseno()) throw new Error("Render zrušen.");
     if (chyba) throw chyba;
     const t = n / FPS;
-    const seg = osa.segmenty.find((s) => t >= s.od && t < s.do) || osa.segmenty[osa.segmenty.length - 1];
-    const a = aktivniZaber(seg, t);
+    const { a } = zaberVCase(osa, t);
     if (a) await nastavVideo(el.get(a.zaber.klipId), a);
     await kresliSnimek(ctx, p, osa, t, el);
     const frame = new VideoFrame(platno, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / FPS) });

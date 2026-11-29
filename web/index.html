@@ -413,6 +413,47 @@
   .tn-stav { font-size: 12.5px; }
   .tn-hooky { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; }
   .tn-hooky:empty { display: none; }
+  .pf-mrizka { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 18px; align-items: start; }
+  @media (max-width: 700px) { .pf-mrizka { grid-template-columns: 1fr; } }
+  .pf-mrizka .card > label { display: block; margin-bottom: 10px; }
+  .pf-h3 { margin: 18px 0 8px; font: 800 12px var(--uzke, sans-serif); letter-spacing: .1em; text-transform: uppercase; color: var(--muted, #9a9a9a); }
+  .pf-test { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #1a1408; border: 1px solid #5a4410; font-size: 14px; }
+  .pf-test ul { margin: 6px 0 0; padding-left: 18px; }
+  .pf-varianta { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; margin-bottom: 8px; background: #101010; }
+  .pf-varianta p { margin: 4px 0 0; font-size: 12.5px; }
+  .pf-bio { margin: 0; white-space: pre-wrap; font: 600 14.5px/1.45 Inter, sans-serif; color: #fff; }
+  .pf-moc { color: #ff6b6b; font-weight: 700; }
+  .pf-pripnute { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pf-pin { position: relative; display: grid; gap: 4px; padding: 8px; border: 1px solid var(--line-2); border-radius: 12px; background: #101010; color: inherit; text-decoration: none; font-size: 12px; }
+  .pf-pin img, .pf-pin-prazdny { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; background: #222; display: grid; place-items: center; }
+  .pf-pin-cislo { position: absolute; top: 12px; left: 12px; width: 24px; height: 24px; border-radius: 50%; background: #ffc000; color: #000; font-weight: 900; display: grid; place-items: center; }
+  .pf-pin b { color: #ffc000; font-size: 12.5px; }
+  .pf-highlights { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pf-hl { display: grid; gap: 2px; max-width: 150px; font-size: 12px; }
+  .pf-hl span { font-weight: 800; color: #fff; }
+  .pf-tipy { margin: 0; padding-left: 20px; font-size: 14px; }
+  .pf-pravidlo { display: grid; grid-template-columns: 130px 1fr auto; gap: 6px; margin-bottom: 6px; }
+  .pf-radek { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .pf-radek label { flex: 1 1 160px; }
+  .pf-rucne { margin: 10px 0; }
+  .pf-rucne summary { cursor: pointer; color: var(--muted, #9a9a9a); font-size: 13px; }
+  .pf-kom { padding: 12px; border: 1px solid var(--line-2); border-radius: 12px; margin-top: 10px; background: #101010; }
+  .pf-kom.pf-clovek { border-color: #8a6a10; }
+  .pf-kom.pf-hotovo { opacity: .55; }
+  .pf-kom-hlava { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .pf-kom-text { margin: 6px 0 8px; font-size: 14px; }
+  .pf-kom label { display: block; margin-bottom: 6px; font-size: 12.5px; }
+  .pf-kom textarea { width: 100%; }
+  .pf-kom-akce { margin-top: 4px; align-items: center; }
+  .pf-druh { padding: 2px 8px; border-radius: 999px; background: #222; font-size: 11.5px; font-weight: 700; }
+  .pf-druh-clovek { background: #3a2c08; color: #ffd24d; }
+  .pf-druh-pravidlo { background: #0b2a3a; color: #7fd3ff; }
+  .pf-druh-ok { background: #0f2e17; color: #6be58a; }
+  .pf-pozn { font-size: 12.5px; margin-top: 14px; }
+  .tn-doplnky { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line-2); border-radius: 12px; background: #0e0e0e; }
+  .tn-doplnky[hidden] { display: none; }
+  .tn-doplnky label { display: grid; gap: 4px; font: 600 12px Inter, sans-serif; color: var(--muted, #9a9a9a); text-transform: none; letter-spacing: 0; }
+  .tn-doplnky textarea { width: 100%; font: 400 13.5px/1.45 Inter, sans-serif; }
   .tn-hook { text-align: left; border: 1px dashed var(--line-2); background: #0f0f0f; color: #ddd; border-radius: 10px; padding: 6px 10px; font: 500 13px Inter, sans-serif; cursor: pointer; max-width: 100%; }
   .tn-hook:hover { border-color: var(--red-hot); color: #fff; }
   .tn-hook.on { border-style: solid; border-color: var(--red-hot); background: rgba(224, 30, 38, .14); color: #fff; }
@@ -770,6 +811,7 @@
   .koncept-typ { font: 700 12px var(--uzke); letter-spacing: .08em; text-transform: uppercase; color: var(--yellow); }
   #kPocet { color: var(--muted); font-weight: 600; }
   /* --------------------------------------------------------- Reels Factory */
+  .r-hook-obr { color: #ffd24d; font-size: 12.5px; margin-left: 6px; }
   .r-hlavicka { margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
   .r-kroky { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 18px; scrollbar-width: thin; }
   .r-krok { flex: none; border: 1px solid var(--line-2); background: #101010; color: #ccc; border-radius: 999px; padding: 8px 14px; font: 700 13px var(--uzke); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
@@ -926,6 +968,7 @@
   <symbol id="i-promo" viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 1.6 1.2 2.6 2.3 3C10.6 9 11.4 5.8 12 3z"/></symbol>
   <symbol id="i-reels" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 8h18M8 3l3 5M14 3l3 5"/><path d="m10.5 12 4 2.5-4 2.5z"/></symbol>
   <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></symbol>
+  <symbol id="i-profil" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/><path d="M17 3.5l1.2 1.2L21 2"/></symbol>
   <symbol id="i-koncepty" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-styl" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
   <symbol id="i-hledat" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -967,6 +1010,7 @@
     <button type="button" class="tab" data-tab="ytstats"><svg class="ik"><use href="#i-ytstats"/></svg><span class="tab-txt"><span>YT Analytics</span><em>YT data</em><small>výkon videí a kanálu</small></span></button>
     <div class="skupina">Organizace</div>
     <button type="button" class="tab" data-tab="plan"><svg class="ik"><use href="#i-plan"/></svg><span class="tab-txt"><span>Plán publikace</span><em>Plán</em><small>týden a zásobník nápadů</small></span><span class="odznak" data-plan-pocet></span></button>
+    <button type="button" class="tab" data-tab="profil"><svg class="ik"><use href="#i-profil"/></svg><span class="tab-txt"><span>Profil a komentáře</span><em>Profil</em><small>bio, připnuté, odpovědi</small></span></button>
     <button type="button" class="tab" data-tab="koncepty"><svg class="ik"><use href="#i-koncepty"/></svg><span class="tab-txt"><span>Koncepty</span><em>Koncepty</em><small>uložená rozpracovaná práce</small></span><span class="odznak" id="kPocet"></span></button>
     <div class="skupina">Nastavení</div>
     <button type="button" class="tab" data-tab="styl"><svg class="ik"><use href="#i-styl"/></svg><span class="tab-txt"><span>Můj styl a AI</span><em>Nastavení</em><small>hashtagy, výzvy, AI klíč</small></span></button>
@@ -989,6 +1033,7 @@
   <section id="zalozkaPlan" hidden data-zalozka="plan"><div id="planObsah"></div></section>
   <section id="zalozkaStatistiky" hidden data-zalozka="statistiky"><div id="statistikyObsah"></div></section>
   <section id="zalozkaPromo" hidden data-zalozka="promo"><div id="promoObsah"></div></section>
+  <section id="zalozkaProfil" hidden data-zalozka="profil"><div id="profilObsah"></div></section>
   <section id="zalozkaMiniatury" hidden data-zalozka="miniatury"><div id="miniaturyObsah"></div></section>
   <section id="zalozkaYoutube" hidden data-zalozka="youtube"><div id="youtubeObsah"></div></section>
   <section id="zalozkaYtstats" hidden data-zalozka="ytstats"><div id="ytstatsObsah"></div></section>
@@ -1136,6 +1181,11 @@
             <select id="cAiPocet" style="width:auto">
               <option value="3">1 + 3</option><option value="4" selected>1 + 4</option><option value="5">1 + 5</option>
               <option value="6">1 + 6</option><option value="8">1 + 8</option>
+            </select></label>
+          <label style="flex:0 0 auto">Poslední slide
+            <select id="cAiVyzva" style="width:auto">
+              <option value="sledovat" selected>výzva: sledovat</option><option value="ulozit">výzva: uložit si</option>
+              <option value="komentovat">výzva: názor do komentářů</option><option value="">bez výzvy (jen pointa)</option>
             </select></label>
           <span class="muted" style="font-size:13px" data-ai-bez-klice>Potřebuje AI klíč (Claude nebo Gemini) – <a href="#" data-jdi-na-ai>nastavit</a></span>
         </div>
@@ -1347,12 +1397,18 @@
         <div data-rkrok="scenar" hidden>
           <div class="card">
             <h2>Scénář <span class="muted" id="rScenarStat"></span></h2>
+            <label style="max-width:420px;display:block;margin-bottom:10px">Výzva na konci reelu (jen jedna)<select id="rCilCta">
+              <option value="sledovat">Sledovat Deník hokeje</option><option value="ulozit">Uložit si reel</option>
+              <option value="komentovat">Napsat názor do komentářů</option><option value="sdilet">Poslat kamarádovi</option></select></label>
+            <div class="dva" style="max-width:620px;margin-bottom:10px"><label>Závěrečná karta – výzva<input id="rOutro1" placeholder="Sleduj Deník hokeje"></label><label>…a důvod<input id="rOutro2" placeholder="každý den příběh z historie"></label></div>
             <div class="akce" style="margin-top:0"><button type="button" class="btn" id="rNapsat">✍️ Napsat scénář</button>
               <button type="button" class="btn ghost" id="rPridatScenu">＋ Přidat scénu</button></div>
             <div class="zprava" id="rScenarZprava" hidden></div>
             <h3 class="r-h3">Háček (první 1–3 s)</h3><div id="rHooky"></div>
             <h3 class="r-h3">Scény</h3><div id="rSceny"></div>
-            <label style="margin-top:14px">Popisek pod reel, výzva a hashtagy<textarea id="rPopisekReel" rows="6"></textarea></label>
+            <label style="margin-top:14px">Popisek pod reel a hashtagy (první řádek = druhý háček)<textarea id="rPopisekReel" rows="6"></textarea></label>
+            <label style="margin-top:10px">První komentář od účtu (otázka, která rozjede diskusi)<textarea id="rPrvniKomentar" rows="2"></textarea></label>
+            <div class="akce" style="margin-top:6px"><button type="button" class="btn btn-sekundarni" data-kopiruj="#rPopisekReel">📋 Kopírovat popisek</button><button type="button" class="btn btn-sekundarni" data-kopiruj="#rPrvniKomentar">📋 Kopírovat komentář</button></div>
           </div>
         </div>
 
@@ -1608,6 +1664,7 @@
       <button type="button" class="list-odkaz" data-jdi="miniatury"><svg class="ik"><use href="#i-miniatura"/></svg>YouTube miniatura (Thumbnail Factory)</button>
       <button type="button" class="list-odkaz" data-jdi="youtube"><svg class="ik"><use href="#i-youtube"/></svg>YouTube Studio – nahrát a publikovat</button>
       <button type="button" class="list-odkaz" data-jdi="ytstats"><svg class="ik"><use href="#i-ytstats"/></svg>YouTube Analytics</button>
+      <button type="button" class="list-odkaz" data-jdi="profil"><svg class="ik"><use href="#i-profil"/></svg>Bio a odpovědi na komentáře</button>
       <button type="button" class="list-odkaz" data-jdi="styl"><svg class="ik"><use href="#i-styl"/></svg>Můj styl a AI klíč</button>
     </div>
   </div>
@@ -1655,28 +1712,29 @@
 <script src="sablony.js?v=20261125c"></script>
 <script src="grafika.js?v=20261125c"></script>
 <script src="koncepty.js?v=20261126h"></script>
-<script src="ai.js?v=20261126a"></script>
+<script src="ai.js?v=20261129a"></script>
 <script src="app.js?v=20261125c"></script>
-<script src="carousel.js?v=20261125c"></script>
+<script src="carousel.js?v=20261129a"></script>
 <script src="vyroci.js?v=20261128a"></script>
 <script src="zpravy.js?v=20261126h"></script>
 <script src="reels-ulozeni.js?v=20261125c"></script>
 <script src="reels-hlas.js?v=20261125c"></script>
-<script src="reels-render.js?v=20261125c"></script>
+<script src="reels-render.js?v=20261129a"></script>
 <script src="reels-zabery.js?v=20261125c"></script>
-<script src="reels.js?v=20261125c"></script>
+<script src="reels.js?v=20261129a"></script>
 <script src="plan.js?v=20261126i"></script>
-<script src="stats.js?v=20261125c"></script>
+<script src="stats.js?v=20261129a"></script>
 <script src="prehled.js?v=20261125c"></script>
 <script src="yt-ulozeni.js?v=20261125c"></script>
 <script src="vyrez.js?v=20261127a"></script>
 <script src="prepis.js?v=20261125c"></script>
-<script src="promo.js?v=20261128b"></script>
+<script src="promo.js?v=20261129a"></script>
 <script src="miniatury.js?v=20261125c"></script>
+<script src="profil.js?v=20261129a"></script>
 <script src="yt-api.js?v=20261125c"></script>
 <script src="yt-studio.js?v=20261125c"></script>
 <script src="yt-analytics.js?v=20261125c"></script>
 <script src="schranka.js?v=20261125c"></script>
-<script src="shell.js?v=20261125c"></script>
+<script src="shell.js?v=20261129a"></script>
 </body>
 </html>

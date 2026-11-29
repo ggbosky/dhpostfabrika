@@ -2460,6 +2460,7 @@ function init() {
     if (t.dataset.prCheck) { st.data[t.dataset.prCheck] = t.checked; uloz(); vykresli(); }
   });
   nastavTahani($("#prPlatno"));
+  window.DHAI?.pripojNastroje?.("#prPopisek");
   vykresliFormular();
   (async () => {
     try {
