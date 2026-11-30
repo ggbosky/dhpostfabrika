@@ -747,13 +747,17 @@ function slozSnimek(c, s, pr, nahled = false) {
   const boxy = [];
   // hráči dospod, texty a nálepky navrch (vždy čitelné)
   const poradi = [...pr.vrstvy.filter((v) => v.druh === "obraz"), ...pr.vrstvy.filter((v) => v.druh !== "obraz")];
+  const trans = new Map(poradi.map((v) => [v, transformace(s, v)]));
+  // místo pro nálepku: když ho nikdo neposunul ručně, samo si najde místo mimo hlavy hráčů a texty
+  const nal = poradi.find((v) => v.id === "nalepka");
+  if (nal && !(s.posun || {}).nalepka) trans.set(nal, volneMisto(nal, trans.get(nal), poradi, trans));
   for (const v of poradi) {
-    const t = transformace(s, v);
+    const t = trans.get(v);
     ctx.save();
     ctx.translate(t.rect.x, t.rect.y); ctx.scale(t.k, t.k);
     ctx.drawImage(v.c, 0, 0);
     ctx.restore();
-    boxy.push({ id: v.id, druh: v.druh, ...t.rect });
+    boxy.push({ id: v.id, druh: v.druh, ...t.rect, tdx: t.dx, tdy: t.dy, tk: t.k });
   }
   if (nahled) {
     posledniBoxy = boxy;
@@ -775,6 +779,50 @@ function slozSnimek(c, s, pr, nahled = false) {
     }
   }
 }
+// průhlednost hráče (zmenšená maska) – pro hledání volného místa
+function maska(v) {
+  if (v.maska) return v.maska;
+  const mw = Math.max(1, Math.round(v.c.width / 8)), mh = Math.max(1, Math.round(v.c.height / 8));
+  const c = document.createElement("canvas"); c.width = mw; c.height = mh;
+  const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(v.c, 0, 0, mw, mh);
+  const d = g.getImageData(0, 0, mw, mh).data, a = new Uint8Array(mw * mh);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+  return (v.maska = { a, mw, mh });
+}
+function alfaHrace(v, t, x, y) {
+  const r = t.rect;
+  if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h) return 0;
+  const m = maska(v);
+  const mx = Math.floor(((x - r.x) / r.w) * m.mw), my = Math.floor(((y - r.y) / r.h) * m.mh);
+  return m.a[my * m.mw + mx] / 255;
+}
+// nejlepší svislá (a případně vodorovná) poloha nálepky: hlavy hráčů a texty co nejméně zakryté
+function volneMisto(v, t0, vrstvy, trans) {
+  const hraci = vrstvy.filter((x) => x.druh === "obraz").map((x) => [x, trans.get(x)]);
+  const texty = vrstvy.filter((x) => x.druh === "text" && x !== v).map((x) => trans.get(x).rect);
+  const { w, h } = t0.rect;
+  let nej = t0, nejSkore = Infinity;
+  const xs = [t0.rect.x, (W - w) / 2, ZONA.x0, ZONA.x1 - w].filter((x, i, a) => x >= ZONA.x0 - 1 && x + w <= ZONA.x1 + 1 && a.indexOf(x) === i);
+  for (let y = ZONA.y0; y + h <= ZONA.y1; y += 20) {
+    for (const x of xs) {
+      let skore = 0;
+      for (let iy = 0; iy < 8; iy++) for (let ix = 0; ix < 12; ix++) {
+        const px = x - 30 + ((ix + 0.5) / 12) * (w + 60), py = y - 30 + ((iy + 0.5) / 8) * (h + 60); // s odstupem 30 px
+        for (const [hv, ht] of hraci) {
+          const al = alfaHrace(hv, ht, px, py);
+          if (!al) continue;
+          const hlava = (py - ht.rect.y) / ht.rect.h < 0.32; // horní třetina výřezu = hlava a ramena
+          skore += al * (hlava ? 6 : 1);
+        }
+        for (const r of texty) if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) skore += 8;
+      }
+      skore += Math.abs(y - t0.rect.y) * 0.004 + Math.abs(x - t0.rect.x) * 0.002;
+      if (skore < nejSkore) { nejSkore = skore; nej = { ...t0, dx: t0.dx + (x - t0.rect.x), dy: t0.dy + (y - t0.rect.y), rect: { x, y, w, h } }; }
+    }
+  }
+  return nej;
+}
+
 function kresliSnimek(c, s, nahled = false) {
   slozSnimek(c, s, pripravSnimek(s, nahled), nahled);
 }
@@ -1192,7 +1240,7 @@ function vykresli() {
     if (hit) {
       st.prvek = hit.id;
       s.posun = s.posun || {};
-      const o = s.posun[hit.id] || { dx: 0, dy: 0, k: 1 };
+      const o = s.posun[hit.id] || { dx: hit.tdx || 0, dy: hit.tdy || 0, k: hit.tk || 1 }; // i automaticky umístěná nálepka se táhne odtud, kde je
       tah = { prvek: hit.id, x: p.x, y: p.y, dx: o.dx || 0, dy: o.dy || 0, k: o.k || 1 };
     } else {
       const foto = s.pozadi || s.foto, img = obrazek(foto);
