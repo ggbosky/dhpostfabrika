@@ -104,7 +104,7 @@ let vyrezFronta = Promise.resolve();
 function vyriznoutHrace(foto) {
   if (!foto?.data || foto.vyrez || !window.DHVyrez) return;
   const klic = foto.data.length + ":" + foto.data.slice(-64);
-  if (vyrezCache.has(klic)) { vyrezCache.get(klic).then((v) => { if (v) { foto.vyrez = v; uloz(); prekresli(); vykresliSeznam(); } }); return; }
+  if (vyrezCache.has(klic)) { vyrezCache.get(klic).then((v) => { if (v) { foto.vyrez = v; uloz(); prekresli(); vykresliSeznam(); obnovEditor(); } }); return; }
   const slib = (vyrezFronta = vyrezFronta.then(async () => {
     zpravaVyrez(true);
     try {
@@ -122,7 +122,7 @@ function vyriznoutHrace(foto) {
   slib.then((v) => {
     if (!v) return;
     for (const s of st.snimky) for (const k of ["foto", "foto2"]) if (s[k] && s[k].data === foto.data) s[k].vyrez = v;
-    foto.vyrez = v; uloz(); prekresli(); vykresliSeznam();
+    foto.vyrez = v; uloz(); prekresli(); vykresliSeznam(); obnovEditor();
   });
 }
 let vyrezBezi = 0;
@@ -559,7 +559,7 @@ const FIRE_KRESLENI = {
     ctx.restore();
     fireHracB(ctx, s, { vyska: 1000 });
     fireHrac(ctx, s, { x: W + 110, spodek: H + 30, vyska: 1220, sirka: 860 });
-    const let_ = s.cislo || (() => { const m = String(s.datum || "").match(/(\d{4})/); return m ? String(new Date().getFullYear() - +m[1]) : ""; })();
+    const let_ = (s.cislo && +s.cislo < 200 ? s.cislo : "") || (() => { const m = String(s.datum || "").match(/(\d{4})/); return m ? String(new Date().getFullYear() - +m[1]) : ""; })();
     fireRadek(ctx, s.datum || "", 1395, { max: 66, sirka: 480, zarovnani: "left", x: 80, italic: true });
     fireCislo(ctx, let_, 90, 1640, { max: 270, sirka: 380, barva: CERVENA, italic: true });
     fireRadek(ctx, "let zpět", DOLE, { max: 110, sirka: 520, zarovnani: "left", x: 70, italic: true, prechod: ["#ffffff", "#9a9a9a"] });
@@ -895,6 +895,12 @@ function vykresliEditor() {
     </div>
     <p class="muted" style="font-size:12.5px;margin:4px 0 0">Fotku posuneš tažením v náhledu. ${TYPY[s.typ]?.nalepka ? `Čárkovaný rámeček = místo pro skutečnou nálepku ${TYPY[s.typ].nalepka} z Instagramu (do staženého obrázku se nekreslí).` : ""}</p>
     <div class="akce"><button type="button" class="btn small ghost" data-st-akce="nahoru">↑ Dřív</button><button type="button" class="btn small ghost" data-st-akce="dolu">↓ Později</button><button type="button" class="btn small ghost" data-st-akce="duplikovat">⧉ Duplikovat</button><button type="button" class="btn small ghost" data-st-akce="smazat">🗑 Smazat</button></div>`;
+}
+// editor po dokončení výřezu – jen když v něm zrovna nepíšeš (aby neutekl kurzor)
+function obnovEditor() {
+  const a = document.activeElement;
+  if (a && a.closest?.("#stEditor") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if ($("#stEditor")) vykresliEditor();
 }
 function vykresliVse() { vykresliSeznam(); vykresliEditor(); prekresli(); }
 
