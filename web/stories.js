@@ -27,7 +27,20 @@ const TYPY = {
   odhaleni: { nazev: "Odhalení", popis: "odpověď na kvíz" },
   otazka: { nazev: "Otázka", popis: "místo na nálepku Otázky", nalepka: "Otázky" },
   odkaz: { nazev: "Odkaz na příspěvek", popis: "náhled postu + místo na odkaz", nalepka: "Odkaz" },
+  profil: { nazev: "Poznej hráče", popis: "karta hráče: fotka, jméno, čísla kariéry" },
+  uspechy: { nazev: "Úspěchy", popis: "seznam trofejí a rekordů po letech" },
+  info: { nazev: "Info / zajímavost", popis: "nadpis a krátký čtivý text" },
 };
+// Co za stories chceš – nejen promo: obsah pro aktivitu a interakce.
+const DRUHY = {
+  poznej: { nazev: "🎲 Poznej hráče", popis: "náhodný (nebo zadaný) hokejista: kdo to je, čísla kariéry, úspěchy, zajímavost", web: true },
+  info: { nazev: "ℹ️ Info / zajímavost", popis: "zajímavost z historie hokeje, rekord, příběh v pár snímcích", web: true },
+  kviz: { nazev: "🧠 Kvíz / hádanka", popis: "uhodni hráče / rok / klub, odpověď na dalším snímku", web: true },
+  anketa: { nazev: "📊 Anketa / názor", popis: "porovnání dvou hráčů nebo otázka pro fanoušky", web: true },
+  post: { nazev: "📣 Upoutávka na post", popis: "pár faktů a odkaz na nový příspěvek" },
+  reel: { nazev: "🎬 Upoutávka na reel", popis: "pár faktů a odkaz na nový reel" },
+};
+const KLIC_HRACI = "dhpf_stories_hraci";
 const CILE = {
   post: "dostat lidi na nový příspěvek (poslední story = náhled postu + nálepka Odkaz / sdílený příspěvek)",
   reel: "dostat lidi na nový reel (poslední story = náhled reelu + nálepka Odkaz)",
@@ -35,8 +48,8 @@ const CILE = {
   zapojeni: "co nejvíc odpovědí v anketě / kvízu (dosah stories roste s interakcemi)",
 };
 
-const novySnimek = (typ = "hook", x = {}) => ({ id: Math.random().toString(36).slice(2, 9), typ, nadpis: "", text: "", cislo: "", a: "", b: "", moznosti: [], spravna: 0, nalepka: "", pokyn: "", fotoDotaz: "", foto: null, foto2: null, ...x });
-let st = Object.assign({ tema: "", cil: "post", pocet: 5, barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
+const novySnimek = (typ = "hook", x = {}) => ({ id: Math.random().toString(36).slice(2, 9), typ, nadpis: "", text: "", cislo: "", a: "", b: "", moznosti: [], spravna: 0, statistiky: [], polozky: [], nalepka: "", pokyn: "", fotoDotaz: "", foto: null, foto2: null, ...x });
+let st = Object.assign({ tema: "", cil: "post", druh: "poznej", pocet: 3, barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
 const obrazky = new Map(); // dataURL → Image
 let vykresleno = false;
 
@@ -253,6 +266,72 @@ const KRESLENI = {
   },
 };
 
+// karta hráče: fotka nahoře, jméno, podtitulek (pozice · země · roky), až 4 čísla kariéry
+KRESLENI.profil = (ctx, s, nahled) => {
+  ctx.fillStyle = "#0a0a0a"; ctx.fillRect(0, 0, W, H);
+  const yF = HORNI - 10, hF = 900;
+  pozadi(ctx, s, s.foto, [0, yF, W, hF]);
+  const g = ctx.createLinearGradient(0, yF + hF - 420, 0, yF + hF);
+  g.addColorStop(0, "rgba(10,10,10,0)"); g.addColorStop(1, "rgba(10,10,10,1)");
+  ctx.fillStyle = g; ctx.fillRect(0, yF + hF - 420, W, 420);
+  logo(ctx);
+  stitek(ctx, s.stitek || "Poznej hráče", 70, yF + hF - 250);
+  const [, dolni] = nadpis(ctx, s.nadpis, { vrch: yF + hF - 160, max: 104, min: 60, radku: 2 });
+  ctx.font = `600 36px Inter, sans-serif`; ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.fillText(String(s.text || "").replace(/\*/g, ""), 70, dolni + 64, W - 140);
+  const st4 = (s.statistiky || []).filter((x) => x?.cislo).slice(0, 4);
+  if (st4.length) {
+    const top = dolni + 110, mez = 18, sl = st4.length > 2 ? 2 : st4.length;
+    const bw = (W - 140 - mez * (sl - 1)) / sl, bh = 168;
+    st4.forEach((x, i) => {
+      const bx = 70 + (i % sl) * (bw + mez), by = top + Math.floor(i / sl) * (bh + mez);
+      if (by + bh > SPODNI - 30) return;
+      ctx.fillStyle = "rgba(255,255,255,0.07)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 18); ctx.fill();
+      ctx.fillStyle = st.barva; ctx.fillRect(bx, by + 22, 6, bh - 44);
+      let v = 76; ctx.font = `900 ${v}px ${PISMO}`;
+      while (ctx.measureText(String(x.cislo)).width > bw - 60 && v > 40) { v -= 4; ctx.font = `900 ${v}px ${PISMO}`; }
+      ctx.fillStyle = ZLUTA; ctx.fillText(String(x.cislo), bx + 32, by + 92);
+      ctx.font = `600 29px Inter, sans-serif`; ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillText(String(x.popis || ""), bx + 32, by + 138, bw - 50);
+    });
+  }
+  if (nahled && s.nalepka) misto(ctx, s, 240, SPODNI - 150, 600, 120, "nálepka");
+};
+// úspěchy: rok + úspěch, zlaté body na časové ose
+KRESLENI.uspechy = (ctx, s, nahled) => {
+  if (pozadi(ctx, s)) { rozmaz(ctx, 14); ctx.fillStyle = "rgba(0,0,0,0.72)"; ctx.fillRect(0, 0, W, H); }
+  logo(ctx);
+  stitek(ctx, s.stitek || "Úspěchy", 70, HORNI + 150);
+  const [, dolni] = nadpis(ctx, s.nadpis, { vrch: HORNI + 250, max: 92, min: 56, radku: 2 });
+  const pol = (s.polozky || []).filter((x) => x?.text).slice(0, 7);
+  const top = dolni + 90, krok = Math.min(150, (SPODNI - 80 - top) / Math.max(1, pol.length));
+  ctx.strokeStyle = "rgba(255,192,0,0.45)"; ctx.lineWidth = 4;
+  if (pol.length > 1) { ctx.beginPath(); ctx.moveTo(96, top + 10); ctx.lineTo(96, top + krok * (pol.length - 1) + 10); ctx.stroke(); }
+  pol.forEach((x, i) => {
+    const y = top + i * krok;
+    ctx.fillStyle = ZLUTA; ctx.beginPath(); ctx.arc(96, y + 10, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `900 40px ${PISMO}`; ctx.fillStyle = ZLUTA; ctx.fillText(String(x.rok || ""), 140, y + 24);
+    const odsaz = x.rok ? 140 + ctx.measureText(String(x.rok)).width + 26 : 140;
+    ctx.font = `700 38px Inter, sans-serif`; ctx.fillStyle = "#fff";
+    const r = G().zalomBohaty(ctx, String(x.text), W - 70 - odsaz).slice(0, 2);
+    r.forEach((radek, j) => G().kresliBohatyRadek(ctx, radek, odsaz, y + 24 + j * 46, ZLUTA));
+  });
+  if (nahled && s.nalepka) misto(ctx, s, 240, SPODNI - 150, 600, 120, "nálepka");
+};
+// info: nadpis nahoře, čtivý text, fotka dole
+KRESLENI.info = (ctx, s, nahled) => {
+  const ma = pozadi(ctx, s);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "rgba(0,0,0,0.94)"); g.addColorStop(0.5, `rgba(0,0,0,${ma ? 0.7 : 0.94})`); g.addColorStop(0.75, `rgba(0,0,0,${ma ? 0.25 : 0.94})`); g.addColorStop(1, "rgba(0,0,0,0.6)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  logo(ctx);
+  stitek(ctx, s.stitek || "Víš, že…", 70, HORNI + 150);
+  const [, dolni] = nadpis(ctx, s.nadpis, { vrch: HORNI + 250, max: 92, min: 56, radku: 3 });
+  ctx.fillStyle = st.barva; ctx.fillRect(70, dolni + 50, 120, 8);
+  odstavec(ctx, s.text, dolni + 130, { velikost: 44, radku: 7 });
+  if (nahled && s.nalepka) misto(ctx, s, 240, SPODNI - 150, 600, 120, "nálepka");
+};
+
 function kresliSnimek(c, s, nahled = false) {
   c.width = W; c.height = H;
   const ctx = c.getContext("2d");
@@ -280,64 +359,106 @@ const SCHEMA = {
       nadpis: { type: "string" }, text: { type: "string" }, cislo: { type: "string" },
       a: { type: "string" }, b: { type: "string" },
       moznosti: { type: "array", items: { type: "string" } }, spravna: { type: "integer" },
+      statistiky: { type: "array", items: { type: "object", properties: { cislo: { type: "string" }, popis: { type: "string" } }, required: ["cislo", "popis"] } },
+      polozky: { type: "array", items: { type: "object", properties: { rok: { type: "string" }, text: { type: "string" } }, required: ["rok", "text"] } },
+      stitek: { type: "string" },
       nalepka: { type: "string" }, pokyn: { type: "string" }, foto_dotaz: { type: "string" }, foto_dotaz_b: { type: "string" },
-    }, required: ["typ", "nadpis", "text", "cislo", "a", "b", "moznosti", "spravna", "nalepka", "pokyn", "foto_dotaz", "foto_dotaz_b"] } },
+    }, required: ["typ", "nadpis", "text", "cislo", "a", "b", "moznosti", "spravna", "statistiky", "polozky", "stitek", "nalepka", "pokyn", "foto_dotaz", "foto_dotaz_b"] } },
+    hrac: { type: "string" },
     k_overeni: { type: "array", items: { type: "string" } },
   },
-  required: ["snimky", "k_overeni"],
+  required: ["snimky", "hrac", "k_overeni"],
+};
+
+const STAVBA = {
+  poznej: (n) => n === 1
+    ? `JEDEN snímek typu "profil": nadpis = jméno hráče, text = „pozice · země · roky kariéry“ (např. „útočník · Česko · 1990–2018“), "statistiky" = 3–4 nejsilnější čísla kariéry (cislo krátce: „1 921“, „2×“, „766“; popis: „zápasů v NHL“, „Stanley Cup“, „gólů“), "stitek" = „Poznej hráče“.`
+    : `Snímek 1 typu "profil" (jméno, „pozice · země · roky“, 3–4 čísla kariéry). Pak ${n >= 3 ? `snímek "uspechy" (nadpis např. „Co všechno vyhrál“, "polozky" = 4–6 úspěchů s rokem: rok „1998“, text „Olympijské zlato, *Nagano*“)` : ""}${n >= 4 ? `, snímek "info" se zajímavostí, kterou málokdo ví (nadpis + 2–3 věty)` : ""}${n >= 5 ? `, případně "fakt" s jedním výrazným číslem` : ""}. Poslední snímek může mít interakci pro fanoušky: "anketa" (např. „Patří do top 5 všech dob?“ ano/ne) nebo nálepku Posuvník s emoji 🏒 na snímku "info" (nalepka = „Jak moc ho máš rád?“). Žádný odkaz na post.`,
+  info: (n) => n === 1
+    ? `JEDEN snímek typu "info" (nebo "fakt", když je hlavní věc číslo): stitek „Víš, že…“, nadpis max 8 slov, text 2–4 věty s konkrétním faktem, jménem a rokem.`
+    : `Snímek 1 "info" nebo "fakt" jako háček, další snímky rozvádí příběh (info / fakt / uspechy), poslední může mít interakci (nálepka Posuvník s emoji nebo Otázky na "info"/"otazka"). Žádný odkaz na post.`,
+  kviz: (n) => n === 1
+    ? `JEDEN snímek "kviz" (otázka + 3 "moznosti", "spravna" index) – odpověď dá Instagram sám přes nálepku Kvíz.`
+    : `"kviz" snímky (každý otázka + 3 možnosti) a po každém nebo na konci "odhaleni" s odpovědí a jednou zajímavostí. Hádanky typu: poznej hráče podle indicií, který rok, který klub, kolik gólů.`,
+  anketa: (n) => n === 1
+    ? `JEDEN snímek "anketa": dvě možnosti a/b (dva hráči / dvě varianty), nadpis = otázka, nalepka = „A / B“.`
+    : `Na začátku 1–${Math.max(1, n - 2)} snímky s fakty o obou možnostech ("fakt"/"profil"/"info"), pak "anketa" s otázkou, případně "otazka" pro názory fanoušků.`,
+  post: (n) => `${n === 1 ? `JEDEN snímek "odkaz" (nadpis = proč kliknout).` : `Otevírák "hook", ${n > 2 ? "1–2 snímky s fakty, " : ""}poslední "odkaz" (nadpis = proč kliknout, nalepka = text nálepky Odkaz).`}`,
+  reel: (n) => `${n === 1 ? `JEDEN snímek "odkaz" s náhledem reelu.` : `Otevírák "hook", ${n > 2 ? "1–2 snímky s fakty, " : ""}poslední "odkaz" na nový reel (nalepka = „Celé video“).`}`,
 };
 
 async function navrhni() {
-  st.tema = $("#stTema").value.trim(); st.cil = $("#stCil").value; st.pocet = +$("#stPocet").value || 5;
-  if (!st.tema) { zprava("Napiš téma stories.", "chyba"); $("#stTema").focus(); return; }
+  st.tema = $("#stTema").value.trim(); st.druh = $("#stDruh").value; st.pocet = +$("#stPocet").value || 3;
+  const druh = DRUHY[st.druh] || DRUHY.poznej;
+  if (!st.tema && !["poznej", "info", "kviz", "anketa"].includes(st.druh)) { zprava("Napiš, o jakém příspěvku jsou stories.", "chyba"); $("#stTema").focus(); return; }
   if (!AI()?.maKlic()) { zprava('Potřebuje AI klíč (Claude nebo Gemini). <a href="#" data-jdi-na-ai>Nastavit</a>', "chyba"); return; }
-  const b = $("#stNavrhni"); b.disabled = true; b.textContent = "Plánuji…";
-  zprava("AI plánuje sérii stories… (5–20 s)");
+  const b = $("#stNavrhni"); b.disabled = true; b.textContent = "Připravuji…";
+  const start = Date.now();
+  let hist = []; try { hist = JSON.parse(localStorage.getItem(KLIC_HRACI) || "[]"); } catch { hist = []; }
+  const tik = setInterval(() => zprava(`${druh.web ? "AI hledá a ověřuje fakta na webu" : "AI plánuje stories"}… ${Math.round((Date.now() - start) / 1000)} s`), 1000);
   try {
+    // 1) fakta z webu (u obsahu, kde jde o čísla a úspěchy) – texty pak smí použít jen tohle
+    let podklady = "", zdroje = [];
+    if (druh.web) {
+      try {
+        const w = await AI().hledatNaWebu({
+          casovyLimit: 60000,
+          system: `Jsi rešeršista českého hokejového Instagramu Deník hokeje. Najdi přesná, ověřitelná fakta na webu (Wikipedie, NHL.com, Elite Prospects, Hockey-Reference, eliteprospects, IIHF). Dnešní datum: ${AI().dnes?.() || ""}. Čísla a roky piš jen ta, která jsi našel.`,
+          zadani: st.druh === "poznej"
+            ? `${st.tema ? `Hráč: ${st.tema}.` : `Vyber NÁHODNĚ jednoho známého hokejistu, kterého fanoušci znají (mix: české a slovenské legendy, současní Češi v NHL, světové hvězdy NHL všech dob, brankáři i obránci). Pokaždé někoho jiného${hist.length ? `; NEVYBÍREJ tyto: ${hist.slice(0, 40).join(", ")}` : ""}.`}
+Vypiš: celé jméno, pozice, národnost, roky kariéry, kluby, klíčová čísla kariéry (zápasy, góly, body, u brankářů nuly / úspěšnost), trofeje a ocenění s roky (Stanley Cup, olympiáda, MS, Hart, Vezina…), 2 méně známé zajímavosti. Uveď zdroje.`
+            : `Téma: ${st.tema || "náhodná zajímavost z historie hokeje, kterou málokdo zná"}. Najdi přesná fakta (jména, roky, čísla, místa) pro ${druh.popis}. ${st.tema ? "" : `Vyhni se tématům: ${hist.slice(0, 20).join(", ")}.`} Uveď zdroje.`,
+        });
+        podklady = w.text || ""; zdroje = w.zdroje || [];
+      } catch (e) { console.warn("Stories – hledání na webu selhalo:", e?.message); }
+    }
+    // 2) snímky
     const r = await AI().gemini({
-      system: `Jsi editor Instagram stories účtu Deník hokeje (česky psané příběhy z historie hokeje). Plánuješ sérii stories, která má jeden cíl a lidi ji proklikají až do konce.
-STAVBA SÉRIE (${st.pocet} snímků):
-1. OTEVÍRÁK (typ "hook"): důvod klepnout dál – konkrétní a zvědavý nadpis (max 8 slov), žádné „Dnes si povíme“.
-2. STAVBA (typy "fakt" / "hook"): každý snímek JEDNA informace, čitelná za 3 sekundy (nadpis max 8 slov, text max 110 znaků). "fakt" = obří "cislo" (např. „44“, „1998“, „6:0“) + nadpis.
-3. INTERAKCE: přesně JEDNA – "anketa" (dvě možnosti a/b, nalepka = text ankety), nebo "kviz" (otázka, 3 "moznosti", "spravna" index) a hned po něm "odhaleni", nebo "otazka". Dej ji do druhé poloviny série, kde zvedne dosah.
-4. VÝZVA: poslední snímek – jedna prosba podle cíle: ${CILE[st.cil]}. Typ "odkaz" pro post/reel (nadpis = proč kliknout, nalepka = text nálepky Odkaz, např. „Celý příběh“), jinak "otazka" nebo "hook".
-Jedna výzva za celou sérii. Výzva až po hodnotě, ne na začátku.
-PRAVIDLA TEXTU: česky, krátce, *hvězdičkami* zvýrazni 1–2 klíčová slova v nadpisu. Žádné AI fráze (nejen… ale, legendární, ikonický, zapsal se do historie, neuvěřitelný), žádné pomlčky, žádné emoji v nadpisech.
-FAKTA: jen ověřitelná fakta; čísla, data a jména, kterými si nejsi jistý, dej do "k_overeni".
-"pokyn" = co přesně udělat v Instagramu u snímku (např. „Přidej nálepku Anketa: Hašek / Roy“), u snímku bez nálepky prázdné.
-"foto_dotaz" = co hledat na Wikimedia Commons (jméno hráče + klub/rok), u ankety "foto_dotaz" = možnost A a "foto_dotaz_b" = možnost B.
-Nevyužitá pole vyplň prázdným řetězcem / prázdným polem.
-${AI().PRAVIDLA || ""}`,
-      zadani: `TÉMA: ${st.tema}\nCÍL SÉRIE: ${CILE[st.cil]}\nDnes je ${AI().dnes?.() || new Date().toLocaleDateString("cs-CZ")}.`,
+      system: `Jsi editor Instagram stories účtu Deník hokeje (česky, hokej, historie, legendy). Stories mají udržet aktivitu a interakce – nejen propagovat příspěvky.
+DRUH: ${druh.nazev.replace(/^\S+\s/, "")} – ${druh.popis}.
+POČET SNÍMKŮ: přesně ${st.pocet}.
+STAVBA: ${STAVBA[st.druh](st.pocet)}
+TYPY SNÍMKŮ: ${Object.entries(TYPY).map(([k, t]) => `"${k}" = ${t.popis}`).join("; ")}.
+PRAVIDLA TEXTU: česky, krátce (čitelné za 3 sekundy; nadpis max 8 slov, text max 160 znaků), *hvězdičkami* zvýrazni 1–2 slova v nadpisu (ne u jména na kartě hráče). Žádné AI fráze (nejen… ale, legendární, ikonický, zapsal se do historie, neuvěřitelný), žádné pomlčky, žádné emoji v nadpisech.
+FAKTA: ${podklady ? "používej JEN fakta z PODKLADŮ níže; co v nich není, nepiš." : "jen fakta, kterými si jsi jistý; čísla a data, kde jistý nejsi, dej do k_overeni."}
+"hrac" = jméno hlavního hráče (nebo krátký název tématu). "pokyn" = co přesně udělat v Instagramu u snímku (nálepka a její text), jinak prázdné.
+"foto_dotaz" = co hledat na Wikimedia Commons (celé jméno hráče, případně klub/rok); u ankety "foto_dotaz_b" = možnost B.
+Nevyužitá pole vyplň prázdným řetězcem / prázdným polem.`,
+      zadani: `${st.tema ? `TÉMA: ${st.tema}\n` : ""}${podklady ? `PODKLADY Z WEBU:\n${podklady.slice(0, 6000)}\n` : ""}Dnes je ${AI().dnes?.() || new Date().toLocaleDateString("cs-CZ")}.`,
       schema: SCHEMA,
-      teplota: 0.8,
+      teplota: 0.7,
     });
-    const nove = (r.snimky || []).slice(0, 8).map((x) => novySnimek(TYPY[x.typ] ? x.typ : "hook", {
+    clearInterval(tik);
+    const nove = (r.snimky || []).slice(0, Math.max(1, st.pocet)).map((x) => novySnimek(TYPY[x.typ] ? x.typ : "hook", {
       nadpis: x.nadpis || "", text: x.text || "", cislo: x.cislo || "", a: x.a || "", b: x.b || "",
-      moznosti: x.moznosti || [], spravna: x.spravna || 0, nalepka: x.nalepka || "", pokyn: x.pokyn || "",
-      fotoDotaz: x.foto_dotaz || "", fotoDotazB: x.foto_dotaz_b || "",
+      moznosti: x.moznosti || [], spravna: x.spravna || 0, statistiky: x.statistiky || [], polozky: x.polozky || [],
+      stitek: x.stitek || "", nalepka: x.nalepka || "", pokyn: x.pokyn || "",
+      fotoDotaz: x.foto_dotaz || r.hrac || "", fotoDotazB: x.foto_dotaz_b || "",
     }));
     if (!nove.length) throw new Error("AI nevrátila žádné snímky, zkus to znovu.");
-    // fotku z předchozí série si nech, když jde o stejný post (odkaz)
     st.snimky = nove; st.vybrany = 0;
+    if (r.hrac) { try { localStorage.setItem(KLIC_HRACI, JSON.stringify([r.hrac, ...hist.filter((h) => h !== r.hrac)].slice(0, 80))); } catch { /* nic */ } }
+    if (!st.tema && r.hrac) { st.tema = ""; }
     uloz(); vykresliVse();
     const overit = (r.k_overeni || []).filter(Boolean);
-    const seznam = overit.length ? `<br><b>Před zveřejněním ověř:</b><ul>${overit.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>` : "";
-    zprava(`Série je hotová ✓ Hledám fotky…${seznam}`, "varovani");
+    const zdrojeHtml = zdroje.length ? `<br><small class="muted">Zdroje: ${zdroje.slice(0, 4).map((z) => z.uri ? `<a href="${esc(z.uri)}" target="_blank" rel="noopener">${esc(z.titulek)}</a>` : esc(z.titulek)).join(" · ")}</small>` : "";
+    const seznam = (overit.length ? `<br><b>Před zveřejněním ověř:</b><ul>${overit.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>` : "") + zdrojeHtml;
+    zprava(`${r.hrac ? `<b>${esc(r.hrac)}</b> – ` : ""}hledám fotky…${seznam}`, "varovani");
     let n = 0;
+    const pouzite = new Set();
     for (let i = 0; i < st.snimky.length; i++) {
       const s = st.snimky[i];
       try {
         if (s.typ === "odkaz" && !s.fotoDotaz) continue;
-        if (await najdiFoto(i)) n++;
-        if (s.typ === "anketa" && s.fotoDotazB) { const m = await AI().prvniFoto([s.fotoDotazB]); if (m) { nastavFoto(i, m.img, `Foto: ${m.foto.autor} / ${m.foto.zdroj}, ${m.foto.licence}`, true); n++; } }
+        const m = await AI().prvniFoto([s.fotoDotaz, r.hrac, st.tema].filter(Boolean), pouzite);
+        if (m) { pouzite.add(m.foto.url); nastavFoto(i, m.img, `Foto: ${m.foto.autor} / ${m.foto.zdroj}, ${m.foto.licence}`); n++; }
+        if (s.typ === "anketa" && s.fotoDotazB) { const m2 = await AI().prvniFoto([s.fotoDotazB], pouzite); if (m2) { pouzite.add(m2.foto.url); nastavFoto(i, m2.img, `Foto: ${m2.foto.autor} / ${m2.foto.zdroj}, ${m2.foto.licence}`, true); n++; } }
       } catch { /* další */ }
-      zprava(`Série je hotová ✓ Fotky ${i + 1}/${st.snimky.length}…${seznam}`, "varovani");
     }
-    zprava(`Hotovo ✓ ${st.snimky.length} stories, ${n} fotek (volné licence, autor je v rohu). U snímku „Odkaz“ použij obrázek z hotového postu tlačítkem <b>🖼️ Z postu</b>. Postup v Instagramu máš dole.${seznam}`, overit.length ? "varovani" : "ok");
+    zprava(`Hotovo ✓ ${r.hrac ? `<b>${esc(r.hrac)}</b> · ` : ""}${st.snimky.length} ${st.snimky.length === 1 ? "story" : "stories"}, ${n} ${n === 1 ? "fotka" : n < 5 && n ? "fotky" : "fotek"} (volné licence, autor je v rohu). Chceš jiného? Klikni znovu na ✨.${seznam}`, overit.length ? "varovani" : "ok");
   } catch (e) {
     zprava(esc(e.message), "chyba");
-  } finally { b.disabled = false; b.textContent = "✨ Navrhnout stories"; }
+  } finally { clearInterval(tik); b.disabled = false; b.textContent = "✨ Vytvořit stories"; }
 }
 
 // ------------------------------------------------------------- export --
@@ -405,7 +526,11 @@ function vykresliEditor() {
   $("#stEditor").innerHTML = `
     <label>Typ snímku<select data-st-pole="typ">${Object.entries(TYPY).map(([k, t]) => `<option value="${k}" ${k === s.typ ? "selected" : ""}>${t.nazev} – ${t.popis}</option>`).join("")}</select></label>
     ${pole("nadpis", "Nadpis (*slovo* = žlutě)", s.nadpis, "textarea")}
-    ${["hook", "fakt", "otazka", "odhaleni"].includes(s.typ) ? pole("text", "Text pod nadpisem", s.text, "textarea") : ""}
+    ${["hook", "fakt", "otazka", "odhaleni", "info", "profil"].includes(s.typ) ? pole("text", s.typ === "profil" ? "Pod jménem (pozice · země · roky)" : "Text pod nadpisem", s.text, "textarea") : ""}
+    ${["profil", "uspechy", "info", "hook", "odkaz", "kviz"].includes(s.typ) ? pole("stitek", "Štítek (červený)", s.stitek || "") : ""}
+    ${s.typ === "profil" ? pole("statistikyText", "Čísla kariéry (každé na řádek: číslo | popis)", (s.statistiky || []).map((x) => `${x.cislo} | ${x.popis}`).join("\n"), "textarea", 'rows="4"') : ""}
+    ${s.typ === "uspechy" ? pole("polozkyText", "Úspěchy (každý na řádek: rok | úspěch)", (s.polozky || []).map((x) => `${x.rok} | ${x.text}`).join("\n"), "textarea", 'rows="6"') : ""}
+    ${["profil", "uspechy", "info"].includes(s.typ) ? pole("nalepka", "Nálepka navíc (např. Posuvník: Jak moc ho máš rád? 🏒) – nepovinné", s.nalepka) : ""}
     ${s.typ === "fakt" ? pole("cislo", "Velké číslo", s.cislo) : ""}
     ${s.typ === "anketa" ? `<div class="dva">${pole("a", "Možnost A", s.a)}${pole("b", "Možnost B", s.b)}</div>` : ""}
     ${s.typ === "kviz" ? pole("moznostiText", "Možnosti kvízu (oddělené /, správná první)", (s.moznosti || []).map((m, j) => (j === s.spravna ? m : null)).filter(Boolean).concat((s.moznosti || []).filter((_, j) => j !== s.spravna)).join(" / ")) : ""}
@@ -454,12 +579,10 @@ function vykresli() {
   <div class="st-mrizka">
     <div class="card">
       <h2>✨ Série stories od AI</h2>
-      <label>Téma<textarea id="stTema" rows="2" placeholder="např. Nagano 1998 – finále proti Rusku · nový post o Jágrovi · kvíz o brankářích">${esc(st.tema)}</textarea></label>
-      <div class="dva">
-        <label>Cíl série<select id="stCil">${Object.entries(CILE).map(([k, v]) => `<option value="${k}" ${k === st.cil ? "selected" : ""}>${esc(v.split(" (")[0])}</option>`).join("")}</select></label>
-        <label>Počet snímků<select id="stPocet">${[3, 4, 5, 6, 7].map((n) => `<option ${n === st.pocet ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-      </div>
-      <div class="akce"><button type="button" class="btn" id="stNavrhni">✨ Navrhnout stories</button><button type="button" class="btn ghost" id="stPrazdna">Začít prázdné</button></div>
+      <label>Co chceš<select id="stDruh">${Object.entries(DRUHY).map(([k, d]) => `<option value="${k}" ${k === st.druh ? "selected" : ""}>${d.nazev} – ${d.popis}</option>`).join("")}</select></label>
+      <label>Téma <small class="muted" id="stTemaPozn">${st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa"].includes(st.druh) ? "(prázdné = AI vybere sama)" : ""}</small><textarea id="stTema" rows="2" placeholder="např. Jaromír Jágr · brankáři 90. let · Nagano 1998 · nový post o Haškovi">${esc(st.tema)}</textarea></label>
+      <label style="max-width:220px">Počet snímků<select id="stPocet">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option ${n === st.pocet ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="akce"><button type="button" class="btn" id="stNavrhni">✨ Vytvořit stories</button><button type="button" class="btn ghost" id="stPrazdna">Začít prázdné</button></div>
       <div class="zprava" id="stZprava" hidden></div>
       <h3 class="pf-h3">Snímky</h3>
       <div class="st-seznam" id="stSeznam"></div>
@@ -482,7 +605,10 @@ function vykresli() {
   vykresliVse();
   $("#stNavrhni").addEventListener("click", navrhni);
   $("#stPrazdna").addEventListener("click", () => { st.snimky = [novySnimek("hook")]; st.vybrany = 0; uloz(); vykresliVse(); });
-  ["#stTema", "#stCil", "#stPocet"].forEach((s) => $(s).addEventListener("change", () => { st.tema = $("#stTema").value; st.cil = $("#stCil").value; st.pocet = +$("#stPocet").value; uloz(); }));
+  ["#stTema", "#stDruh", "#stPocet"].forEach((s) => $(s).addEventListener("change", () => {
+    st.tema = $("#stTema").value; st.druh = $("#stDruh").value; st.pocet = +$("#stPocet").value; uloz();
+    $("#stTemaPozn").textContent = st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa"].includes(st.druh) ? "(prázdné = AI vybere sama)" : "";
+  }));
   $("#stZony").addEventListener("change", (e) => { st.zony = e.target.checked; uloz(); prekresli(); });
   $("#stStahni").addEventListener("click", stahniVse);
   $("#stSdilet")?.addEventListener("click", sdilet);
@@ -497,6 +623,8 @@ function vykresli() {
     const k = e.target.dataset.stPole; if (!k) return;
     const s = st.snimky[st.vybrany];
     if (k === "moznostiText") { s.moznosti = e.target.value.split("/").map((x) => x.trim()).filter(Boolean); s.spravna = 0; }
+    else if (k === "statistikyText") s.statistiky = e.target.value.split("\n").map((r) => r.split("|")).filter((x) => x[0]?.trim()).map(([c, p]) => ({ cislo: c.trim(), popis: (p || "").trim() }));
+    else if (k === "polozkyText") s.polozky = e.target.value.split("\n").map((r) => r.split("|")).filter((x) => x.join("").trim()).map((x) => (x.length > 1 ? { rok: x[0].trim(), text: x.slice(1).join("|").trim() } : { rok: "", text: x[0].trim() }));
     else s[k] = e.target.value;
     if (k === "typ") { vykresliEditor(); vykresliSeznam(); }
     uloz(); prekresli();
