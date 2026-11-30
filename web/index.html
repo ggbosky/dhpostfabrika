@@ -462,6 +462,20 @@
   .st-editor { display: grid; gap: 8px; }
   .st-editor label { display: grid; gap: 4px; }
   .st-foto-akce { flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+  .st-sloty-hlava { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-top: 6px; }
+  .st-sloty-hlava kbd { font-size: 11px; padding: 1px 5px; border: 1px solid var(--line-2); border-radius: 4px; }
+  .st-sloty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 560px) { .st-sloty { grid-template-columns: 1fr; } }
+  .st-slot { display: grid; gap: 5px; padding: 8px; border: 2px dashed var(--line-2); border-radius: 14px; background: #0f0f0f; cursor: pointer; align-content: start; outline: none; }
+  .st-slot.on { border-style: solid; border-color: #ff5fa2; background: #1a0f15; }
+  .st-slot-nahled { height: 120px; border-radius: 10px; background: #1b1b1b; display: grid; place-items: center; overflow: hidden; font-size: 34px; }
+  .st-slot-nahled.vyrez { background: repeating-conic-gradient(#222 0 25%, #191919 0 50%) 0 0 / 16px 16px; }
+  .st-slot-nahled img { max-width: 100%; max-height: 120px; object-fit: contain; }
+  .st-slot b { font-size: 13px; } .st-slot small { font-size: 11.5px; }
+  .st-ctrlv { font-style: normal; font-size: 10.5px; color: #ff5fa2; margin-left: 4px; }
+  .st-slot-dotaz { font-size: 12px !important; padding: 6px 8px !important; }
+  .st-slot-akce { display: flex; flex-wrap: wrap; gap: 4px; }
+  .st-slot-akce .btn { padding: 5px 8px; min-width: 0; }
   .st-postup { margin: 0; padding-left: 20px; font-size: 13.5px; display: grid; gap: 6px; }
   .st-nahled-karta { position: sticky; top: 12px; }
   .st-telefon { border-radius: 28px; overflow: hidden; border: 6px solid #222; background: #000; max-width: 380px; margin: 0 auto; touch-action: none; }
@@ -1900,11 +1914,11 @@
 <script src="promo.js?v=20261129a"></script>
 <script src="miniatury.js?v=20261125c"></script>
 <script src="profil.js?v=20261129a"></script>
-<script src="stories.js?v=20261130c"></script>
+<script src="stories.js?v=20261130e"></script>
 <script src="yt-api.js?v=20261125c"></script>
 <script src="yt-studio.js?v=20261125c"></script>
 <script src="yt-analytics.js?v=20261125c"></script>
-<script src="schranka.js?v=20261130a"></script>
+<script src="schranka.js?v=20261130e"></script>
 <script src="viral.js?v=20261128d"></script>
 <script src="shell.js?v=20261130a"></script>
 </body>

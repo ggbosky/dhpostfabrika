@@ -52,7 +52,7 @@ const CILE = {
 };
 
 const novySnimek = (typ = "hook", x = {}) => ({ id: Math.random().toString(36).slice(2, 9), typ, nadpis: "", text: "", cislo: "", a: "", b: "", moznosti: [], spravna: 0, statistiky: [], polozky: [], nalepka: "", pokyn: "", fotoDotaz: "", foto: null, foto2: null, ...x });
-let st = Object.assign({ tema: "", cil: "post", druh: "rekord", pocet: 1, barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
+let st = Object.assign({ tema: "", cil: "post", druh: "rekord", pocet: 1, slot: "foto", barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
 const obrazky = new Map(); // dataURL → Image
 let vykresleno = false;
 
@@ -131,13 +131,15 @@ function zpravaVyrez(start) {
   const el = $("#stVyrezStav");
   if (el) { el.hidden = vyrezBezi <= 0; el.textContent = "✂️ Vyřezávám hráče z fotky… (poprvé se stahují modely ~110 MB, pak 20–40 s)"; }
 }
-async function najdiFoto(i, druha = false) {
+const SLOTY = { foto: { nazev: "Hráč A", dotaz: "fotoDotaz" }, foto2: { nazev: "Hráč B", dotaz: "fotoDotazB" }, pozadi: { nazev: "Pozadí", dotaz: "pozadiDotaz" } };
+async function najdiFoto(i, druha = false, slot = null) {
   const s = st.snimky[i];
-  const dotaz = (druha ? s.b : s.fotoDotaz) || s.fotoDotaz || st.tema;
-  if (!dotaz) { toast("Napiš, co na fotce má být (pole Fotka – co hledat).", "info"); return false; }
-  const n = await AI().prvniFoto([dotaz, st.tema]);
+  const kam = slot || (druha ? "foto2" : "foto");
+  const dotaz = s[SLOTY[kam].dotaz] || (kam === "foto2" ? s.b : kam === "pozadi" ? `${s.fotoDotaz || st.tema} arena` : s.fotoDotaz) || st.tema;
+  if (!dotaz) { toast("Napiš, co na fotce má být (pole „co hledat“).", "info"); return false; }
+  const n = await AI().prvniFoto([dotaz, st.tema].filter(Boolean));
   if (!n) return false;
-  nastavFoto(i, n.img, `Foto: ${n.foto.autor} / ${n.foto.zdroj}, ${n.foto.licence}`, druha);
+  nastavFoto(i, n.img, `Foto: ${n.foto.autor} / ${n.foto.zdroj}, ${n.foto.licence}`, false, kam);
   return true;
 }
 
@@ -524,12 +526,23 @@ function fireSpodniText(ctx, text, y, { x = 60, max = 66, sirka = 560, italic = 
   return y + r.length * max * 1.05;
 }
 
+// druhý hráč (B): menší, vlevo za hlavním hráčem – na všech šablonách kromě ankety (tam je proti němu)
+function fireHracB(ctx, s, { vyska = 980, spodek = H + 30 } = {}) {
+  if (!s.foto2) return;
+  ctx.save(); ctx.globalAlpha = 0.95;
+  fireHrac(ctx, s, { x: -120, kotva: "vlevo", spodek, vyska, sirka: 760, foto: s.foto2 });
+  ctx.restore();
+  const g = ctx.createLinearGradient(0, H - 520, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.55)");
+  ctx.fillStyle = g; ctx.fillRect(0, H - 520, W / 2, 520);
+}
+
 const FIRE_KRESLENI = {
   // rekord / fakt: nadpis nahoře, podtitul, hráč vpravo, obří číslo vlevo dole
   fakt(ctx, s) {
     fireBg(ctx, s);
     const y = firePodtitul(ctx, s.stitek, fireNadpis(ctx, s, HORNI + 10) + 14);
-    fireHrac(ctx, s, { x: W + 120, spodek: H + 40, vyska: Math.max(1100, H - y - 60), sirka: 1050 });
+    fireHracB(ctx, s, { vyska: Math.max(900, H - y - 260) });
+    fireHrac(ctx, s, { x: W + 120, spodek: H + 40, vyska: Math.max(1100, H - y - 60), sirka: s.foto2 ? 820 : 1050 });
     const radku = String(s.text || "").split("\n").filter(Boolean).length;
     const yC = DOLE - radku * 70 - 20;
     const v = fireCislo(ctx, s.cislo, 55, yC, { max: 330, sirka: 640, barva: s.cisloBarva || null });
@@ -544,6 +557,7 @@ const FIRE_KRESLENI = {
     ctx.save(); ctx.font = `italic 800 46px ${PISMO}`; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 18;
     G().zalomBohaty(ctx, String(s.text || ""), W - 160).slice(0, 4).forEach((r, i) => { const t = r.map((sl) => sl.map((u) => u.t).join("")).join(" "); ctx.fillText(t, W / 2, HORNI + 450 + i * 56); });
     ctx.restore();
+    fireHracB(ctx, s, { vyska: 1000 });
     fireHrac(ctx, s, { x: W + 110, spodek: H + 30, vyska: 1220, sirka: 860 });
     const let_ = s.cislo || (() => { const m = String(s.datum || "").match(/(\d{4})/); return m ? String(new Date().getFullYear() - +m[1]) : ""; })();
     fireRadek(ctx, s.datum || "", 1395, { max: 66, sirka: 480, zarovnani: "left", x: 80, italic: true });
@@ -565,7 +579,8 @@ const FIRE_KRESLENI = {
       y = base + v * 0.1;
     });
     if (s.text) { fireRadek(ctx, s.text, y + 58, { max: 40, min: 26, sirka: W - 200, pismo: UZKE, vaha: 700, prechod: ["#eaeaea", "#9a9a9a"] }); y += 70; }
-    fireHrac(ctx, s, { x: W + 140, spodek: H + 40, vyska: Math.max(1050, H - y - 20), sirka: 1000 });
+    if (s.foto2) fireHrac(ctx, s, { x: W - 330, kotva: "stred", spodek: H + 30, vyska: Math.max(900, H - y - 200), sirka: 700, foto: s.foto2 });
+    fireHrac(ctx, s, { x: W + 140, spodek: H + 40, vyska: Math.max(1050, H - y - 20), sirka: s.foto2 ? 760 : 1000 });
     const st4 = (s.statistiky || []).filter((x) => x?.cislo).slice(0, 3);
     let yy = DOLE - (st4.length - 1) * 265;
     st4.forEach((x) => {
@@ -576,6 +591,7 @@ const FIRE_KRESLENI = {
   },
   uspechy(ctx, s) {
     fireBg(ctx, s, s.pozadi || s.foto, 1.2);
+    if (s.foto2) fireHrac(ctx, s, { x: W - 380, kotva: "stred", spodek: H + 30, vyska: 1050, sirka: 700, foto: s.foto2 });
     fireHrac(ctx, s, { x: W + 160, spodek: H + 40, vyska: 1250, sirka: 950 });
     ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(0, 0, W, H);
     const y = firePodtitul(ctx, s.stitek, fireNadpis(ctx, s, HORNI + 10, { max: 160 }) + 14);
@@ -592,6 +608,7 @@ const FIRE_KRESLENI = {
   info(ctx, s) {
     fireBg(ctx, s);
     const y = firePodtitul(ctx, s.stitek, fireNadpis(ctx, s, HORNI + 10, { max: 180 }) + 14);
+    if (s.foto2) fireHrac(ctx, s, { x: W - 380, kotva: "stred", spodek: H + 30, vyska: 950, sirka: 700, foto: s.foto2 });
     fireHrac(ctx, s, { x: W + 150, spodek: H + 40, vyska: 1150, sirka: 950 });
     ctx.save(); ctx.font = `800 46px ${PISMO}`; ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 20;
     G().zalomBohaty(ctx, String(s.text || ""), 600).slice(0, 7).forEach((r, i) => G().kresliBohatyRadek(ctx, r, 60, y + 90 + i * 60, ZLUTA));
@@ -599,7 +616,8 @@ const FIRE_KRESLENI = {
   },
   hook(ctx, s) {
     fireBg(ctx, s);
-    fireHrac(ctx, s, { x: W / 2, kotva: "stred", spodek: H, vyska: 1250, sirka: 1000 });
+    fireHracB(ctx, s, { vyska: 1050 });
+    fireHrac(ctx, s, { x: s.foto2 ? W - 330 : W / 2, kotva: "stred", spodek: H, vyska: 1250, sirka: s.foto2 ? 800 : 1000 });
     const y = fireNadpis(ctx, s, 1060, { max: 170 });
     firePodtitul(ctx, s.stitek || s.text, Math.min(DOLE, y + 40));
   },
@@ -612,7 +630,8 @@ const FIRE_KRESLENI = {
   odhaleni(ctx, s) {
     fireBg(ctx, s);
     const y = fireNadpis(ctx, s, firePodtitul(ctx, s.stitek || "Správná odpověď", HORNI + 30) + 10, { max: 190 });
-    fireHrac(ctx, s, { x: W / 2, kotva: "stred", spodek: H, vyska: H - y - 60, sirka: 1000 });
+    fireHracB(ctx, s, { vyska: Math.max(800, H - y - 260) });
+    fireHrac(ctx, s, { x: s.foto2 ? W - 330 : W / 2, kotva: "stred", spodek: H, vyska: H - y - 60, sirka: s.foto2 ? 800 : 1000 });
     fireSpodniText(ctx, s.text, DOLE - 60, { x: 60, sirka: 700 });
   },
   anketa(ctx, s, nahled) {
@@ -629,6 +648,7 @@ const FIRE_KRESLENI = {
   otazka(ctx, s, nahled) {
     fireBg(ctx, s, s.pozadi || s.foto, 1.2);
     firePodtitul(ctx, s.stitek || s.text, fireNadpis(ctx, s, HORNI + 10, { max: 170 }) + 14);
+    fireHracB(ctx, s, { vyska: 850 });
     fireHrac(ctx, s, { x: W + 100, spodek: H + 30, vyska: 1000, sirka: 760 });
     if (nahled) misto(ctx, s, 80, 1050, 640, 330, "nálepka Otázky");
   },
@@ -849,16 +869,24 @@ function vykresliEditor() {
     ${s.typ === "anketa" ? `<div class="dva">${pole("a", "Možnost A", s.a)}${pole("b", "Možnost B", s.b)}</div>` : ""}
     ${s.typ === "kviz" ? pole("moznostiText", "Možnosti kvízu (oddělené /, správná první)", (s.moznosti || []).map((m, j) => (j === s.spravna ? m : null)).filter(Boolean).concat((s.moznosti || []).filter((_, j) => j !== s.spravna)).join(" / ")) : ""}
     ${TYPY[s.typ]?.nalepka ? pole("nalepka", `Text na nálepku ${TYPY[s.typ].nalepka}`, s.nalepka) : ""}
-    ${pole("fotoDotaz", "Fotka – co hledat", s.fotoDotaz, "input", 'placeholder="např. Dominik Hašek Nagano 1998"')}
-    <div class="akce st-foto-akce">
-      <button type="button" class="btn small" data-st-akce="najit">🔍 Najít fotku</button>
-      <label class="btn small ghost">📷 Nahrát<input type="file" accept="image/*" data-st-soubor="1" hidden></label>
-      <button type="button" class="btn small ghost" data-st-akce="vlozit">📋 Vložit</button>
-      ${s.typ === "anketa" ? `<button type="button" class="btn small ghost" data-st-akce="najit2">🔍 Fotka B</button><label class="btn small ghost">📷 Nahrát B<input type="file" accept="image/*" data-st-soubor="2" hidden></label>` : ""}
-      <label class="btn small ghost">🌆 Pozadí<input type="file" accept="image/*" data-st-soubor="pozadi" hidden></label>
-      ${s.foto && !s.foto.vyrez && window.DHVyrez ? `<button type="button" class="btn small ghost" data-st-akce="vyriznout">✂️ Vyříznout hráče</button>` : ""}
-      ${s.foto ? `<button type="button" class="btn small ghost" data-st-akce="bezfoto">✕ Bez fotky</button>` : ""}
-    </div>
+    <div class="st-sloty-hlava"><b>Fotky</b><small class="muted">Klikni na místo a dej <kbd>Ctrl</kbd>+<kbd>V</kbd> (třeba obrázek zkopírovaný z Googlu: pravé tlačítko → Kopírovat obrázek)</small></div>
+    <div class="st-sloty">${Object.entries(SLOTY).map(([k, d]) => {
+      const f = s[k];
+      const nahled = f ? (f.vyrez || f.data) : "";
+      const stav = !f ? "prázdné" : k === "pozadi" ? "rozmazané pozadí" : f.vyrez ? "✂️ vyříznutý" : window.DHVyrez ? "vyřezávám…" : "celá fotka";
+      return `<div class="st-slot ${st.slot === k ? "on" : ""}" data-slot="${k}" tabindex="0">
+        <div class="st-slot-nahled ${f?.vyrez ? "vyrez" : ""}">${nahled ? `<img src="${nahled}" alt="">` : `<span>${k === "pozadi" ? "🌆" : "👤"}</span>`}</div>
+        <b>${d.nazev}${st.slot === k ? ' <em class="st-ctrlv">Ctrl+V sem</em>' : ""}</b><small class="muted">${stav}</small>
+        <input class="st-slot-dotaz" data-st-pole="${d.dotaz}" value="${esc(s[d.dotaz] || (k === "foto2" ? s.b || "" : ""))}" placeholder="co hledat (jméno, klub, rok)">
+        <div class="st-slot-akce">
+          <button type="button" class="btn small" data-st-slot-akce="najit" title="Najít volnou fotku">🔍</button>
+          <label class="btn small ghost" title="Nahrát z počítače / telefonu">📷<input type="file" accept="image/*" data-st-soubor="${k}" hidden></label>
+          <button type="button" class="btn small ghost" data-st-slot-akce="vlozit" title="Vložit ze schránky">📋</button>
+          ${f && k !== "pozadi" && !f.vyrez && window.DHVyrez ? `<button type="button" class="btn small ghost" data-st-slot-akce="vyriznout" title="Vyříznout hráče">✂️</button>` : ""}
+          ${f ? `<button type="button" class="btn small ghost" data-st-slot-akce="smazat" title="Odebrat">✕</button>` : ""}
+        </div>
+      </div>`;
+    }).join("")}</div>
     <div class="akce st-foto-akce"><span class="muted" style="font-size:12.5px">Obrázek z hotové grafiky:</span>
       <button type="button" class="btn small ghost" data-st-z="#platno">🖼️ Z postu</button>
       <button type="button" class="btn small ghost" data-st-z="#cPlatno">🖼️ Z carouselu</button>
@@ -869,6 +897,33 @@ function vykresliEditor() {
     <div class="akce"><button type="button" class="btn small ghost" data-st-akce="nahoru">↑ Dřív</button><button type="button" class="btn small ghost" data-st-akce="dolu">↓ Později</button><button type="button" class="btn small ghost" data-st-akce="duplikovat">⧉ Duplikovat</button><button type="button" class="btn small ghost" data-st-akce="smazat">🗑 Smazat</button></div>`;
 }
 function vykresliVse() { vykresliSeznam(); vykresliEditor(); prekresli(); }
+
+async function akceSlotu(kam, a) {
+  const i = st.vybrany, s = st.snimky[i];
+  if (a === "najit") { zprava("Hledám fotku…"); const ok = await najdiFoto(i, false, kam).catch(() => false); zprava(ok ? "" : "Fotku jsem nenašel – zkus jiný popis, nebo ji zkopíruj z Googlu a dej Ctrl+V.", ok ? "" : "varovani"); }
+  else if (a === "smazat") { s[kam] = null; uloz(); prekresli(); vykresliSeznam(); }
+  else if (a === "vyriznout") vyriznoutHrace(s[kam]);
+  else if (a === "vlozit") await vlozZeSchranky(kam);
+}
+// schránka: obrázek (Kopírovat obrázek) nebo adresa obrázku (Kopírovat adresu obrázku)
+async function vlozZeSchranky(kam) {
+  const i = st.vybrany;
+  try {
+    if (navigator.clipboard?.read) {
+      const polozky = await navigator.clipboard.read();
+      for (const p of polozky) {
+        const t = p.types.find((x) => x.startsWith("image/"));
+        if (t) { nastavFoto(i, await G().nactiObrazek(new File([await p.getType(t)], "schranka", { type: t })), "", false, kam); toast(`Vloženo: ${SLOTY[kam].nazev} ✓`); return; }
+      }
+    }
+    const text = (await navigator.clipboard.readText?.() || "").trim();
+    if (/^https?:\/\/\S+$/i.test(text) || /^data:image\//i.test(text)) {
+      const soubor = await window.DHSchranka.stahni(text);
+      nastavFoto(i, await G().nactiObrazek(soubor), "", false, kam); toast(`Vloženo: ${SLOTY[kam].nazev} ✓`); return;
+    }
+    toast("Ve schránce není obrázek. V Googlu klikni na fotku pravým tlačítkem → Kopírovat obrázek.", "info");
+  } catch { toast("Schránku nejde přečíst – klikni na místo a dej Ctrl+V (nebo 📷 nahraj soubor).", "info"); }
+}
 
 async function akce(a) {
   const i = st.vybrany, s = st.snimky[i];
@@ -950,10 +1005,15 @@ function vykresli() {
   ed.addEventListener("change", async (e) => {
     const f = e.target.dataset.stSoubor;
     if (!f || !e.target.files?.[0]) return;
-    try { nastavFoto(st.vybrany, await G().nactiObrazek(e.target.files[0]), "", f === "2", f === "pozadi" ? "pozadi" : null); } catch (er) { toast(esc(er.message), "chyba"); }
+    const kam = f === "2" ? "foto2" : f === "1" ? "foto" : f;
+    try { nastavFoto(st.vybrany, await G().nactiObrazek(e.target.files[0]), "", false, SLOTY[kam] ? kam : "foto"); st.slot = SLOTY[kam] ? kam : "foto"; vykresliEditor(); } catch (er) { toast(esc(er.message), "chyba"); }
     e.target.value = "";
   });
   ed.addEventListener("click", (e) => {
+    const sa = e.target.closest("[data-st-slot-akce]");
+    const slot = e.target.closest(".st-slot");
+    if (slot && st.slot !== slot.dataset.slot) { st.slot = slot.dataset.slot; uloz(); if (!sa && !e.target.closest("input,label")) { vykresliEditor(); return; } }
+    if (sa && slot) { sa.disabled = true; akceSlotu(slot.dataset.slot, sa.dataset.stSlotAkce).finally(() => { vykresliEditor(); vykresliSeznam(); }); return; }
     const b = e.target.closest("[data-st-akce]");
     if (b) { b.disabled = true; akce(b.dataset.stAkce).finally(() => { b.disabled = false; vykresliEditor(); vykresliSeznam(); }); return; }
     const z = e.target.closest("[data-st-z]");
