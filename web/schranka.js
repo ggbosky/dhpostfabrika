@@ -12,6 +12,7 @@ const CILE = {
   carousel: () => $("#slidy .slide-karta.on input[data-akce='foto']") || $("#slidy .slide-karta input[data-akce='foto']"),
   vyroci: () => $("#vFotoSoubor"),
   promo: () => $("#prSoubor"),
+  stories: () => $('#stEditor input[data-st-soubor="1"]'),
   miniatury: () => $("#mtSoubory"),
   youtube: () => $("#ysMiniSoubor"),
   reels: () => $("#rImport"),
@@ -20,7 +21,7 @@ const CILE = {
 const POPIS = {
   post: "do postu", carousel: "do vybraného slidu", vyroci: "jako hlavní fotka", promo: "do promo grafiky",
   miniatury: "jako vzor stylu (fotku hráče nahraj tlačítkem 📷 Nahrát fotku hráče)", youtube: "jako miniatura",
-  reels: "do záběrů", temata: "jako screenshot",
+  reels: "do záběrů", stories: "do vybraného snímku stories", temata: "jako screenshot",
 };
 
 const toast = (t, druh) => window.DHToast?.(t, druh);

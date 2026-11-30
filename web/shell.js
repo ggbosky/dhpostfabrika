@@ -14,6 +14,7 @@ const FORMATY = {
   carousel: { nazev: "Carousel", ikona: "carousel", barva: "#ffc000", popis: "Víc slidů – příběh, žebříček, statistiky. Lidé si ho nejčastěji ukládají." },
   vyroci: { nazev: "Dnes před lety", ikona: "vyroci", barva: "#4da3ff", popis: "Šablona výročí: datum, událost a fotka." },
   reels: { nazev: "Reel", ikona: "reels", barva: "#b26bff", popis: "Video 9:16 s českým hlasem, titulky a ověřenými fakty." },
+  stories: { nazev: "Stories", ikona: "stories", barva: "#ff5fa2", popis: "Série 1080×1920: otevírák, fakta, anketa nebo kvíz a odkaz na nový post." },
 };
 
 const STRANKY = {
@@ -39,6 +40,9 @@ const STRANKY = {
   reels: { skupina: "Tvořit", nazev: "Reels", ikona: "reels",
     popis: "Krátké video 9:16: rešerše se zdroji, český scénář a hlas, legální záběry, střih a kontrola kvality před exportem.",
     kroky: ["Téma", "Rešerše a scénář", "Záběry a hlas", "Střih, kontrola, MP4"] },
+  stories: { skupina: "Tvořit", nazev: "Stories", ikona: "stories",
+    popis: "Série stories 1080×1920 s jedním cílem: AI naplánuje otevírák, fakta, anketu nebo kvíz a výzvu, najde fotky a řekne, kam v Instagramu dát nálepky.",
+    kroky: ["Téma a cíl", "AI navrhne sérii a fotky", "Doladit snímky", "Stáhnout a nahrát s nálepkami"] },
   promo: { skupina: "Tvořit", nazev: "Promo hráče", ikona: "promo",
     popis: "Grafika na oblíbeného hráče (i historického) ve stylu oficiálních grafik NHL – milník s obřím číslem, rekord klubu, narozeniny, titulek – nebo klidná tribute šablona. Ze skutečné fotky, na sdílení.",
     kroky: ["Jméno hráče", "Fotka", "Šablona a texty", "Obrázek nebo video + popisek"] },
@@ -133,6 +137,7 @@ function reel(tema, poznamka = "") {
 function tvor(format, zadani = "", zdroje = []) {
   zadani = zadani.trim();
   if (format === "youtube") { jdi("youtube"); return; }
+  if (format === "stories") { window.DHStories?.navrhni(zadani.split("\n")[0].slice(0, 200)); return; }
   if (format === "reels") { if (zadani) reel(zadani.split("\n")[0].slice(0, 160)); else jdi("reels"); return; }
   if (!zadani) { jdi(format); setTimeout(() => $(AI_POLE[format])?.focus(), 50); return; }
   if (!window.DHAI?.maKlic()) {
