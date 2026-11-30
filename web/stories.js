@@ -20,8 +20,9 @@ const ZLUTA = "#ffc000";
 const KLIC = "dhpf_stories";
 
 const TYPY = {
-  hook: { nazev: "Otevírák", popis: "fotka přes celou plochu + silný nadpis" },
-  fakt: { nazev: "Fakt / číslo", popis: "obří číslo a jedna věta" },
+  fakt: { nazev: "Rekord / číslo", popis: "nadpis po řádcích, hráč, obří číslo (jako „Nejvíce asistencí za sezónu – 163“)" },
+  vyroci: { nazev: "Dnes před X lety", popis: "datum, kolik let zpět, co se stalo" },
+  hook: { nazev: "Otevírák", popis: "hráč uprostřed + velký nadpis dole" },
   anketa: { nazev: "Anketa A/B", popis: "dvě fotky proti sobě + místo na anketu", nalepka: "Anketa" },
   kviz: { nazev: "Kvíz", popis: "rozmazaná fotka – uhodneš?", nalepka: "Kvíz" },
   odhaleni: { nazev: "Odhalení", popis: "odpověď na kvíz" },
@@ -34,6 +35,8 @@ const TYPY = {
 // Co za stories chceš – nejen promo: obsah pro aktivitu a interakce.
 const DRUHY = {
   poznej: { nazev: "🎲 Poznej hráče", popis: "náhodný (nebo zadaný) hokejista: kdo to je, čísla kariéry, úspěchy, zajímavost", web: true },
+  rekord: { nazev: "🏆 Nepřekonatelné rekordy", popis: "rekord hráče nebo týmu: obří číslo, hráč, sezóna", web: true },
+  vyroci: { nazev: "📅 Dnes před X lety", popis: "co se stalo v tento den v historii hokeje", web: true },
   info: { nazev: "ℹ️ Info / zajímavost", popis: "zajímavost z historie hokeje, rekord, příběh v pár snímcích", web: true },
   kviz: { nazev: "🧠 Kvíz / hádanka", popis: "uhodni hráče / rok / klub, odpověď na dalším snímku", web: true },
   anketa: { nazev: "📊 Anketa / názor", popis: "porovnání dvou hráčů nebo otázka pro fanoušky", web: true },
@@ -49,7 +52,7 @@ const CILE = {
 };
 
 const novySnimek = (typ = "hook", x = {}) => ({ id: Math.random().toString(36).slice(2, 9), typ, nadpis: "", text: "", cislo: "", a: "", b: "", moznosti: [], spravna: 0, statistiky: [], polozky: [], nalepka: "", pokyn: "", fotoDotaz: "", foto: null, foto2: null, ...x });
-let st = Object.assign({ tema: "", cil: "post", druh: "poznej", pocet: 3, barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
+let st = Object.assign({ tema: "", cil: "post", druh: "rekord", pocet: 1, barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
 const obrazky = new Map(); // dataURL → Image
 let vykresleno = false;
 
@@ -86,12 +89,47 @@ function naData(el, max = 1600) {
   c.getContext("2d").drawImage(el, 0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", 0.86);
 }
-function nastavFoto(i, el, kredit = "", druha = false) {
+function nastavFoto(i, el, kredit = "", druha = false, kam = null) {
   const s = st.snimky[i];
   let data;
   try { data = naData(el); } catch { toast("Tenhle obrázek nejde použít (cizí web nepovolil). Ulož ho a nahraj jako soubor.", "chyba"); return; }
-  s[druha ? "foto2" : "foto"] = { data, kredit, pohled: { cx: 0.5, cy: 0.4, zoom: 1 } };
+  const klic = kam || (druha ? "foto2" : "foto");
+  s[klic] = { data, kredit, pohled: { cx: 0.5, cy: 0.4, zoom: 1 } };
   uloz(); prekresli(); vykresliSeznam();
+  if (klic !== "pozadi" && s.typ !== "odkaz") vyriznoutHrace(s[klic]);
+}
+// Výřez hráče (stejné modely jako Promo hráče) – na pozadí, výsledek se znovu použije u stejné fotky.
+const vyrezCache = new Map();
+let vyrezFronta = Promise.resolve();
+function vyriznoutHrace(foto) {
+  if (!foto?.data || foto.vyrez || !window.DHVyrez) return;
+  const klic = foto.data.length + ":" + foto.data.slice(-64);
+  if (vyrezCache.has(klic)) { vyrezCache.get(klic).then((v) => { if (v) { foto.vyrez = v; uloz(); prekresli(); vykresliSeznam(); } }); return; }
+  const slib = (vyrezFronta = vyrezFronta.then(async () => {
+    zpravaVyrez(true);
+    try {
+      const img = await new Promise((ok, ch) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ch; i.src = foto.data; });
+      const r = await window.DHVyrez.vyrizni(img, null, { presne: true });
+      const c = r.plna ? window.DHVyrez.orizni(r.plna) : r;
+      const k = Math.min(1, 1500 / Math.max(c.width, c.height));
+      const o = document.createElement("canvas"); o.width = Math.round(c.width * k); o.height = Math.round(c.height * k);
+      o.getContext("2d").drawImage(c, 0, 0, o.width, o.height);
+      return o.toDataURL("image/png");
+    } catch (e) { console.warn("Výřez hráče:", e?.message); return null; }
+    finally { zpravaVyrez(false); }
+  }));
+  vyrezCache.set(klic, slib);
+  slib.then((v) => {
+    if (!v) return;
+    for (const s of st.snimky) for (const k of ["foto", "foto2"]) if (s[k] && s[k].data === foto.data) s[k].vyrez = v;
+    foto.vyrez = v; uloz(); prekresli(); vykresliSeznam();
+  });
+}
+let vyrezBezi = 0;
+function zpravaVyrez(start) {
+  vyrezBezi += start ? 1 : -1;
+  const el = $("#stVyrezStav");
+  if (el) { el.hidden = vyrezBezi <= 0; el.textContent = "✂️ Vyřezávám hráče z fotky… (poprvé se stahují modely ~110 MB, pak 20–40 s)"; }
 }
 async function najdiFoto(i, druha = false) {
   const s = st.snimky[i];
@@ -332,12 +370,276 @@ KRESLENI.info = (ctx, s, nahled) => {
   if (nahled && s.nalepka) misto(ctx, s, 240, SPODNI - 150, 600, 120, "nálepka");
 };
 
+
+// =====================================================================================================
+// FIRE STYL (podle stories Deníku hokeje): tmavé rozmazané pozadí, vyříznutý hráč s rim-light září,
+// nadpis po řádcích přes celou šířku (bílá / červená / barva týmu), šedý podtitul, obří čísla s přechodem.
+// =====================================================================================================
+const CERVENA = "#ff1a2e", MODRA = "#2f6bff";
+const DOLE = 1745; // obsah končí nad polem Odpovědět
+const barvaTymu = (s) => (/^#[0-9a-f]{6}$/i.test(s.barva || "") ? s.barva : MODRA);
+const vyrezy = new Map(); // dataURL výřezu → Image
+
+function vyrezImg(foto) {
+  if (!foto?.vyrez) return null;
+  let img = vyrezy.get(foto.vyrez);
+  if (!img) { img = new Image(); img.onload = () => prekresli(); img.src = foto.vyrez; vyrezy.set(foto.vyrez, img); }
+  return img.complete && img.naturalWidth ? img : null;
+}
+// pozadí: fotka zvětšená, rozmazaná, ztmavená a tónovaná barvou týmu
+function fireBg(ctx, s, foto = s.pozadi || s.foto, sila = 1) {
+  const img = obrazek(foto);
+  if (img) {
+    const p = foto.pohled || { cx: 0.5, cy: 0.4, zoom: 1 };
+    const { sx, sy, sw, sh } = G().vyrez(img, { ...p, zoom: (p.zoom || 1) * 1.12 }, W, H);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+    rozmaz(ctx, 7);
+  } else {
+    const g = ctx.createRadialGradient(W / 2, H * 0.45, 100, W / 2, H * 0.45, H * 0.8);
+    g.addColorStop(0, "#1b2340"); g.addColorStop(1, "#05060a");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.fillStyle = `rgba(4,6,14,${Math.min(0.9, 0.66 * sila)})`; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = "soft-light"; ctx.globalAlpha = 0.55;
+  ctx.fillStyle = barvaTymu(s); ctx.fillRect(0, 0, W, H); ctx.restore();
+  let g = ctx.createLinearGradient(0, 0, 0, 760); g.addColorStop(0, "rgba(0,0,0,0.75)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 760);
+  g = ctx.createLinearGradient(0, H - 700, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.85)");
+  ctx.fillStyle = g; ctx.fillRect(0, H - 700, W, 700);
+}
+// hráč: výřez s tmavým stínem a barevným „rim light“; bez výřezu fotka s měkkým okrajem
+function fireHrac(ctx, s, { x = W - 40, spodek = H, vyska = 1180, sirka = 900, kotva = "vpravo", silueta = false, foto = s.foto } = {}) {
+  const v = vyrezImg(foto);
+  if (v) {
+    const k = Math.min(vyska / v.naturalHeight, sirka / v.naturalWidth);
+    const w = v.naturalWidth * k, h = v.naturalHeight * k;
+    const x0 = kotva === "vpravo" ? x - w : kotva === "stred" ? x - w / 2 : x;
+    const y0 = spodek - h;
+    ctx.save();
+    ctx.shadowColor = silueta ? "rgba(255,255,255,0.9)" : barvaTymu(s); ctx.shadowBlur = silueta ? 40 : 55;
+    ctx.drawImage(v, x0, y0, w, h);
+    ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
+    if (silueta) {
+      const c = document.createElement("canvas"); c.width = Math.ceil(w); c.height = Math.ceil(h);
+      const g = c.getContext("2d"); g.drawImage(v, 0, 0, w, h); g.globalCompositeOperation = "source-in"; g.fillStyle = "#07080c"; g.fillRect(0, 0, w, h);
+      ctx.shadowColor = "rgba(255,255,255,0.95)"; ctx.shadowBlur = 28; ctx.shadowOffsetY = 0;
+      ctx.drawImage(c, x0, y0); ctx.drawImage(c, x0, y0);
+    } else ctx.drawImage(v, x0, y0, w, h);
+    ctx.restore();
+    return { x0, y0, w, h };
+  }
+  const img = obrazek(foto);
+  if (!img) return null;
+  // bez výřezu: fotka v pravé části, do pozadí měkce vyblednutá
+  const w = Math.min(sirka, W * 0.78), h = vyska;
+  const x0 = kotva === "vpravo" ? x - w : kotva === "stred" ? x - w / 2 : x, y0 = spodek - h;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  const { sx, sy, sw, sh } = G().vyrez(img, foto.pohled || { cx: 0.5, cy: 0.4, zoom: 1 }, w, h);
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  g.globalCompositeOperation = "destination-in";
+  const m = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.25, w / 2, h * 0.5, Math.max(w, h) * 0.62);
+  m.addColorStop(0, "rgba(0,0,0,1)"); m.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = m; g.fillRect(0, 0, w, h);
+  if (silueta) { g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(8,8,12,0.96)"; g.fillRect(0, 0, w, h); }
+  ctx.drawImage(c, x0, y0);
+  return { x0, y0, w, h };
+}
+// velikost písma, aby řádek vyplnil šířku
+function fireVelikost(ctx, text, { max = 200, min = 50, sirka = W - 110, italic = false, pismo = PISMO, vaha = 900 } = {}) {
+  ctx.font = `${italic ? "italic " : ""}${vaha} 100px ${pismo}`;
+  return Math.max(min, Math.min(max, (100 * sirka) / (ctx.measureText(String(text || "").toUpperCase()).width || 1)));
+}
+const HACKY = /[ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/;
+// jeden řádek přes celou šířku (velikost se přizpůsobí šířce)
+function fireRadek(ctx, text, y, { max = 200, min = 50, sirka = W - 110, barva = "#fff", italic = false, pismo = PISMO, vaha = 900, zare = null, prechod = null, zarovnani = "center", x = null } = {}) {
+  const t = String(text || "").toUpperCase();
+  if (!t.trim()) return 0;
+  const f = (v) => `${italic ? "italic " : ""}${vaha} ${v}px ${pismo}`;
+  ctx.font = f(100);
+  const w100 = ctx.measureText(t).width || 1;
+  const v = Math.max(min, Math.min(max, (100 * sirka) / w100));
+  ctx.font = f(v);
+  const w = ctx.measureText(t).width;
+  const xx = x != null ? x : zarovnani === "center" ? (W - w) / 2 : 60;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.8)"; ctx.shadowBlur = 26; ctx.shadowOffsetY = 6;
+  if (prechod) { const g = ctx.createLinearGradient(0, y - v * 0.78, 0, y); g.addColorStop(0, prechod[0]); g.addColorStop(1, prechod[1]); ctx.fillStyle = g; }
+  else ctx.fillStyle = barva;
+  ctx.fillText(t, xx, y);
+  if (zare) { ctx.shadowColor = zare; ctx.shadowBlur = 34; ctx.shadowOffsetY = 0; ctx.globalAlpha = 0.85; ctx.fillText(t, xx, y); }
+  ctx.restore();
+  return v;
+}
+// víceřádkový nadpis: každý řádek přes šířku; řádek s *hvězdičkami* červeně, první z delšího nadpisu v barvě týmu
+function fireNadpis(ctx, s, top, { max = 210, maxRadek = null, italic = false, barvy = true } = {}) {
+  const radky = String(s.nadpis || "").split(/\n|\s\/\s/).map((r) => r.trim()).filter(Boolean).slice(0, 4);
+  const pouzij = radky.length > 1 ? radky : rozdelNaRadky(radky[0] || "");
+  let y = top;
+  pouzij.forEach((r, i) => {
+    const zv = /\*/.test(r), cist = r.replace(/\*/g, "").toUpperCase();
+    const barva = !barvy ? "#fff" : zv ? CERVENA : i === 0 && pouzij.length > 2 ? barvaTymu(s) : "#fff";
+    const vmax = Math.min(maxRadek || max, max * (pouzij.length > 2 ? 0.86 : 1));
+    const v = fireVelikost(ctx, cist, { max: vmax, min: 56, italic });
+    if (HACKY.test(cist)) y += v * 0.1;
+    const base = y + v * 0.74;
+    fireRadek(ctx, cist, base, { max: v, min: v, barva, italic, zare: barva !== "#fff" ? barva : null });
+    y = base + v * 0.1;
+  });
+  return y;
+}
+function rozdelNaRadky(t) {
+  const slova = t.split(/\s+/).filter(Boolean);
+  if (slova.length <= 2) return slova.length ? [slova.join(" ")] : [];
+  if (slova.length <= 4) return [slova.slice(0, Math.ceil(slova.length / 2)).join(" "), slova.slice(Math.ceil(slova.length / 2)).join(" ")];
+  const a = Math.ceil(slova.length / 3);
+  return [slova.slice(0, a).join(" "), slova.slice(a, 2 * a).join(" "), slova.slice(2 * a).join(" ")];
+}
+function firePodtitul(ctx, text, y) {
+  if (!text) return y;
+  const v = fireVelikost(ctx, text, { max: 64, min: 34, sirka: W - 260, pismo: UZKE, vaha: 700 });
+  fireRadek(ctx, text, y + v * 0.85, { max: v, min: v, sirka: W - 260, pismo: UZKE, vaha: 700, prechod: ["#f2f2f2", "#8c8c8c"] });
+  return y + v * 1.05;
+}
+// obří číslo (Anton) s přechodem nebo barvou
+function fireCislo(ctx, cislo, x, y, { max = 360, sirka = 600, barva = null, italic = false } = {}) {
+  if (!cislo) return 0;
+  const t = String(cislo);
+  ctx.font = `${italic ? "italic " : ""}400 100px Anton, ${PISMO}`;
+  const v = Math.min(max, (100 * sirka) / (ctx.measureText(t).width || 1));
+  ctx.font = `${italic ? "italic " : ""}400 ${v}px Anton, ${PISMO}`;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10;
+  if (barva) { ctx.fillStyle = barva; }
+  else { const g = ctx.createLinearGradient(0, y - v * 0.9, 0, y); g.addColorStop(0, "#ffffff"); g.addColorStop(0.55, "#e9e9e9"); g.addColorStop(1, "#8d8d8d"); ctx.fillStyle = g; }
+  ctx.fillText(t, x, y);
+  if (barva) { ctx.shadowColor = barva; ctx.shadowBlur = 45; ctx.shadowOffsetY = 0; ctx.globalAlpha = 0.6; ctx.fillText(t, x, y); }
+  ctx.restore();
+  return v;
+}
+// řádky pod číslem (SEZONA 1985/86 / WAYNE GRETZKY)
+function fireSpodniText(ctx, text, y, { x = 60, max = 66, sirka = 560, italic = false } = {}) {
+  const r = String(text || "").split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 3);
+  r.forEach((t, i) => fireRadek(ctx, t.replace(/\*/g, ""), y + i * max * 1.05, { max, min: 36, sirka, zarovnani: "left", x, italic, prechod: ["#ffffff", "#9b9b9b"] }));
+  return y + r.length * max * 1.05;
+}
+
+const FIRE_KRESLENI = {
+  // rekord / fakt: nadpis nahoře, podtitul, hráč vpravo, obří číslo vlevo dole
+  fakt(ctx, s) {
+    fireBg(ctx, s);
+    const y = firePodtitul(ctx, s.stitek, fireNadpis(ctx, s, HORNI + 10) + 14);
+    fireHrac(ctx, s, { x: W + 120, spodek: H + 40, vyska: Math.max(1100, H - y - 60), sirka: 1050 });
+    const radku = String(s.text || "").split("\n").filter(Boolean).length;
+    const yC = DOLE - radku * 70 - 20;
+    const v = fireCislo(ctx, s.cislo, 55, yC, { max: 330, sirka: 640, barva: s.cisloBarva || null });
+    if (s.jmeno) fireRadek(ctx, s.jmeno, yC - v * 0.98, { max: 74, sirka: 600, zarovnani: "left", x: 60, barva: barvaTymu(s), zare: barvaTymu(s) });
+    fireSpodniText(ctx, s.text, yC + 80);
+  },
+  // Dnes před X lety
+  vyroci(ctx, s) {
+    fireBg(ctx, s);
+    fireRadek(ctx, "Dnes před", HORNI + 150, { max: 175, italic: true });
+    fireRadek(ctx, "X lety", HORNI + 330, { max: 210, italic: true, sirka: W - 250 });
+    ctx.save(); ctx.font = `italic 800 46px ${PISMO}`; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 18;
+    G().zalomBohaty(ctx, String(s.text || ""), W - 160).slice(0, 4).forEach((r, i) => { const t = r.map((sl) => sl.map((u) => u.t).join("")).join(" "); ctx.fillText(t, W / 2, HORNI + 450 + i * 56); });
+    ctx.restore();
+    fireHrac(ctx, s, { x: W + 110, spodek: H + 30, vyska: 1220, sirka: 860 });
+    const let_ = s.cislo || (() => { const m = String(s.datum || "").match(/(\d{4})/); return m ? String(new Date().getFullYear() - +m[1]) : ""; })();
+    fireRadek(ctx, s.datum || "", 1395, { max: 66, sirka: 480, zarovnani: "left", x: 80, italic: true });
+    fireCislo(ctx, let_, 90, 1640, { max: 270, sirka: 380, barva: CERVENA, italic: true });
+    fireRadek(ctx, "let zpět", DOLE, { max: 110, sirka: 520, zarovnani: "left", x: 70, italic: true, prechod: ["#ffffff", "#9a9a9a"] });
+  },
+  // poznej hráče: štítek, jméno přes šířku, hráč, čísla kariéry vlevo
+  profil(ctx, s) {
+    fireBg(ctx, s);
+    firePodtitul(ctx, s.stitek || "Poznej hráče", HORNI + 40);
+    const radky = String(s.nadpis || "").replace(/\*/g, "").trim().split(/\s+/);
+    const jm = radky.length > 1 ? [radky.slice(0, -1).join(" "), radky[radky.length - 1]] : radky;
+    let y = HORNI + 150;
+    jm.forEach((r, i) => {
+      const t = r.toUpperCase(), v = fireVelikost(ctx, t, { max: i ? 230 : 130, min: 56 });
+      if (HACKY.test(t)) y += v * 0.1;
+      const base = y + v * 0.74;
+      fireRadek(ctx, t, base, { max: v, min: v, barva: i ? CERVENA : "#fff", zare: i ? CERVENA : null });
+      y = base + v * 0.1;
+    });
+    if (s.text) { fireRadek(ctx, s.text, y + 58, { max: 40, min: 26, sirka: W - 200, pismo: UZKE, vaha: 700, prechod: ["#eaeaea", "#9a9a9a"] }); y += 70; }
+    fireHrac(ctx, s, { x: W + 140, spodek: H + 40, vyska: Math.max(1050, H - y - 20), sirka: 1000 });
+    const st4 = (s.statistiky || []).filter((x) => x?.cislo).slice(0, 3);
+    let yy = DOLE - (st4.length - 1) * 265;
+    st4.forEach((x) => {
+      fireCislo(ctx, x.cislo, 58, yy - 50, { max: 190, sirka: 470 });
+      fireRadek(ctx, x.popis || "", yy + 8, { max: 44, min: 26, sirka: 470, zarovnani: "left", x: 62, pismo: UZKE, vaha: 700, barva: ZLUTA });
+      yy += 265;
+    });
+  },
+  uspechy(ctx, s) {
+    fireBg(ctx, s, s.pozadi || s.foto, 1.2);
+    fireHrac(ctx, s, { x: W + 160, spodek: H + 40, vyska: 1250, sirka: 950 });
+    ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(0, 0, W, H);
+    const y = firePodtitul(ctx, s.stitek, fireNadpis(ctx, s, HORNI + 10, { max: 160 }) + 14);
+    const pol = (s.polozky || []).filter((x) => x?.text).slice(0, 7);
+    const top = y + 40, krok = Math.min(165, (DOLE - top) / Math.max(1, pol.length));
+    pol.forEach((x, i) => {
+      const yy = top + i * krok;
+      fireCislo(ctx, x.rok || "", 60, yy + 70, { max: 92, sirka: 210, barva: ZLUTA });
+      ctx.save(); ctx.font = `900 40px ${PISMO}`; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 14;
+      G().zalomBohaty(ctx, String(x.text).toUpperCase(), W - 330).slice(0, 2).forEach((r, j) => G().kresliBohatyRadek(ctx, r, 290, yy + 40 + j * 46, CERVENA));
+      ctx.restore();
+    });
+  },
+  info(ctx, s) {
+    fireBg(ctx, s);
+    const y = firePodtitul(ctx, s.stitek, fireNadpis(ctx, s, HORNI + 10, { max: 180 }) + 14);
+    fireHrac(ctx, s, { x: W + 150, spodek: H + 40, vyska: 1150, sirka: 950 });
+    ctx.save(); ctx.font = `800 46px ${PISMO}`; ctx.shadowColor = "rgba(0,0,0,0.95)"; ctx.shadowBlur = 20;
+    G().zalomBohaty(ctx, String(s.text || ""), 600).slice(0, 7).forEach((r, i) => G().kresliBohatyRadek(ctx, r, 60, y + 90 + i * 60, ZLUTA));
+    ctx.restore();
+  },
+  hook(ctx, s) {
+    fireBg(ctx, s);
+    fireHrac(ctx, s, { x: W / 2, kotva: "stred", spodek: H, vyska: 1250, sirka: 1000 });
+    const y = fireNadpis(ctx, s, 1060, { max: 170 });
+    firePodtitul(ctx, s.stitek || s.text, Math.min(DOLE, y + 40));
+  },
+  kviz(ctx, s, nahled) {
+    fireBg(ctx, s, s.pozadi || s.foto, 1.3);
+    const y = firePodtitul(ctx, s.stitek || "Hádanka", fireNadpis(ctx, { ...s, nadpis: s.nadpis || "Kdo je *to*?" }, HORNI + 10, { max: 190 }) + 14);
+    fireHrac(ctx, s, { x: W / 2, kotva: "stred", spodek: H, vyska: H - y - 140, sirka: 1000, silueta: true });
+    if (nahled) misto(ctx, s, 120, 1180, 840, 420, "nálepka Kvíz");
+  },
+  odhaleni(ctx, s) {
+    fireBg(ctx, s);
+    const y = fireNadpis(ctx, s, firePodtitul(ctx, s.stitek || "Správná odpověď", HORNI + 30) + 10, { max: 190 });
+    fireHrac(ctx, s, { x: W / 2, kotva: "stred", spodek: H, vyska: H - y - 60, sirka: 1000 });
+    fireSpodniText(ctx, s.text, DOLE - 60, { x: 60, sirka: 700 });
+  },
+  anketa(ctx, s, nahled) {
+    fireBg(ctx, s, s.pozadi || s.foto, 1.2);
+    const y = fireNadpis(ctx, s, HORNI + 10, { max: 150 });
+    fireHrac(ctx, s, { x: -60, kotva: "vlevo", spodek: H - 90, vyska: 1300, sirka: 700 });
+    fireHrac(ctx, s, { x: W + 60, kotva: "vpravo", spodek: H - 90, vyska: 1300, sirka: 700, foto: s.foto2 });
+    fireRadek(ctx, "VS", y + 250, { max: 190, sirka: 260, italic: true, barva: CERVENA, zare: CERVENA });
+    fireRadek(ctx, s.a || "", DOLE, { max: 70, sirka: 470, zarovnani: "left", x: 40, prechod: ["#ffffff", "#a0a0a0"] });
+    ctx.save(); ctx.font = `900 70px ${PISMO}`; const wb = ctx.measureText(String(s.b || "").toUpperCase()).width; ctx.restore();
+    fireRadek(ctx, s.b || "", DOLE, { max: 70, sirka: 470, zarovnani: "left", x: Math.max(W / 2 + 20, W - 40 - Math.min(470, wb)), prechod: ["#ffffff", "#a0a0a0"] });
+    if (nahled) misto(ctx, s, 190, 1100, 700, 200, "nálepka Anketa");
+  },
+  otazka(ctx, s, nahled) {
+    fireBg(ctx, s, s.pozadi || s.foto, 1.2);
+    firePodtitul(ctx, s.stitek || s.text, fireNadpis(ctx, s, HORNI + 10, { max: 170 }) + 14);
+    fireHrac(ctx, s, { x: W + 100, spodek: H + 30, vyska: 1000, sirka: 760 });
+    if (nahled) misto(ctx, s, 80, 1050, 640, 330, "nálepka Otázky");
+  },
+};
+
 function kresliSnimek(c, s, nahled = false) {
   c.width = W; c.height = H;
   const ctx = c.getContext("2d");
   ctx.save();
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-  (KRESLENI[s.typ] || KRESLENI.hook)(ctx, s, nahled);
+  (FIRE_KRESLENI[s.typ] || KRESLENI[s.typ] || FIRE_KRESLENI.hook)(ctx, s, nahled);
   kredit(ctx, s);
   ctx.restore();
   if (nahled && st.zony) {
@@ -361,9 +663,10 @@ const SCHEMA = {
       moznosti: { type: "array", items: { type: "string" } }, spravna: { type: "integer" },
       statistiky: { type: "array", items: { type: "object", properties: { cislo: { type: "string" }, popis: { type: "string" } }, required: ["cislo", "popis"] } },
       polozky: { type: "array", items: { type: "object", properties: { rok: { type: "string" }, text: { type: "string" } }, required: ["rok", "text"] } },
-      stitek: { type: "string" },
+      stitek: { type: "string" }, jmeno: { type: "string" }, datum: { type: "string" },
+      barva: { type: "string" },
       nalepka: { type: "string" }, pokyn: { type: "string" }, foto_dotaz: { type: "string" }, foto_dotaz_b: { type: "string" },
-    }, required: ["typ", "nadpis", "text", "cislo", "a", "b", "moznosti", "spravna", "statistiky", "polozky", "stitek", "nalepka", "pokyn", "foto_dotaz", "foto_dotaz_b"] } },
+    }, required: ["typ", "nadpis", "text", "cislo", "a", "b", "moznosti", "spravna", "statistiky", "polozky", "stitek", "jmeno", "datum", "barva", "nalepka", "pokyn", "foto_dotaz", "foto_dotaz_b"] } },
     hrac: { type: "string" },
     k_overeni: { type: "array", items: { type: "string" } },
   },
@@ -371,6 +674,8 @@ const SCHEMA = {
 };
 
 const STAVBA = {
+  rekord: (n) => `${n === 1 ? "JEDEN snímek" : `${n} snímků, každý jeden rekord (typ`} "fakt"${n === 1 ? "" : ")"}: nadpis = co je to za rekord ve 2–3 řádcích (např. „Nejvíce\n*asistencí*\nza sezónu“), stitek „Nepřekonatelné rekordy“, cislo = hodnota rekordu, jmeno = držitel, text = „Sezona 1985/86\nWayne Gretzky“ nebo podobně. Jen skutečné rekordy NHL / reprezentace / extraligy s přesnými čísly.`,
+  vyroci: (n) => `${n === 1 ? "JEDEN snímek" : `${n} snímků`} typu "vyroci": událost, která se stala v DNEŠNÍ den (${new Date().getDate()}. ${new Date().getMonth() + 1}.) v historii hokeje (NHL, reprezentace, čeští hráči). datum = přesné datum, text = co se stalo (1–2 věty, konkrétně: kdo, s kým, skóre), cislo = kolik let uplynulo.`,
   poznej: (n) => n === 1
     ? `JEDEN snímek typu "profil": nadpis = jméno hráče, text = „pozice · země · roky kariéry“ (např. „útočník · Česko · 1990–2018“), "statistiky" = 3–4 nejsilnější čísla kariéry (cislo krátce: „1 921“, „2×“, „766“; popis: „zápasů v NHL“, „Stanley Cup“, „gólů“), "stitek" = „Poznej hráče“.`
     : `Snímek 1 typu "profil" (jméno, „pozice · země · roky“, 3–4 čísla kariéry). Pak ${n >= 3 ? `snímek "uspechy" (nadpis např. „Co všechno vyhrál“, "polozky" = 4–6 úspěchů s rokem: rok „1998“, text „Olympijské zlato, *Nagano*“)` : ""}${n >= 4 ? `, snímek "info" se zajímavostí, kterou málokdo ví (nadpis + 2–3 věty)` : ""}${n >= 5 ? `, případně "fakt" s jedním výrazným číslem` : ""}. Poslední snímek může mít interakci pro fanoušky: "anketa" (např. „Patří do top 5 všech dob?“ ano/ne) nebo nálepku Posuvník s emoji 🏒 na snímku "info" (nalepka = „Jak moc ho máš rád?“). Žádný odkaz na post.`,
@@ -390,7 +695,7 @@ const STAVBA = {
 async function navrhni() {
   st.tema = $("#stTema").value.trim(); st.druh = $("#stDruh").value; st.pocet = +$("#stPocet").value || 3;
   const druh = DRUHY[st.druh] || DRUHY.poznej;
-  if (!st.tema && !["poznej", "info", "kviz", "anketa"].includes(st.druh)) { zprava("Napiš, o jakém příspěvku jsou stories.", "chyba"); $("#stTema").focus(); return; }
+  if (!st.tema && !["poznej", "info", "kviz", "anketa", "rekord", "vyroci"].includes(st.druh)) { zprava("Napiš, o jakém příspěvku jsou stories.", "chyba"); $("#stTema").focus(); return; }
   if (!AI()?.maKlic()) { zprava('Potřebuje AI klíč (Claude nebo Gemini). <a href="#" data-jdi-na-ai>Nastavit</a>', "chyba"); return; }
   const b = $("#stNavrhni"); b.disabled = true; b.textContent = "Připravuji…";
   const start = Date.now();
@@ -419,7 +724,13 @@ DRUH: ${druh.nazev.replace(/^\S+\s/, "")} – ${druh.popis}.
 POČET SNÍMKŮ: přesně ${st.pocet}.
 STAVBA: ${STAVBA[st.druh](st.pocet)}
 TYPY SNÍMKŮ: ${Object.entries(TYPY).map(([k, t]) => `"${k}" = ${t.popis}`).join("; ")}.
-PRAVIDLA TEXTU: česky, krátce (čitelné za 3 sekundy; nadpis max 8 slov, text max 160 znaků), *hvězdičkami* zvýrazni 1–2 slova v nadpisu (ne u jména na kartě hráče). Žádné AI fráze (nejen… ale, legendární, ikonický, zapsal se do historie, neuvěřitelný), žádné pomlčky, žádné emoji v nadpisech.
+GRAFIKA (fire styl účtu): obří VERZÁLKY přes celou šířku, každý řádek zvlášť. "nadpis" = 2–3 krátké řádky oddělené \n, každý 1–2 slova (např. „Nejvíce\n*asistencí*\nza sezónu“, „Nejproduktivnější\nEvropan“). Řádek s *hvězdičkami* bude červený, první řádek třířádkového nadpisu v barvě týmu.
+"stitek" = šedý podtitul pod nadpisem / nad jménem (např. „Nepřekonatelné rekordy“, „Poznej hráče“, „Hádanka“), max 3 slova.
+"cislo" = obří číslo bez mezer kde to jde („163“, „1921“, „6:0“, „2×“). "jmeno" = jméno hráče nad číslem (u typu "fakt"). "text" u typu "fakt" = 1–2 krátké řádky pod číslem oddělené \n („Sezona 1985/86\nWayne Gretzky“).
+"vyroci": "datum" = „26. dubna 2012“, "text" = co se stalo, 1–2 věty, "cislo" = kolik let zpět (nebo prázdné, dopočítá se).
+"barva" = hlavní barva týmu hráče v hex (Rangers #0038a8, Pittsburgh #fcb514, Florida #c8102e, Edmonton #ff4c00, Česko #11457e…), čitelná na tmavém pozadí.
+"foto_dotaz" = fotka JEDNOHO hráče (nejlépe akční záběr nebo portrét v dresu), z ní se vyřízne.
+PRAVIDLA TEXTU: česky, krátce, žádné AI fráze (nejen… ale, legendární, ikonický, zapsal se do historie, neuvěřitelný), žádné pomlčky, žádné emoji.
 FAKTA: ${podklady ? "používej JEN fakta z PODKLADŮ níže; co v nich není, nepiš." : "jen fakta, kterými si jsi jistý; čísla a data, kde jistý nejsi, dej do k_overeni."}
 "hrac" = jméno hlavního hráče (nebo krátký název tématu). "pokyn" = co přesně udělat v Instagramu u snímku (nálepka a její text), jinak prázdné.
 "foto_dotaz" = co hledat na Wikimedia Commons (celé jméno hráče, případně klub/rok); u ankety "foto_dotaz_b" = možnost B.
@@ -432,7 +743,7 @@ Nevyužitá pole vyplň prázdným řetězcem / prázdným polem.`,
     const nove = (r.snimky || []).slice(0, Math.max(1, st.pocet)).map((x) => novySnimek(TYPY[x.typ] ? x.typ : "hook", {
       nadpis: x.nadpis || "", text: x.text || "", cislo: x.cislo || "", a: x.a || "", b: x.b || "",
       moznosti: x.moznosti || [], spravna: x.spravna || 0, statistiky: x.statistiky || [], polozky: x.polozky || [],
-      stitek: x.stitek || "", nalepka: x.nalepka || "", pokyn: x.pokyn || "",
+      stitek: x.stitek || "", nalepka: x.nalepka || "", pokyn: x.pokyn || "", jmeno: x.jmeno || "", datum: x.datum || "", barva: x.barva || "",
       fotoDotaz: x.foto_dotaz || r.hrac || "", fotoDotazB: x.foto_dotaz_b || "",
     }));
     if (!nove.length) throw new Error("AI nevrátila žádné snímky, zkus to znovu.");
@@ -531,7 +842,10 @@ function vykresliEditor() {
     ${s.typ === "profil" ? pole("statistikyText", "Čísla kariéry (každé na řádek: číslo | popis)", (s.statistiky || []).map((x) => `${x.cislo} | ${x.popis}`).join("\n"), "textarea", 'rows="4"') : ""}
     ${s.typ === "uspechy" ? pole("polozkyText", "Úspěchy (každý na řádek: rok | úspěch)", (s.polozky || []).map((x) => `${x.rok} | ${x.text}`).join("\n"), "textarea", 'rows="6"') : ""}
     ${["profil", "uspechy", "info"].includes(s.typ) ? pole("nalepka", "Nálepka navíc (např. Posuvník: Jak moc ho máš rád? 🏒) – nepovinné", s.nalepka) : ""}
-    ${s.typ === "fakt" ? pole("cislo", "Velké číslo", s.cislo) : ""}
+    ${["fakt", "vyroci"].includes(s.typ) ? pole("cislo", s.typ === "vyroci" ? "Kolik let zpět (prázdné = dopočítá se)" : "Velké číslo", s.cislo) : ""}
+    ${s.typ === "fakt" ? pole("jmeno", "Jméno nad číslem", s.jmeno || "") : ""}
+    ${s.typ === "vyroci" ? pole("datum", "Datum (např. 26. dubna 2012)", s.datum || "") : ""}
+    <label>Barva týmu (záře a první řádek)<input type="color" data-st-pole="barva" value="${/^#[0-9a-f]{6}$/i.test(s.barva || "") ? s.barva : "#2f6bff"}"></label>
     ${s.typ === "anketa" ? `<div class="dva">${pole("a", "Možnost A", s.a)}${pole("b", "Možnost B", s.b)}</div>` : ""}
     ${s.typ === "kviz" ? pole("moznostiText", "Možnosti kvízu (oddělené /, správná první)", (s.moznosti || []).map((m, j) => (j === s.spravna ? m : null)).filter(Boolean).concat((s.moznosti || []).filter((_, j) => j !== s.spravna)).join(" / ")) : ""}
     ${TYPY[s.typ]?.nalepka ? pole("nalepka", `Text na nálepku ${TYPY[s.typ].nalepka}`, s.nalepka) : ""}
@@ -541,6 +855,8 @@ function vykresliEditor() {
       <label class="btn small ghost">📷 Nahrát<input type="file" accept="image/*" data-st-soubor="1" hidden></label>
       <button type="button" class="btn small ghost" data-st-akce="vlozit">📋 Vložit</button>
       ${s.typ === "anketa" ? `<button type="button" class="btn small ghost" data-st-akce="najit2">🔍 Fotka B</button><label class="btn small ghost">📷 Nahrát B<input type="file" accept="image/*" data-st-soubor="2" hidden></label>` : ""}
+      <label class="btn small ghost">🌆 Pozadí<input type="file" accept="image/*" data-st-soubor="pozadi" hidden></label>
+      ${s.foto && !s.foto.vyrez && window.DHVyrez ? `<button type="button" class="btn small ghost" data-st-akce="vyriznout">✂️ Vyříznout hráče</button>` : ""}
       ${s.foto ? `<button type="button" class="btn small ghost" data-st-akce="bezfoto">✕ Bez fotky</button>` : ""}
     </div>
     <div class="akce st-foto-akce"><span class="muted" style="font-size:12.5px">Obrázek z hotové grafiky:</span>
@@ -565,7 +881,8 @@ async function akce(a) {
       toast("Ve schránce není obrázek.", "info");
     } catch { toast("Schránku nejde přečíst – použij Ctrl+V nebo 📷 Nahrát.", "info"); }
   }
-  else if (a === "bezfoto") { s.foto = null; s.foto2 = null; uloz(); vykresliVse(); }
+  else if (a === "bezfoto") { s.foto = null; s.foto2 = null; s.pozadi = null; uloz(); vykresliVse(); }
+  else if (a === "vyriznout") { vyriznoutHrace(s.foto); if (s.foto2) vyriznoutHrace(s.foto2); }
   else if (a === "smazat") { if (st.snimky.length > 1) { st.snimky.splice(i, 1); st.vybrany = Math.max(0, i - 1); uloz(); vykresliVse(); } }
   else if (a === "duplikovat") { st.snimky.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(s)), id: Math.random().toString(36).slice(2, 9) }); st.vybrany = i + 1; uloz(); vykresliVse(); }
   else if (a === "nahoru" && i > 0) { [st.snimky[i - 1], st.snimky[i]] = [st.snimky[i], st.snimky[i - 1]]; st.vybrany = i - 1; uloz(); vykresliVse(); }
@@ -580,10 +897,11 @@ function vykresli() {
     <div class="card">
       <h2>✨ Série stories od AI</h2>
       <label>Co chceš<select id="stDruh">${Object.entries(DRUHY).map(([k, d]) => `<option value="${k}" ${k === st.druh ? "selected" : ""}>${d.nazev} – ${d.popis}</option>`).join("")}</select></label>
-      <label>Téma <small class="muted" id="stTemaPozn">${st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa"].includes(st.druh) ? "(prázdné = AI vybere sama)" : ""}</small><textarea id="stTema" rows="2" placeholder="např. Jaromír Jágr · brankáři 90. let · Nagano 1998 · nový post o Haškovi">${esc(st.tema)}</textarea></label>
+      <label>Téma <small class="muted" id="stTemaPozn">${st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa", "rekord", "vyroci"].includes(st.druh) ? "(prázdné = AI vybere sama)" : ""}</small><textarea id="stTema" rows="2" placeholder="např. Jaromír Jágr · brankáři 90. let · Nagano 1998 · nový post o Haškovi">${esc(st.tema)}</textarea></label>
       <label style="max-width:220px">Počet snímků<select id="stPocet">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option ${n === st.pocet ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       <div class="akce"><button type="button" class="btn" id="stNavrhni">✨ Vytvořit stories</button><button type="button" class="btn ghost" id="stPrazdna">Začít prázdné</button></div>
       <div class="zprava" id="stZprava" hidden></div>
+      <div class="zprava" id="stVyrezStav" hidden></div>
       <h3 class="pf-h3">Snímky</h3>
       <div class="st-seznam" id="stSeznam"></div>
       <h3 class="pf-h3">Upravit snímek</h3>
@@ -607,7 +925,7 @@ function vykresli() {
   $("#stPrazdna").addEventListener("click", () => { st.snimky = [novySnimek("hook")]; st.vybrany = 0; uloz(); vykresliVse(); });
   ["#stTema", "#stDruh", "#stPocet"].forEach((s) => $(s).addEventListener("change", () => {
     st.tema = $("#stTema").value; st.druh = $("#stDruh").value; st.pocet = +$("#stPocet").value; uloz();
-    $("#stTemaPozn").textContent = st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa"].includes(st.druh) ? "(prázdné = AI vybere sama)" : "";
+    $("#stTemaPozn").textContent = st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa", "rekord", "vyroci"].includes(st.druh) ? "(prázdné = AI vybere sama)" : "";
   }));
   $("#stZony").addEventListener("change", (e) => { st.zony = e.target.checked; uloz(); prekresli(); });
   $("#stStahni").addEventListener("click", stahniVse);
@@ -632,7 +950,7 @@ function vykresli() {
   ed.addEventListener("change", async (e) => {
     const f = e.target.dataset.stSoubor;
     if (!f || !e.target.files?.[0]) return;
-    try { nastavFoto(st.vybrany, await G().nactiObrazek(e.target.files[0]), "", f === "2"); } catch (er) { toast(esc(er.message), "chyba"); }
+    try { nastavFoto(st.vybrany, await G().nactiObrazek(e.target.files[0]), "", f === "2", f === "pozadi" ? "pozadi" : null); } catch (er) { toast(esc(er.message), "chyba"); }
     e.target.value = "";
   });
   ed.addEventListener("click", (e) => {
