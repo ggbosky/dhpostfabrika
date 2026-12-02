@@ -579,12 +579,12 @@ async function geminiVideo(m, l, hlaseni) {
     }
     const telo = await odp.text();
     if (odp.status === 404) continue;
-    if (odp.status === 429) { limit = true; continue; }
+    if (odp.status === 429) { limit = window.DHAI?.rozborLimitu ? window.DHAI.rozborLimitu(telo, limit && limit.denni !== undefined ? limit : null) : true; continue; }
     if (odp.status >= 500) { chyba = new Error(`Model ${model} je přetížený.`); continue; }
     if (/API key|API_KEY/i.test(telo)) throw new Error("Neplatný Gemini klíč – zkontroluj ho v Můj styl a AI.");
     chyba = new Error(`Gemini chyba ${odp.status}: ${telo.slice(0, 180)}`);
   }
-  if (limit && !chyba) throw new Error("Dnešní bezplatný limit Gemini je vyčerpaný. Obnoví se ráno – nebo vlož Claude klíč (pak AI dostane snímky z videa).");
+  if (limit && !chyba) throw (window.DHAI?.limitChyba && typeof limit === "object" ? window.DHAI.limitChyba(limit) : new Error("Gemini teď hlásí limit požadavků – zkus to za chvilku znovu."));
   throw chyba || new Error("Gemini teď neodpovídá, zkus to za chvíli.");
 }
 
