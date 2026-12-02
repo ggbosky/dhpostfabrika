@@ -47,9 +47,9 @@ function rozborLimitu(telo, predchozi = null) {
   const msg = j.error?.message || String(telo || "");
   const cekani = parseFloat(det.find((d) => /RetryInfo/.test(d["@type"] || ""))?.retryDelay || "") || parseFloat((msg.match(/retry in ([\d.]+)\s*s/i) || [])[1] || "") || 0;
   const kvoty = det.filter((d) => /QuotaFailure/.test(d["@type"] || "")).flatMap((d) => d.violations || []).map((v) => `${v.quotaId || ""} ${v.quotaMetric || ""}`).join(" ");
-  const r = { cekani, denni: /PerDay/i.test(kvoty) || /per day|daily/i.test(msg), zdarma: /FreeTier|free_tier|free tier/i.test(kvoty + " " + msg) };
+  const r = { cekani, denni: /PerDay/i.test(kvoty) || /per day|daily/i.test(msg), zdarma: /FreeTier|free_tier|free tier/i.test(kvoty + " " + msg), tokeny: /token/i.test(kvoty), kvoty: kvoty.trim().slice(0, 160) };
   if (!predchozi) return r;
-  return { cekani: Math.min(predchozi.cekani || 60, r.cekani || 60), denni: predchozi.denni && r.denni, zdarma: predchozi.zdarma || r.zdarma };
+  return { cekani: Math.min(predchozi.cekani || 20, r.cekani || 20), denni: predchozi.denni && r.denni, zdarma: predchozi.zdarma || r.zdarma, tokeny: predchozi.tokeny || r.tokeny, kvoty: predchozi.kvoty || r.kvoty };
 }
 function poznamenejLimit(model, r) { gemPauza.set(model, Date.now() + (r.denni ? 3 * 3600e3 : Math.max(4000, (r.cekani || 15) * 1000))); }
 const vPauze = (model) => (gemPauza.get(model) || 0) > Date.now();
@@ -58,7 +58,7 @@ function limitChyba(r) {
     ? "Google hlásí, že tenhle Gemini klíč běží v BEZPLATNÉM režimu a jeho denní limit je vyčerpaný. Předplatné Gemini (Google AI Pro / Google One) se na API klíč nevztahuje – v aistudio.google.com → Get API key u projektu tohoto klíče klikni „Set up billing“ (platba za použití). Pak limity zmizí a klíč v aplikaci nech stejný."
     : r.denni
       ? "Denní limit tohoto Gemini klíče je pro dnešek vyčerpaný (u všech modelů). Limity zvýšíš v aistudio.google.com → Usage & limits (vyšší Tier), nebo vlož Claude klíč."
-      : `Google chce krátkou pauzu – limit požadavků za minutu${r.zdarma ? " (klíč je v bezplatném režimu, zapni u něj billing v aistudio.google.com)" : ""}. Zkus to znovu za ${Math.max(5, Math.ceil(r.cekani || 20))} s.`;
+      : `Google pořád hlásí limit ${r.tokeny ? "objemu textu (tokenů)" : "počtu požadavků"} za minutu${r.zdarma ? " – klíč je v bezplatném režimu, zapni u něj billing v aistudio.google.com" : ""}. Zkus to znovu za chvilku.${r.kvoty ? ` (Google: ${r.kvoty})` : ""}`;
   return Object.assign(new AIChyba(text), { limitInfo: r });
 }
 // Minutový limit: počkej, kolik Google řekne (max 30 s), a zkus znovu – nejvýš 2×. Denní limit se nečeká.
@@ -66,12 +66,21 @@ async function sCekanimNaLimit(fn) {
   for (let kolo = 0; ; kolo++) {
     try { return await fn(); } catch (e) {
       const r = e?.limitInfo;
-      if (!r || r.denni || kolo >= 2) throw e;
-      const ms = Math.min(30000, Math.max(3000, (r.cekani || 10) * 1000));
-      try { window.DHToast?.(`Gemini: krátká pauza kvůli limitu za minutu, pokračuji za ${Math.ceil(ms / 1000)} s…`, "info", ms); } catch { /* nic */ }
-      await new Promise((ok) => setTimeout(ok, ms + 300));
+      if (!r || r.denni || kolo >= 3) throw e;
+      const ms = Math.min(65000, Math.max(3000, (r.cekani || 15) * 1000));
+      try { window.DHToast?.(`Gemini: Google chce krátkou pauzu (limit za minutu) – pokračuji sám za ${Math.ceil(ms / 1000)} s, nic nemusíš dělat…`, "info", ms); } catch { /* nic */ }
+      await new Promise((ok) => setTimeout(ok, ms + 400));
+      for (const [m, do_] of gemPauza) if (do_ - Date.now() < 3 * 3600e3 - 60000) gemPauza.delete(m); // minutové pauzy vypršely
     }
   }
+}
+// Najednou max. 2 požadavky na Gemini (souběžné automatické funkce jinak spouští minutový limit)
+let gemBezi = 0;
+const gemCekajici = [];
+async function gemFronta(fn) {
+  if (gemBezi >= 2) await new Promise((ok) => gemCekajici.push(ok));
+  gemBezi++;
+  try { return await fn(); } finally { gemBezi--; gemCekajici.shift()?.(); }
 }
 
 // ------------------------------------------------------------------ Gemini --
@@ -477,13 +486,25 @@ async function claudeWeb({ system, zadani, priTextu, casovyLimit, hledani = 4, o
 
 // --------------------------------------------- výběr poskytovatele + záloha --
 
+// Claude bez kreditu / s neplatným klíčem: 6 h se přeskakuje (pro tenhle klíč) a jde se rovnou na Gemini –
+// Gemini tak dostane celý čas a nečeká se zbytečně na odmítnutí.
+const KLIC_CLAUDE_STOP = "dhpf_claude_stop";
+const otiskKlice = () => { const k = claudeKlic(); return k ? `${k.length}:${k.slice(-6)}` : ""; };
+function claudeZastaven() {
+  try { const z = JSON.parse(localStorage.getItem(KLIC_CLAUDE_STOP) || "null"); return z && z.klic === otiskKlice() && z.do > Date.now() ? z : null; } catch { return null; }
+}
+function zastavClaude(duvod) {
+  try { localStorage.setItem(KLIC_CLAUDE_STOP, JSON.stringify({ klic: otiskKlice(), do: Date.now() + 6 * 3600e3, duvod })); } catch { /* nic */ }
+  try { window.DHToast?.(`${duvod} Do té doby píše Gemini (Claude se zkusí znovu za 6 h nebo po změně klíče).`, "info", 7000); } catch { /* nic */ }
+}
 async function sZalohou(claudeFn, geminiFn) {
-  if (maClaude()) {
+  if (maClaude() && !(maGemini() && claudeZastaven())) {
     try { return await claudeFn(); } catch (e) {
       if (!maGemini()) throw e;
+      if (/došel kredit|Neplatný Claude klíč/i.test(e?.message || "")) zastavClaude(e.message);
       console.warn("Claude selhal, zkouším Gemini:", e?.message);
       try { return await geminiFn(); } catch (e2) {
-        throw new AIChyba(`${e.message} (Záloha Gemini taky selhala: ${e2.message})`);
+        throw new AIChyba(/došel kredit/i.test(e.message) ? `Claude: na Anthropic účtu došel kredit a Gemini teď taky neprošlo – ${e2.message}` : `${e.message} (Záloha Gemini taky selhala: ${e2.message})`);
       }
     }
   }
@@ -491,13 +512,13 @@ async function sZalohou(claudeFn, geminiFn) {
   return geminiFn();
 }
 
-const gemini = (o) => sZalohou(() => claudeJson(o), () => sCekanimNaLimit(() => geminiPrimo(o)));
+const gemini = (o) => sZalohou(() => claudeJson(o), () => sCekanimNaLimit(() => gemFronta(() => geminiPrimo(o))));
 const hledatNaWebu = (o) => sZalohou(
   () => claudeWeb({ ...o, casovyLimit: Math.max(o.casovyLimit || 30000, 90000) }),
-  () => sCekanimNaLimit(() => hledatNaWebuGemini(o)));
+  () => sCekanimNaLimit(() => gemFronta(() => hledatNaWebuGemini(o))));
 const hledatNaWebuProud = (o) => sZalohou(
   () => claudeWeb({ ...o, casovyLimit: Math.max(o.casovyLimit || 30000, 40000), hledani: 3 }),
-  () => sCekanimNaLimit(() => hledatNaWebuProudGemini(o)));
+  () => sCekanimNaLimit(() => gemFronta(() => hledatNaWebuProudGemini(o))));
 
 // ------------------------------------------------------ obrázky pro AI a z AI --
 
@@ -990,7 +1011,7 @@ async function prvniFotoBezLimitu(dotazy, vynechat) {
 function vykresliStav() {
   const pill = $("#pAI");
   if (pill) {
-    pill.textContent = maClaude() ? `AI: ${CLAUDE_MODELY[claudeModel()]}` : maGemini() ? "AI: Gemini" : "AI: vypnuto";
+    pill.textContent = maClaude() && !(maGemini() && claudeZastaven()) ? `AI: ${CLAUDE_MODELY[claudeModel()]}` : maGemini() ? (maClaude() ? "AI: Gemini (Claude bez kreditu)" : "AI: Gemini") : "AI: vypnuto";
     pill.className = "pill " + (maKlic() ? "ok" : "");
   }
   const cVstup = $("#aiClaudeKlic");
