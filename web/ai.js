@@ -203,6 +203,83 @@ async function geminiPrimo({ system, zadani, schema, teplota = 0.9, obrazky = []
 // Pozn.: hledání nejde kombinovat s JSON režimem, proto se JSON čte z textu.
 // casovyLimit: celkový čas na odpověď (ms). Gemini 2.5 Flash bez „přemýšlení“ odpoví i s hledáním
 // obvykle do 10 s; při přetížení se zkusí znovu / jiný model, ale nikdy déle než limit.
+
+// ---- náhradní hledání: když Google na klíči nepustí „hledání Googlem“ (grounding), fakta se vezmou z Wikipedie ----
+// Wikipedie je zdarma, bez klíče a bez limitů (CORS přes origin=*). Text pak napíše obyčejný Gemini model.
+async function wikiHledej(dotaz, jazyk = "cs", pocet = 3) {
+  const u = `https://${jazyk}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(dotaz)}&srlimit=${pocet}&format=json&origin=*`;
+  const j = await (await fetch(u)).json();
+  return (j.query?.search || []).map((x) => ({ jazyk, titulek: x.title }));
+}
+async function wikiText(jazyk, titulek, max = 7000) {
+  const u = `https://${jazyk}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&titles=${encodeURIComponent(titulek)}&format=json&origin=*`;
+  const j = await (await fetch(u)).json();
+  const str = Object.values(j.query?.pages || {})[0];
+  if (!str?.extract) return null;
+  return { titulek: `${str.title} – Wikipedie`, uri: `https://${jazyk}.wikipedia.org/wiki/${encodeURIComponent(str.title.replace(/ /g, "_"))}`, text: str.extract.slice(0, max) };
+}
+// odkazy na Wikipedii v zadání se přečtou přímo
+function wikiOdkazy(text) {
+  return [...String(text || "").matchAll(/https?:\/\/(\w{2,3})\.(?:m\.)?wikipedia\.org\/wiki\/([^\s?#)"']+)/g)].map((m) => ({ jazyk: m[1], titulek: decodeURIComponent(m[2]).replace(/_/g, " ") }));
+}
+// obyčejný text z Gemini (bez nástrojů) – funkční modely se střídají, limity jako jinde
+async function geminiText({ system, zadani, teplota = 0.3, casovyLimit = 60000 }) {
+  const konec = Date.now() + casovyLimit;
+  let limit = null, chyba = null;
+  for (const model of MODELY) {
+    if (konec - Date.now() < 3000) break;
+    if (vPauze(model)) { limit = spojLimit(limit, duvodPauzy(model)); continue; }
+    const stop = new AbortController(), casovac = setTimeout(() => stop.abort(), Math.min(45000, konec - Date.now()));
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", signal: stop.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": klic() },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: zadani }] }],
+          generationConfig: { temperature: teplota, ...(model.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}) } }),
+      });
+      clearTimeout(casovac);
+      const telo = await r.text();
+      if (r.ok) {
+        const t = (JSON.parse(telo).candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+        if (t) return t;
+        chyba = new AIChyba("AI nevrátila žádný text."); continue;
+      }
+      if (r.status === 429) { const x = rozborLimitu(telo); poznamenejLimit(model, x); limit = spojLimit(limit, x); continue; }
+      if (r.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
+      chyba = new AIChyba(`Model ${model}: ${r.status}`);
+    } catch (e) { clearTimeout(casovac); if (e instanceof AIChyba) throw e; chyba = e; }
+  }
+  if (limit) throw limitChyba(limit);
+  throw chyba instanceof AIChyba ? chyba : new AIChyba("Gemini teď neodpovídá, zkus to za chvíli.");
+}
+async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = null }) {
+  // 1) co hledat: odkazy ze zadání + 3–5 dotazů od AI (česky i anglicky)
+  const strany = wikiOdkazy(zadani);
+  let dotazy = [];
+  try {
+    const t = await geminiText({ system: "Vrať jen JSON pole řetězců, nic jiného.", zadani: `Úkol pro rešerši:\n${zadani.slice(0, 3000)}\n\nNapiš 3–5 krátkých vyhledávacích dotazů na Wikipedii (jména hráčů, klubů, turnajů, událostí), polovinu česky a polovinu anglicky. Formát: [{"q":"…","jazyk":"cs"},{"q":"…","jazyk":"en"}]`, teplota: 0.2 });
+    dotazy = (jsonZTextu(t) || []).filter((d) => d?.q).slice(0, 5);
+  } catch (e) { if (e?.limitInfo) throw e; }
+  if (!dotazy.length && !strany.length) dotazy = [{ q: zadani.replace(/\s+/g, " ").slice(0, 80), jazyk: "cs" }];
+  for (const d of dotazy) { try { strany.push(...await wikiHledej(d.q, d.jazyk === "en" ? "en" : "cs", 2)); } catch { /* další */ } }
+  // 2) texty článků (bez duplicit), max 6
+  const videne = new Set(), podklady = [];
+  for (const st of strany) {
+    const k = `${st.jazyk}:${st.titulek}`;
+    if (videne.has(k) || podklady.length >= 6) continue;
+    videne.add(k);
+    try { const x = await wikiText(st.jazyk, st.titulek, podklady.length ? 5000 : 9000); if (x) podklady.push(x); } catch { /* další */ }
+  }
+  if (!podklady.length) throw new AIChyba("Hledání Googlem na tvém klíči nejde a na Wikipedii jsem k tomu nic nenašel. Zkus zadání upřesnit (jméno hráče, klub, rok).");
+  // 3) odpověď jen z podkladů
+  const text = await geminiText({
+    system: `${system}\n\nDŮLEŽITÉ: Hledání na webu teď nejde, máš jen PODKLADY Z WIKIPEDIE níže. Fakta, čísla a data ber VÝHRADNĚ z nich. Co v nich není, nepiš (nebo to označ jako neověřené). Jako zdroje uváděj tyto články.`,
+    zadani: `${zadani}\n\nPODKLADY Z WIKIPEDIE:\n${podklady.map((p, i) => `[${i + 1}] ${p.titulek} (${p.uri})\n${p.text}`).join("\n\n---\n\n")}`,
+    teplota,
+  });
+  priTextu?.(text);
+  return { text, zdroje: podklady.map((p) => ({ titulek: p.titulek, uri: p.uri })), podpory: [], dotazy: dotazy.map((d) => d.q), wikipedie: true };
+}
+
 async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit = 30000, obrazky = [], odkazy = false }) {
   if (!maGemini()) throw new AIChyba("Chybí Gemini klíč – vlož ho v záložce Můj styl → AI pomocník.");
   const konec = Date.now() + casovyLimit;
@@ -261,7 +338,7 @@ async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit =
     }
     const telo = await odpoved.text();
     if (odpoved.status === 404) continue;
-    if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(r.nula ? model : `${model}|web`, r); limit = spojLimit(limit, r); continue; }
+    if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(`${model}|web`, r); limit = spojLimit(limit, r); continue; }
     if (odpoved.status >= 500) { chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
     if (odpoved.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
     if (odpoved.status === 403) throw new AIChyba("Google klíč odmítl (403).");
@@ -269,7 +346,10 @@ async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit =
   }
   if (bezHledani) return bezHledani;
   if (Date.now() >= konec - 3000) throw new AIChyba("Google teď odpovídá pomalu (je přetížený). Zkus to prosím znovu za chvíli.");
-  if (limit) throw limitChyba(limit);
+  if (limit || (!bezHledani && chyba)) {
+    try { return await hledatPresWikipedii({ system, zadani, teplota }); }
+    catch (e) { if (limit && !(e instanceof AIChyba && /Wikipedii/.test(e.message))) throw e.limitInfo ? e : limitChyba(limit); throw e; }
+  }
   throw chyba instanceof AIChyba ? chyba : new AIChyba("Gemini teď neodpovídá, zkus to za chvíli.");
 }
 
@@ -305,7 +385,7 @@ async function hledatNaWebuProudGemini({ system, zadani, priTextu = () => {}, te
       if (!odpoved.ok) {
         clearTimeout(casovac);
         const telo = await odpoved.text();
-        if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(r.nula ? model : `${model}|web`, r); limit = spojLimit(limit, r); continue; }
+        if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(`${model}|web`, r); limit = spojLimit(limit, r); continue; }
         if (odpoved.status === 404 || odpoved.status >= 500) { chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
         if (odpoved.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
         chyba = new AIChyba(`Gemini chyba ${odpoved.status}: ${telo.slice(0, 160)}`);
@@ -348,7 +428,10 @@ async function hledatNaWebuProudGemini({ system, zadani, priTextu = () => {}, te
       preruseno: Date.now() >= konec - 50,
     };
   }
-  if (limit) throw limitChyba(limit);
+  if (limit || chyba) {
+    try { return await hledatPresWikipedii({ system, zadani, teplota, priTextu }); }
+    catch (e) { if (limit && !(e instanceof AIChyba && /Wikipedii/.test(e.message))) throw e.limitInfo ? e : limitChyba(limit); throw e; }
+  }
   if (Date.now() >= konec - 4000) throw new AIChyba("Google teď odpovídá pomalu (je přetížený). Zkus to prosím znovu za chvíli.");
   throw chyba instanceof AIChyba ? chyba : new AIChyba("Gemini teď neodpovídá, zkus to za chvíli.");
 }
@@ -1312,7 +1395,7 @@ function init() {
       const zaver = !ok.length && /FreeTier|free_tier|limit: 0/i.test(vse)
         ? "Google tenhle klíč bere jako BEZPLATNÝ (nebo bez přístupu k modelům). Placené Gemini předplatné se na API klíč nevztahuje – v aistudio.google.com → Get API key u projektu klíče klikni „Set up billing“."
         : !ok.length ? "Žádný model teď neodpověděl – podívej se na hlášky Googlu v tabulce."
-          : `Funguje ${ok.length} ${ok.length === 1 ? "model" : "modelů"} na psaní a ${okWeb.length} na hledání na webu. Aplikace bude používat jen ty fungující.`;
+          : `Funguje ${ok.length} ${ok.length === 1 ? "model" : "modelů"} na psaní a ${okWeb.length} na hledání na webu.${okWeb.length ? "" : " Hledání Googlem tvůj klíč nepustí (Google: „check your plan and billing“) – aplikace proto fakta bere z Wikipedie a píše je fungujícím modelem, Témata i ověřování tak fungují dál. Plné hledání Googlem zapneš v aistudio.google.com → Set up billing u projektu klíče."} Aplikace používá jen fungující modely.`;
       el.innerHTML = `<p><b>${zaver}</b></p><table class="ai-diag"><tr><th>Model</th><th>Psaní</th><th>Hledání na webu</th></tr>${v.map((r) => `<tr><td>${r.model}</td><td>${ikona(r.text)} ${r.text.status}${r.text.zprava ? `<small>${r.text.zprava.replace(/</g, "&lt;").slice(0, 140)}</small>` : ""}</td><td>${ikona(r.web)} ${r.web.status}${r.web.zprava ? `<small>${r.web.zprava.replace(/</g, "&lt;").slice(0, 140)}</small>` : ""}</td></tr>`).join("")}</table>`;
     } catch (e) { el.textContent = e.message; }
     finally { b.disabled = false; }
@@ -1363,6 +1446,6 @@ function init() {
   });
 }
 
-window.DHAI = { diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();
