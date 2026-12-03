@@ -555,7 +555,7 @@ function vykresliHotove() {
     const kdy = new Date(h.cas).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
     return `<article class="tema hotovy">
       <div class="tema-hlava"><h3>${esc(t.titulek)}</h3>${t.datum ? `<span class="muted">${esc(t.datum)}</span>` : ""}</div>
-      <p class="kontrola overeno">✅ Fakta ověřena druhým hledáním · ${esc(KATEGORIE_NAZVY[r.kategorie] || "Post")}</p>
+      ${h.neovereno ? `<p class="kontrola nejiste">⚠️ Fakta neověřená druhým hledáním – před zveřejněním zkontroluj · ${esc(KATEGORIE_NAZVY[r.kategorie] || "Post")}</p>` : `<p class="kontrola overeno">✅ Fakta ověřena druhým hledáním · ${esc(KATEGORIE_NAZVY[r.kategorie] || "Post")}</p>`}
       ${r.titulek ? `<p class="hotovy-titulek">🖼️ ${esc(String(r.titulek).replace(/\*/g, ""))}</p>` : ""}
       <p class="hotovy-text">${esc(textNavrhu(r)).replace(/\n/g, "<br>")}</p>
       <p class="zdroje">Zdroje: ${zdrojeHtml(t.zdroje || [])}</p>
@@ -582,7 +582,7 @@ async function prekvapMe({ auto = false } = {}) {
   const b = $("#tPrekvap");
   b.disabled = true; b.textContent = "🎲 Pracuju…";
   try {
-    let overena = [];
+    let overena = [], neovereno = false, duvod = "", nova0 = 0;
     // náhodné zadání; když nic neprojde ověřením, ještě jeden pokus s jiným zadáním
     for (let pokus = 0; pokus < 2 && !overena.length; pokus++) {
       const zam = nahodne(Object.keys(ZAMERENI));
@@ -596,11 +596,17 @@ async function prekvapMe({ auto = false } = {}) {
       await najdiTemata();
       const nova = posledniNova;
       if (!nova.length) continue;
+      nova0 += nova.length;
       hotoveZprava(`Našel jsem ${nova.length} témat, teď je ověřuji druhým nezávislým hledáním…`);
       await posledniKontrola;
       overena = nova.filter((t) => t.kontrola?.stav === "overeno");
+      // ověřování samo selhalo (limit, výpadek) nebo nic nepotvrdilo, ale nic nenašlo ani rozpor → témata se použijí s varováním
+      if (!overena.length) {
+        const bezRozporu = nova.filter((t) => t.kontrola?.stav !== "rozpor" && (t.zdroje || []).length);
+        if (bezRozporu.length) { overena = bezRozporu; neovereno = true; duvod = nova.find((t) => t.kontrola?.stav === "chyba")?.kontrola?.problem || ""; }
+      }
     }
-    if (!overena.length) { hotoveZprava("Tentokrát se žádné téma nepodařilo spolehlivě ověřit, takže jsem nic nepsal. Zkus <b>🎲 Překvap mě</b> znovu.", "varovani"); return; }
+    if (!overena.length) { hotoveZprava(`Tentokrát se nenašlo žádné použitelné téma${nova0 ? " (všechna měla ve faktech rozpor)" : ""}. Zkus <b>🎲 Překvap mě</b> znovu.`, "varovani"); return; }
     const vybrane = zamichej(overena).slice(0, 3);
     let hotovo = 0;
     for (const [i, t] of vybrane.entries()) {
@@ -608,14 +614,14 @@ async function prekvapMe({ auto = false } = {}) {
       try {
         const r = await window.DHPost.vytvorNavrh(zadaniZTematu(t));
         const seznam = nactiHotove();
-        seznam.unshift({ id: `h-${Date.now().toString(36)}-${i}`, cas: Date.now(), tema: t, navrh: r });
+        seznam.unshift({ id: `h-${Date.now().toString(36)}-${i}`, cas: Date.now(), tema: t, navrh: r, neovereno: neovereno || t.kontrola?.stav !== "overeno" });
         ulozHotove(seznam);
         hotovo++;
         vykresliHotove();
       } catch (e) { console.warn("Hotový post se nepovedl:", e?.message); }
     }
     try { localStorage.setItem(`${KLIC_HOTOVE_AUTO}_posledni`, AI.dnes()); } catch { /* nic */ }
-    hotoveZprava(hotovo ? `Hotovo ✓ ${hotovo} ${hotovo === 1 ? "nový hotový post" : "nové hotové posty"} – fakta ověřená, text napsaný. Klikni na <b>✍️ Otevřít hotový post</b>, doplní se i fotka.` : "Posty se nepodařilo napsat, zkus to znovu.", hotovo ? "ok" : "chyba");
+    hotoveZprava(hotovo ? `Hotovo ✓ ${hotovo} ${hotovo === 1 ? "nový hotový post" : "nové hotové posty"} – ${neovereno ? `<b>fakta se teď nepodařilo ověřit druhým hledáním${duvod ? ` (${esc(duvod.slice(0, 120))})` : ""}, před zveřejněním je zkontroluj</b> (zdroje jsou u postu)` : "fakta ověřená"}, text napsaný. Klikni na <b>✍️ Otevřít hotový post</b>, doplní se i fotka.` : "Posty se nepodařilo napsat, zkus to znovu.", hotovo ? "ok" : "chyba");
     if (auto && hotovo) window.DHToast?.(`🎲 Máš ${hotovo} ${hotovo === 1 ? "nový hotový nápad" : "nové hotové nápady"} – najdeš je v Tématech.`, "ok");
   } catch (e) {
     hotoveZprava(esc(e.message), "chyba");

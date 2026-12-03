@@ -47,20 +47,53 @@ function rozborLimitu(telo, predchozi = null) {
   const msg = j.error?.message || String(telo || "");
   const cekani = parseFloat(det.find((d) => /RetryInfo/.test(d["@type"] || ""))?.retryDelay || "") || parseFloat((msg.match(/retry in ([\d.]+)\s*s/i) || [])[1] || "") || 0;
   const kvoty = det.filter((d) => /QuotaFailure/.test(d["@type"] || "")).flatMap((d) => d.violations || []).map((v) => `${v.quotaId || ""} ${v.quotaMetric || ""}`).join(" ");
-  const r = { cekani, denni: /PerDay/i.test(kvoty) || /per day|daily/i.test(msg), zdarma: /FreeTier|free_tier|free tier/i.test(kvoty + " " + msg), tokeny: /token/i.test(kvoty), kvoty: kvoty.trim().slice(0, 160) };
+  const r = { cekani, denni: /PerDay/i.test(kvoty) || /per day|daily/i.test(msg), zdarma: /FreeTier|free_tier|free tier/i.test(kvoty + " " + msg), tokeny: /token/i.test(kvoty), kvoty: kvoty.trim().slice(0, 160),
+    nula: /limit:\s*0\b/i.test(msg), zprava: msg.replace(/\s+/g, " ").slice(0, 260) };
   if (!predchozi) return r;
-  return { cekani: Math.min(predchozi.cekani || 20, r.cekani || 20), denni: predchozi.denni && r.denni, zdarma: predchozi.zdarma || r.zdarma, tokeny: predchozi.tokeny || r.tokeny, kvoty: predchozi.kvoty || r.kvoty };
+  return { cekani: Math.min(predchozi.cekani || 20, r.cekani || 20), denni: predchozi.denni && r.denni, zdarma: predchozi.zdarma || r.zdarma, tokeny: predchozi.tokeny || r.tokeny, kvoty: predchozi.kvoty || r.kvoty,
+    nula: predchozi.nula && r.nula, zprava: r.zprava || predchozi.zprava };
 }
-function poznamenejLimit(model, r) { gemPauza.set(model, Date.now() + (r.denni ? 3 * 3600e3 : Math.max(4000, (r.cekani || 15) * 1000))); }
+function poznamenejLimit(model, r) {
+  gemPauza.set(model, Date.now() + (r.nula ? 24 * 3600e3 : r.denni ? 3 * 3600e3 : Math.max(4000, (r.cekani || 15) * 1000)));
+  if (r.nula) { try { const z = JSON.parse(localStorage.getItem("dhpf_gemini_nedostupne") || "{}"); z[model] = Date.now() + 24 * 3600e3; localStorage.setItem("dhpf_gemini_nedostupne", JSON.stringify(z)); } catch { /* nic */ } }
+}
+// modely, které na tomhle klíči vracejí „limit: 0“, se pamatují i po obnovení stránky
+try { const z = JSON.parse(localStorage.getItem("dhpf_gemini_nedostupne") || "{}"); for (const [m, d] of Object.entries(z)) if (d > Date.now()) gemPauza.set(m, d); } catch { /* nic */ }
 const vPauze = (model) => (gemPauza.get(model) || 0) > Date.now();
 function limitChyba(r) {
   const text = r.denni && r.zdarma
     ? "Google hlásí, že tenhle Gemini klíč běží v BEZPLATNÉM režimu a jeho denní limit je vyčerpaný. Předplatné Gemini (Google AI Pro / Google One) se na API klíč nevztahuje – v aistudio.google.com → Get API key u projektu tohoto klíče klikni „Set up billing“ (platba za použití). Pak limity zmizí a klíč v aplikaci nech stejný."
     : r.denni
       ? "Denní limit tohoto Gemini klíče je pro dnešek vyčerpaný (u všech modelů). Limity zvýšíš v aistudio.google.com → Usage & limits (vyšší Tier), nebo vlož Claude klíč."
-      : `Google pořád hlásí limit ${r.tokeny ? "objemu textu (tokenů)" : "počtu požadavků"} za minutu${r.zdarma ? " – klíč je v bezplatném režimu, zapni u něj billing v aistudio.google.com" : ""}. Zkus to znovu za chvilku.${r.kvoty ? ` (Google: ${r.kvoty})` : ""}`;
+      : r.nula
+        ? `Google říká, že tenhle klíč nemá k těmto modelům přístup (limit 0) – nejspíš u projektu klíče není zapnuté placení. Spusť v Můj styl → AI tlačítko 🩺 Otestovat Gemini.${r.zprava ? ` (Google: ${r.zprava})` : ""}`
+        : `Google pořád hlásí limit ${r.tokeny ? "objemu textu (tokenů)" : "počtu požadavků"} za minutu${r.zdarma ? " – klíč je v bezplatném režimu, zapni u něj billing v aistudio.google.com" : ""}. Zkus to znovu za chvilku, nebo spusť 🩺 Otestovat Gemini v Můj styl → AI.${r.kvoty ? ` (Google: ${r.kvoty})` : r.zprava ? ` (Google: ${r.zprava})` : ""}`;
   return Object.assign(new AIChyba(text), { limitInfo: r });
 }
+async function diagnostikaGemini(prubeh = () => {}) {
+  const vysl = [];
+  const modely = [...new Set(MODELY)];
+  for (const [i, model] of modely.entries()) {
+    prubeh(`Testuju ${model} (${i + 1}/${modely.length})…`);
+    const radek = { model };
+    for (const web of [false, true]) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": klic() },
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: web ? "Kdo vyhrál Stanley Cup 2024? Jedno slovo." : "Napiš jen: ok" }] }], ...(web ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: 40 } }),
+        });
+        const telo = await r.text();
+        let zprava = "";
+        if (!r.ok) { const x = rozborLimitu(telo); zprava = x.kvoty || x.zprava || telo.slice(0, 160); if (r.status === 429) poznamenejLimit(web && !x.nula ? `${model}|web` : model, x); }
+        radek[web ? "web" : "text"] = { status: r.status, zprava };
+      } catch (e) { radek[web ? "web" : "text"] = { status: 0, zprava: e.message }; }
+    }
+    vysl.push(radek);
+  }
+  return vysl;
+}
+
 // Minutový limit: počkej, kolik Google řekne (max 30 s), a zkus znovu – nejvýš 2×. Denní limit se nečeká.
 async function sCekanimNaLimit(fn) {
   for (let kolo = 0; ; kolo++) {
@@ -153,7 +186,7 @@ async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit =
   for (const model of poradi) {
     const zbyva = konec - Date.now();
     if (zbyva < 3000) break;
-    if (vPauze(model)) { limit = limit || { cekani: Math.ceil(((gemPauza.get(model) || 0) - Date.now()) / 1000) }; continue; }
+    if (vPauze(model) || vPauze(`${model}|web`)) { limit = limit || { cekani: Math.ceil((Math.max(gemPauza.get(model) || 0, gemPauza.get(`${model}|web`) || 0) - Date.now()) / 1000) }; continue; }
     const preruseni = new AbortController();
     const casovac = setTimeout(() => preruseni.abort(), Math.min(zbyva, 30000));
     let odpoved;
@@ -203,7 +236,7 @@ async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit =
     }
     const telo = await odpoved.text();
     if (odpoved.status === 404) continue;
-    if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(model, r); limit = limit && limit.denni !== undefined ? rozborLimitu(telo, limit) : r; continue; }
+    if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(r.nula ? model : `${model}|web`, r); limit = limit && limit.denni !== undefined ? rozborLimitu(telo, limit) : r; continue; }
     if (odpoved.status >= 500) { chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
     if (odpoved.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
     if (odpoved.status === 403) throw new AIChyba("Google klíč odmítl (403).");
@@ -224,7 +257,7 @@ async function hledatNaWebuProudGemini({ system, zadani, priTextu = () => {}, te
   let limit = false, chyba = null;
   for (const model of poradi) {
     if (konec - Date.now() < 4000) break;
-    if (vPauze(model)) { limit = limit || { cekani: Math.ceil(((gemPauza.get(model) || 0) - Date.now()) / 1000) }; continue; }
+    if (vPauze(model) || vPauze(`${model}|web`)) { limit = limit || { cekani: Math.ceil((Math.max(gemPauza.get(model) || 0, gemPauza.get(`${model}|web`) || 0) - Date.now()) / 1000) }; continue; }
     const preruseni = new AbortController();
     const casovac = setTimeout(() => preruseni.abort(), konec - Date.now());
     let text = "", gm = null;
@@ -247,7 +280,7 @@ async function hledatNaWebuProudGemini({ system, zadani, priTextu = () => {}, te
       if (!odpoved.ok) {
         clearTimeout(casovac);
         const telo = await odpoved.text();
-        if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(model, r); limit = limit && limit.denni !== undefined ? rozborLimitu(telo, limit) : r; continue; }
+        if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(r.nula ? model : `${model}|web`, r); limit = limit && limit.denni !== undefined ? rozborLimitu(telo, limit) : r; continue; }
         if (odpoved.status === 404 || odpoved.status >= 500) { chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
         if (odpoved.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
         chyba = new AIChyba(`Gemini chyba ${odpoved.status}: ${telo.slice(0, 160)}`);
@@ -1241,6 +1274,23 @@ function init() {
       zprava(e.message, true);
     }
   });
+  $("#aiDiag")?.addEventListener("click", async () => {
+    const b = $("#aiDiag"), el = $("#aiDiagVysledek");
+    if (!maGemini()) { zprava("Nejdřív vlož a ulož Gemini klíč.", true); return; }
+    b.disabled = true; el.hidden = false;
+    try {
+      const v = await diagnostikaGemini((t) => { el.innerHTML = `<p class="muted">${t}</p>`; });
+      const ikona = (x) => (x.status === 200 ? "✅" : x.status === 429 ? "⏳" : x.status === 404 ? "–" : "❌");
+      const ok = v.filter((r) => r.text.status === 200), okWeb = v.filter((r) => r.web.status === 200);
+      const vse = v.flatMap((r) => [r.text, r.web]).map((x) => x.zprava).join(" ");
+      const zaver = !ok.length && /FreeTier|free_tier|limit: 0/i.test(vse)
+        ? "Google tenhle klíč bere jako BEZPLATNÝ (nebo bez přístupu k modelům). Placené Gemini předplatné se na API klíč nevztahuje – v aistudio.google.com → Get API key u projektu klíče klikni „Set up billing“."
+        : !ok.length ? "Žádný model teď neodpověděl – podívej se na hlášky Googlu v tabulce."
+          : `Funguje ${ok.length} ${ok.length === 1 ? "model" : "modelů"} na psaní a ${okWeb.length} na hledání na webu. Aplikace bude používat jen ty fungující.`;
+      el.innerHTML = `<p><b>${zaver}</b></p><table class="ai-diag"><tr><th>Model</th><th>Psaní</th><th>Hledání na webu</th></tr>${v.map((r) => `<tr><td>${r.model}</td><td>${ikona(r.text)} ${r.text.status}${r.text.zprava ? `<small>${r.text.zprava.replace(/</g, "&lt;").slice(0, 140)}</small>` : ""}</td><td>${ikona(r.web)} ${r.web.status}${r.web.zprava ? `<small>${r.web.zprava.replace(/</g, "&lt;").slice(0, 140)}</small>` : ""}</td></tr>`).join("")}</table>`;
+    } catch (e) { el.textContent = e.message; }
+    finally { b.disabled = false; }
+  });
   $("#aiSmazat")?.addEventListener("click", () => {
     uloz(KLIC, "");
     uloz("dhpf_gemini_model", "");
@@ -1287,6 +1337,6 @@ function init() {
   });
 }
 
-window.DHAI = { rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();
