@@ -8,11 +8,16 @@ const KLIC = "dhpf_gemini_klic";
 // Pořadí podle rychlosti a spolehlivosti ve free tieru (změřeno): 2.5 Flash bez „přemýšlení“ ~5 s,
 // 3.1 Flash-Lite ~5 s, 3.6 Flash ~12 s; nejnovější 3.8 umí při přetížení „zamrznout“ i na minuty.
 const MODELY = [
-  "gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash",
+  "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash",
   "gemini-3.5-flash", "gemini-3.7-flash", "gemini-3.8-flash",
 ];
-const LIMIT_POKUSU_MS = 20000;   // jeden model nesmí čekat déle
-const LIMIT_CELKEM_MS = 45000;   // celý návrh textu
+const LIMIT_POKUSU_MS = 40000;   // jeden model nesmí čekat déle (delší texty – carousel, scénář – potřebují čas)
+const LIMIT_CELKEM_MS = 100000;  // celý návrh textu
+// Pořadí: nejdřív model, který naposledy fungoval (na tomhle klíči), pak ostatní
+function poradiModelu(klicUlozeny = "dhpf_gemini_model") {
+  const posledni = nacti(klicUlozeny);
+  return [...new Set([...(MODELY.includes(posledni) ? [posledni] : []), ...MODELY])];
+}
 
 const nacti = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const uloz = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* nic */ } };
@@ -61,6 +66,8 @@ function rozborLimitu(telo, predchozi = null) {
   return { cekani: Math.min(predchozi.cekani || 20, r.cekani || 20), denni: predchozi.denni && r.denni, zdarma: predchozi.zdarma || r.zdarma, tokeny: predchozi.tokeny || r.tokeny, kvoty: predchozi.kvoty || r.kvoty,
     nula: predchozi.nula && r.nula, zprava: r.zprava || predchozi.zprava };
 }
+function poznamenejPretizeni(model) { gemPauza.set(model, Date.now() + 45000); gemDuvod.set(model, { pretizeny: true }); }
+const jePretizeny = (...modely) => modely.some((m) => vPauze(m) && gemDuvod.get(m)?.pretizeny);
 function spojLimit(a, b) {
   if (!a) return b;
   if (!b) return a;
@@ -132,6 +139,18 @@ async function sCekanimNaLimit(fn) {
     }
   }
 }
+async function sOpakovanimPretizeni(fn) {
+  for (let kolo = 0; ; kolo++) {
+    try { return await fn(); } catch (e) {
+      const pretizeni = e instanceof AIChyba && !e.limitInfo && /přetížen|pomalu|neodpověděl|neodpovídá|nevrátila/i.test(e.message);
+      if (!pretizeni || kolo >= 2) throw e;
+      const ms = kolo ? 10000 : 4000;
+      try { window.DHToast?.(`Google je teď vytížený – zkouším to znovu za ${ms / 1000} s…`, "info", ms); } catch { /* nic */ }
+      await new Promise((ok) => setTimeout(ok, ms));
+      for (const m of [...gemPauza.keys()]) if (gemDuvod.get(m)?.pretizeny) gemPauza.delete(m);
+    }
+  }
+}
 // Najednou max. 2 požadavky na Gemini (souběžné automatické funkce jinak spouští minutový limit)
 let gemBezi = 0;
 const gemCekajici = [];
@@ -145,16 +164,16 @@ async function gemFronta(fn) {
 
 async function geminiPrimo({ system, zadani, schema, teplota = 0.9, obrazky = [], limitPokusu = LIMIT_POKUSU_MS, limitCelkem = LIMIT_CELKEM_MS }) {
   if (!maGemini()) throw new AIChyba("Chybí Gemini klíč – vlož ho v záložce Můj styl → AI pomocník.");
-  const poradi = MODELY; // vždy od nejrychlejšího (přetížené / vyčerpané modely se přeskočí za pár sekund)
+  const poradi = poradiModelu(); // naposledy funkční model první; přetížené / vyčerpané se přeskočí
   const konec = Date.now() + limitCelkem;
   let limit = false, chyba = null;
 
   for (const model of poradi) {
     const zbyva = konec - Date.now();
     if (zbyva < 3000) break;
-    if (vPauze(model)) { limit = spojLimit(limit, duvodPauzy(model)); continue; }
+    if (vPauze(model)) { if (jePretizeny(model)) chyba = new AIChyba(`Model ${model} je přetížený.`); else limit = spojLimit(limit, duvodPauzy(model)); continue; }
     const preruseni = new AbortController();
-    const casovac = setTimeout(() => preruseni.abort(), Math.min(zbyva, limitPokusu));
+    const casovac = setTimeout(() => preruseni.abort(), Math.min(zbyva, model === poradi[0] ? limitPokusu : Math.min(limitPokusu, 30000)));
     let odpoved, data;
     try {
       odpoved = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -190,7 +209,7 @@ async function geminiPrimo({ system, zadani, schema, teplota = 0.9, obrazky = []
     const telo = await odpoved.text();
     if (odpoved.status === 404) continue;
     if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(model, r); limit = spojLimit(limit, r); continue; }
-    if (odpoved.status >= 500) { chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
+    if (odpoved.status >= 500) { poznamenejPretizeni(model); chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
     if (odpoved.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
     if (odpoved.status === 403) throw new AIChyba("Google klíč odmítl (403). Zkontroluj, že je to klíč z aistudio.google.com/apikey.");
     chyba = new AIChyba(`Gemini chyba ${odpoved.status}: ${telo.slice(0, 200)}`);
@@ -226,9 +245,9 @@ function wikiOdkazy(text) {
 async function geminiText({ system, zadani, teplota = 0.3, casovyLimit = 60000 }) {
   const konec = Date.now() + casovyLimit;
   let limit = null, chyba = null;
-  for (const model of MODELY) {
+  for (const model of poradiModelu("dhpf_gemini_model")) {
     if (konec - Date.now() < 3000) break;
-    if (vPauze(model)) { limit = spojLimit(limit, duvodPauzy(model)); continue; }
+    if (vPauze(model)) { if (jePretizeny(model)) chyba = new AIChyba(`Model ${model} je přetížený.`); else limit = spojLimit(limit, duvodPauzy(model)); continue; }
     const stop = new AbortController(), casovac = setTimeout(() => stop.abort(), Math.min(45000, konec - Date.now()));
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -240,12 +259,14 @@ async function geminiText({ system, zadani, teplota = 0.3, casovyLimit = 60000 }
       const telo = await r.text();
       if (r.ok) {
         const t = (JSON.parse(telo).candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-        if (t) return t;
+        if (t) { uloz("dhpf_gemini_model", model); return t; }
         chyba = new AIChyba("AI nevrátila žádný text."); continue;
       }
       if (r.status === 429) { const x = rozborLimitu(telo); poznamenejLimit(model, x); limit = spojLimit(limit, x); continue; }
       if (r.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
-      chyba = new AIChyba(`Model ${model}: ${r.status}`);
+      if (r.status === 404) continue;
+      if (r.status >= 500) poznamenejPretizeni(model);
+      chyba = new AIChyba(`Model ${model} je přetížený (${r.status}).`);
     } catch (e) { clearTimeout(casovac); if (e instanceof AIChyba) throw e; chyba = e; }
   }
   if (limit) throw limitChyba(limit);
@@ -283,12 +304,12 @@ async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = n
 async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit = 30000, obrazky = [], odkazy = false }) {
   if (!maGemini()) throw new AIChyba("Chybí Gemini klíč – vlož ho v záložce Můj styl → AI pomocník.");
   const konec = Date.now() + casovyLimit;
-  const poradi = ["gemini-2.5-flash", "gemini-2.5-flash", ...MODELY.filter((m) => m !== "gemini-2.5-flash")];
+  const poradi = poradiModelu("dhpf_gemini_model_web");
   let limit = false, chyba = null, bezHledani = null, rozpocet = 512;
   for (const model of poradi) {
     const zbyva = konec - Date.now();
     if (zbyva < 3000) break;
-    if (vPauze(model) || vPauze(`${model}|web`)) { limit = spojLimit(limit, duvodPauzy(model, `${model}|web`)); continue; }
+    if (vPauze(model) || vPauze(`${model}|web`)) { if (jePretizeny(model)) chyba = new AIChyba(`Model ${model} je přetížený.`); else limit = spojLimit(limit, duvodPauzy(model, `${model}|web`)); continue; }
     const preruseni = new AbortController();
     const casovac = setTimeout(() => preruseni.abort(), Math.min(zbyva, 30000));
     let odpoved;
@@ -339,7 +360,7 @@ async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit =
     const telo = await odpoved.text();
     if (odpoved.status === 404) continue;
     if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(`${model}|web`, r); limit = spojLimit(limit, r); continue; }
-    if (odpoved.status >= 500) { chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
+    if (odpoved.status >= 500) { poznamenejPretizeni(model); chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
     if (odpoved.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
     if (odpoved.status === 403) throw new AIChyba("Google klíč odmítl (403).");
     chyba = new AIChyba(`Gemini chyba ${odpoved.status}: ${telo.slice(0, 160)}`);
@@ -358,11 +379,11 @@ async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit =
 async function hledatNaWebuProudGemini({ system, zadani, priTextu = () => {}, teplota = 0.3, casovyLimit = 30000 }) {
   if (!maGemini()) throw new AIChyba("Chybí Gemini klíč – vlož ho v záložce Můj styl → AI pomocník.");
   const konec = Date.now() + casovyLimit;
-  const poradi = ["gemini-2.5-flash", "gemini-2.5-flash", ...MODELY.filter((m) => m !== "gemini-2.5-flash")];
+  const poradi = poradiModelu("dhpf_gemini_model_web");
   let limit = false, chyba = null;
   for (const model of poradi) {
     if (konec - Date.now() < 4000) break;
-    if (vPauze(model) || vPauze(`${model}|web`)) { limit = spojLimit(limit, duvodPauzy(model, `${model}|web`)); continue; }
+    if (vPauze(model) || vPauze(`${model}|web`)) { if (jePretizeny(model)) chyba = new AIChyba(`Model ${model} je přetížený.`); else limit = spojLimit(limit, duvodPauzy(model, `${model}|web`)); continue; }
     const preruseni = new AbortController();
     const casovac = setTimeout(() => preruseni.abort(), konec - Date.now());
     let text = "", gm = null;
@@ -386,7 +407,8 @@ async function hledatNaWebuProudGemini({ system, zadani, priTextu = () => {}, te
         clearTimeout(casovac);
         const telo = await odpoved.text();
         if (odpoved.status === 429) { const r = rozborLimitu(telo); poznamenejLimit(`${model}|web`, r); limit = spojLimit(limit, r); continue; }
-        if (odpoved.status === 404 || odpoved.status >= 500) { chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
+        if (odpoved.status === 404) continue;
+        if (odpoved.status >= 500) { poznamenejPretizeni(model); chyba = new AIChyba(`Model ${model} je přetížený.`); continue; }
         if (odpoved.status === 400 && /API key|API_KEY/i.test(telo)) throw new AIChyba("Neplatný Gemini klíč. Zkontroluj ho v záložce Můj styl → AI pomocník.");
         chyba = new AIChyba(`Gemini chyba ${odpoved.status}: ${telo.slice(0, 160)}`);
         continue;
@@ -653,13 +675,13 @@ async function sZalohou(claudeFn, geminiFn) {
   return geminiFn();
 }
 
-const gemini = (o) => sZalohou(() => claudeJson(o), () => sCekanimNaLimit(() => gemFronta(() => geminiPrimo(o))));
+const gemini = (o) => sZalohou(() => claudeJson(o), () => sOpakovanimPretizeni(() => sCekanimNaLimit(() => gemFronta(() => geminiPrimo(o)))));
 const hledatNaWebu = (o) => sZalohou(
   () => claudeWeb({ ...o, casovyLimit: Math.max(o.casovyLimit || 30000, 90000) }),
-  () => sCekanimNaLimit(() => gemFronta(() => hledatNaWebuGemini(o))));
+  () => sOpakovanimPretizeni(() => sCekanimNaLimit(() => gemFronta(() => hledatNaWebuGemini({ ...o, casovyLimit: Math.max(o.casovyLimit || 30000, 60000) })))));
 const hledatNaWebuProud = (o) => sZalohou(
   () => claudeWeb({ ...o, casovyLimit: Math.max(o.casovyLimit || 30000, 40000), hledani: 3 }),
-  () => sCekanimNaLimit(() => gemFronta(() => hledatNaWebuProudGemini(o))));
+  () => sOpakovanimPretizeni(() => sCekanimNaLimit(() => gemFronta(() => hledatNaWebuProudGemini({ ...o, casovyLimit: Math.max(o.casovyLimit || 30000, 60000) })))));
 
 // ------------------------------------------------------ obrázky pro AI a z AI --
 
