@@ -45,6 +45,7 @@ def zasifruj(data: bytes, heslo: str) -> dict:
 def main():
     zdroj, cil = sys.argv[1], sys.argv[2]
     heslo = os.environ.get("APP_HESLO", "")
+    verze = os.environ.get("GITHUB_SHA", "")[:10] or str(int(__import__("time").time()))
     shutil.rmtree(cil, ignore_errors=True)
     os.makedirs(cil)
     shutil.copytree(os.path.join(zdroj, "brand"), os.path.join(cil, "brand"))
@@ -61,13 +62,15 @@ def main():
             print("::warning::Heslo je kratší než 10 znaků – doporučuju delší (zašifrovaný obsah je veřejný a krátké heslo jde uhodnout).")
         with open(os.path.join(zdroj, "index.html"), encoding="utf-8") as f:
             html = inline_skripty(zdroj, f.read())
+        # číslo sestavení: aplikace si ho porovná s tím, co je právě na webu, a nabídne načtení nové verze
+        html = html.replace("<head>", f'<head><script>window.DH_VERZE = "{verze}";</script>', 1)
         if re.search(r'<script src="(?!https?:)', html):
             sys.exit("Ve stránce zůstal nevložený lokální skript – přidej ho do inline_skripty.")
         obsah = zasifruj(html.encode("utf-8"), heslo)
         print(f"Zašifrováno {len(html) // 1024} kB aplikace.")
 
     with open(os.path.join(cil, "index.html"), "w", encoding="utf-8") as f:
-        f.write(sablona.replace("/*__ZAMEK__*/null", json.dumps(obsah)))
+        f.write(sablona.replace("/*__ZAMEK__*/null", json.dumps(obsah)).replace("<head>", f'<head><meta name="dh-verze" content="{verze}">', 1))
     with open(os.path.join(cil, "robots.txt"), "w") as f:
         f.write("User-agent: *\nDisallow: /\n")
 

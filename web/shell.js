@@ -479,6 +479,24 @@ document.addEventListener("click", async (e) => {
   try { await navigator.clipboard.writeText(text); toast("Zkopírováno ✓"); }
   catch { el.select?.(); toast("Kopírování nepovoleno – text je označený, zkopíruj ho ručně.", "info"); }
 });
+// Nová verze na webu? (prohlížeč i iPhone si stránku drží v mezipaměti) – porovná číslo sestavení a nabídne načtení
+let verzeHlaseno = false;
+async function zkontrolujVerzi() {
+  if (!window.DH_VERZE || verzeHlaseno || !/^https?:/.test(location.protocol)) return;
+  try {
+    const r = await fetch(`${location.pathname}?verze=${Date.now()}`, { cache: "no-store" });
+    const m = (await r.text()).match(/<meta name="dh-verze" content="([^"]+)"/);
+    if (m && m[1] !== window.DH_VERZE) {
+      verzeHlaseno = true;
+      toast('🆕 Je tu nová verze aplikace. <a href="#" data-nova-verze>Načíst teď</a> (rozpracovaná práce zůstane uložená).', "info", 60000);
+    }
+  } catch { /* offline */ }
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-nova-verze]")) { e.preventDefault(); location.reload(); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") zkontrolujVerzi(); });
+setTimeout(zkontrolujVerzi, 4000);
+setInterval(zkontrolujVerzi, 10 * 60 * 1000);
+
 window.DHShell = { jdi, tvor, reel, hledatVyroci, otevriIG, FORMATY, get aktualni() { return aktualni; } };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
 else init();
