@@ -273,24 +273,51 @@ async function geminiText({ system, zadani, teplota = 0.3, casovyLimit = 60000 }
   throw chyba instanceof AIChyba ? chyba : new AIChyba("Gemini teď neodpovídá, zkus to za chvíli.");
 }
 async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = null }) {
-  // 1) co hledat: odkazy ze zadání + 3–5 dotazů od AI (česky i anglicky)
+  // 1) co hledat: odkazy ze zadání + konkrétní články od AI + náhodné hokejové články (pestrost)
   const strany = wikiOdkazy(zadani);
   let dotazy = [];
   try {
-    const t = await geminiText({ system: "Vrať jen JSON pole řetězců, nic jiného.", zadani: `Úkol pro rešerši:\n${zadani.slice(0, 3000)}\n\nNapiš 3–5 krátkých vyhledávacích dotazů na Wikipedii (jména hráčů, klubů, turnajů, událostí), polovinu česky a polovinu anglicky. Formát: [{"q":"…","jazyk":"cs"},{"q":"…","jazyk":"en"}]`, teplota: 0.2 });
-    dotazy = (jsonZTextu(t) || []).filter((d) => d?.q).slice(0, 5);
-  } catch (e) { if (e?.limitInfo) throw e; }
-  if (!dotazy.length && !strany.length) dotazy = [{ q: zadani.replace(/\s+/g, " ").slice(0, 80), jazyk: "cs" }];
-  for (const d of dotazy) { try { strany.push(...await wikiHledej(d.q, d.jazyk === "en" ? "en" : "cs", 2)); } catch { /* další */ } }
-  // 2) texty článků (bez duplicit), max 6
+    const t = await geminiText({
+      system: "Jsi rešeršista hokejové redakce. Odpovídáš jen JSON polem, nic jiného.",
+      zadani: `Úkol pro rešerši:\n${zadani.slice(0, 2500)}\n\nNavrhni 6 NÁZVŮ KONKRÉTNÍCH ČLÁNKŮ na Wikipedii, ze kterých se dá úkol splnit – jména hráčů, klubů, turnajů, slavných zápasů, rekordů nebo sezón (např. "Wayne Gretzky", "Zázrak na ledě", "Série století 1972", "Seznam rekordů NHL"). Žádné obecné fráze. Polovinu z české Wikipedie, polovinu z anglické. Respektuj upřesnění a vynech témata, která úkol vylučuje.\nFormát: [{"q":"název článku","jazyk":"cs"},{"q":"article title","jazyk":"en"}]`,
+      teplota: 0.9,
+    });
+    let d = null;
+    try { d = jsonZTextu(t); } catch { d = null; }
+    if (d && !Array.isArray(d)) d = Object.values(d).find(Array.isArray) || [];
+    dotazy = (d || []).map((x) => (typeof x === "string" ? { q: x, jazyk: /[ěščřžýáíéůú]/i.test(x) ? "cs" : "en" } : x)).filter((x) => x?.q).slice(0, 6);
+    if (!dotazy.length) dotazy = [...t.matchAll(/"([^"]{3,60})"/g)].map((m) => ({ q: m[1], jazyk: /[ěščřžýáíéůú]/i.test(m[1]) ? "cs" : "en" })).filter((x) => !/^(q|jazyk|cs|en)$/.test(x.q)).slice(0, 6);
+  } catch (e) { if (e?.limitInfo) throw e; console.warn("Wikipedie – dotazy od AI nevyšly:", e?.message); }
+  let wikiChyba = null;
+  const hledej = async (q, jazyk, pocet, nahodne = false) => {
+    try {
+      const u = `https://${jazyk}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=${pocet}${nahodne ? "&srsort=random" : ""}&srnamespace=0&format=json&origin=*`;
+      const r = await fetch(u);
+      if (!r.ok) { wikiChyba = `Wikipedie odpověděla ${r.status}`; return []; }
+      const j = await r.json();
+      return (j.query?.search || []).map((x) => ({ jazyk, titulek: x.title }));
+    } catch (e) { wikiChyba = "Wikipedie je nedostupná (síť)"; return []; }
+  };
+  for (const d of dotazy) strany.push(...await hledej(d.q, d.jazyk === "en" ? "en" : "cs", 2));
+  // náhodné hokejové články: když AI dotazy nevyšly, nebo pro pestrost u obecného zadání
+  if (strany.length < 3 || !wikiOdkazy(zadani).length) {
+    const cesky = /česk|extralig|reprezentac|\bcz\b/i.test(zadani) && !/světov/i.test(zadani);
+    const nahodne = cesky
+      ? [["lední hokej hráč", "cs"], ["extraliga ledního hokeje sezóna", "cs"], ["mistrovství světa v ledním hokeji", "cs"]]
+      : [["ice hockey player NHL", "en"], ["Stanley Cup Final", "en"], ["lední hokej", "cs"], ["Ice Hockey World Championships", "en"]];
+    for (const [q, jazyk] of nahodne) strany.push(...await hledej(q, jazyk, 2, true));
+  }
+  // 2) texty článků (bez duplicit a seznamů rozcestníků), max 7
   const videne = new Set(), podklady = [];
   for (const st of strany) {
     const k = `${st.jazyk}:${st.titulek}`;
-    if (videne.has(k) || podklady.length >= 6) continue;
+    if (videne.has(k) || podklady.length >= 7 || /rozcestník|disambiguation/i.test(st.titulek)) continue;
     videne.add(k);
-    try { const x = await wikiText(st.jazyk, st.titulek, podklady.length ? 5000 : 9000); if (x) podklady.push(x); } catch { /* další */ }
+    try { const x = await wikiText(st.jazyk, st.titulek, podklady.length ? 4500 : 8000); if (x && x.text.length > 400) podklady.push(x); } catch (e) { wikiChyba = wikiChyba || "Wikipedie je nedostupná (síť)"; }
   }
-  if (!podklady.length) throw new AIChyba("Hledání Googlem na tvém klíči nejde a na Wikipedii jsem k tomu nic nenašel. Zkus zadání upřesnit (jméno hráče, klub, rok).");
+  if (!podklady.length) throw new AIChyba(wikiChyba
+    ? `Hledání Googlem na tvém klíči nejde a ${wikiChyba} – zkus to prosím za chvíli znovu.`
+    : "Hledání Googlem na tvém klíči nejde a na Wikipedii jsem k tomu nic nenašel. Zkus zadání upřesnit (jméno hráče, klub, rok).");
   // 3) odpověď jen z podkladů
   const text = await geminiText({
     system: `${system}\n\nDŮLEŽITÉ: Hledání na webu teď nejde, máš jen PODKLADY Z WIKIPEDIE níže. Fakta, čísla a data ber VÝHRADNĚ z nich. Co v nich není, nepiš (nebo to označ jako neověřené). Jako zdroje uváděj tyto články.`,
@@ -861,6 +888,15 @@ const normalizuj = (s) => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toL
 // Úsek odpovědi se přiřadí, když většina jeho slov je i v textu položky.
 function zdrojeProText(vysledek, textPolozky) {
   const slovaCile = new Set(normalizuj(textPolozky).split(" ").filter((w) => w.length >= 3));
+  // podklady z Wikipedie: článek patří k tématu, když se jeho název (nebo jeho slova) objeví v textu tématu
+  if (vysledek.wikipedie) {
+    const shody = (vysledek.zdroje || []).filter((z) => {
+      const sl = normalizuj(z.titulek.replace(/ – Wikipedie$/, "")).split(" ").filter((w) => w.length >= 3);
+      return sl.length && sl.filter((w) => slovaCile.has(w)).length / sl.length >= 0.5;
+    });
+    const vid = new Set();
+    return (shody.length ? shody : (vysledek.zdroje || []).slice(0, 2)).filter((z) => !vid.has(z.titulek) && vid.add(z.titulek)).slice(0, 3);
+  }
   const indexy = new Set();
   for (const p of vysledek.podpory) {
     const slova = normalizuj(p.text.replace(/"[a-z_]+"\s*:/gi, " ")).split(" ").filter((w) => w.length >= 3);
