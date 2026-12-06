@@ -908,14 +908,15 @@ async function hlasGemini() {
 // Hudba s volnou licencí (CC BY / BY-SA / CC0) z Openverse (Jamendo, ccMixter, Free Music Archive):
 // legální pro video na Instagramu i YouTube, autor se uvede v popisku. Komerční hity se do videa
 // vkládat nesmí – ty jde přidat jen v aplikaci Instagram při nahrávání (mají tam licenci).
+// Knihovna hledá všechna slova dotazu najednou → krátká klíčová slova, postupně od nejpřesnějšího.
 const NALADY = {
-  epicka: { nazev: "🔥 Epická / filmová", q: "epic cinematic orchestral trailer" },
-  napinava: { nazev: "⚡ Napínavá / dramatická", q: "dramatic suspense tension" },
-  emotivni: { nazev: "💔 Emotivní", q: "emotional piano inspiring" },
-  energicka: { nazev: "🏒 Energická / sportovní", q: "energetic sport rock" },
-  hiphop: { nazev: "🎧 Hip-hop beat", q: "hip hop beat instrumental" },
-  retro: { nazev: "📼 Retro 80s", q: "synthwave retro 80s" },
-  klidna: { nazev: "🌙 Klidná", q: "ambient calm soft" },
+  epicka: { nazev: "🔥 Epická / filmová", q: ["epic", "cinematic", "orchestral", "trailer", "heroic"] },
+  napinava: { nazev: "⚡ Napínavá / dramatická", q: ["dramatic", "suspense", "tension", "dark"] },
+  emotivni: { nazev: "💔 Emotivní", q: ["emotional", "piano", "inspiring", "sad"] },
+  energicka: { nazev: "🏒 Energická / sportovní", q: ["rock", "energetic", "sport", "upbeat"] },
+  hiphop: { nazev: "🎧 Hip-hop beat", q: ["hip hop", "beat", "rap instrumental"] },
+  retro: { nazev: "📼 Retro 80s", q: ["synthwave", "80s", "retro", "electro"] },
+  klidna: { nazev: "🌙 Klidná", q: ["ambient", "calm", "chill"] },
 };
 async function naladaPodleScenare() {
   const text = (p?.sceny || []).map((s) => s.text).join(" ").slice(0, 1500);
@@ -930,15 +931,32 @@ async function naladaPodleScenare() {
     return NALADY[r.nalada] ? r.nalada : "epicka";
   } catch { return "epicka"; }
 }
+const hudbaCache = new Map();
 async function hledejHudbu(nalada) {
-  const q = NALADY[nalada]?.q || nalada;
-  const u = `https://api.openverse.org/v1/audio/?q=${encodeURIComponent(q)}&category=music&license_type=commercial,modification&page_size=20&mature=false`;
-  const r = await fetch(u);
-  if (r.status === 429) throw new Error("Hudební knihovna teď omezila počet hledání – zkus to za minutu.");
-  if (!r.ok) throw new Error(`Hudební knihovna odpověděla chybou ${r.status}.`);
-  const j = await r.json();
-  return (j.results || [])
-    .filter((x) => x.url && (!x.duration || (x.duration >= 40000 && x.duration <= 600000)))
+  const dotazy = [...(NALADY[nalada]?.q || [nalada]), "instrumental", "soundtrack"];
+  const vse = [], videno = new Set();
+  let omezeno = false;
+  // postupně: hudba s volnou licencí pro komerční použití i úpravy (CC BY / BY-SA / CC0), pak i bez filtru kategorie
+  const varianty = [];
+  for (const q of dotazy) varianty.push(`q=${encodeURIComponent(q)}&category=music&license_type=commercial,modification`);
+  for (const q of dotazy.slice(0, 2)) varianty.push(`q=${encodeURIComponent(q)}&license_type=commercial,modification`);
+  let pokusu = 0;
+  for (const v of varianty) {
+    if (vse.length >= 6 || pokusu >= 4) break; // šetrně k limitu knihovny (anonymní hledání)
+    pokusu++;
+    let j = hudbaCache.get(v);
+    if (!j) {
+      let r;
+      try { r = await fetch(`https://api.openverse.org/v1/audio/?${v}&page_size=20&mature=false`); } catch { continue; }
+      if (r.status === 429) { omezeno = true; break; }
+      if (!r.ok) continue;
+      j = await r.json(); hudbaCache.set(v, j);
+    }
+    for (const x of j.results || []) if (!videno.has(x.id) && !/nd/i.test(x.license || "")) { videno.add(x.id); vse.push(x); }
+  }
+  if (!vse.length && omezeno) throw new Error("Hudební knihovna teď omezila počet hledání – zkus to za minutu.");
+  return vse
+    .filter((x) => x.url && (!x.duration || (x.duration >= 25000 && x.duration <= 600000)))
     .map((x) => ({
       id: x.id, nazev: x.title || "Bez názvu", autor: x.creator || "neznámý autor", url: x.url, delka: Math.round((x.duration || 0) / 1000),
       licence: `${String(x.license || "").toUpperCase() === "CC0" ? "CC0" : `CC ${String(x.license || "").toUpperCase()} ${x.license_version || ""}`.trim()}`,
