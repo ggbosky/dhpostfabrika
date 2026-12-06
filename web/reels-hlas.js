@@ -663,7 +663,10 @@ async function smichej({ celkem, stopy = [], hudba = null }) {
       if (mluvi !== stav) { duck.gain.setTargetAtTime(mluvi ? 0.42 : 1, k * KROK, 0.05); stav = mluvi; }
     }
     src.connect(g).connect(duck).connect(limiter);
-    src.start(0);
+    // hudba začíná tam, kde skladba „nastoupí“ (bez tichého intra); smyčka pokračuje od toho místa
+    const st0 = Math.max(0, Math.min(hudba.start || 0, hudba.buffer.duration - 5));
+    if (st0 > 0) { src.loopStart = st0; src.loopEnd = hudba.buffer.duration; }
+    src.start(0, st0);
   }
   // Jemný limiter, aby se součet stop nepřebudil.
   return ctx.startRendering().then((buf) => {

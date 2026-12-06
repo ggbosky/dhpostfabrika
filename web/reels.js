@@ -707,7 +707,8 @@ function vykresliHlas() {
   $(".r-eleven").hidden = p.hlas.hlasId === "gemini";
   $("#rRychlost").value = p.hlas.rychlost;
   $("#rRychlostHodnota").textContent = `${Math.round(p.hlas.rychlost * 100)} %`;
-  $("#rHudbaInfo").innerHTML = p.hudba ? `🎵 ${esc(p.hudba.nazev)} <button type="button" class="btn small ghost" id="rHudbaPryc">Odebrat</button>` : "bez hudby";
+  $("#rHudbaInfo").innerHTML = p.hudba ? `🎵 ${esc(p.hudba.nazev)}${p.hudba.start ? ` (od ${Math.round(p.hudba.start)} s)` : ""} <button type="button" class="btn small ghost" id="rHudbaPryc">Odebrat</button>` : "bez hudby";
+  if ($("#rHudbaAuto")) $("#rHudbaAuto").checked = p.vzhled?.autoHudba !== false;
   $("#rHudbaHlasitost").value = p.hudba?.hlasitost ?? 0.12;
   $("#rHudbaLicence").value = p.hudba?.licence || "";
   $("#rHlasSceny").innerHTML = p.sceny.map((s, i) => {
@@ -902,6 +903,106 @@ async function hlasGemini() {
   p.hlas.souvisly = true;
 }
 
+
+// ------------------------------------------------------------------ hudba --
+// Hudba s volnou licencí (CC BY / BY-SA / CC0) z Openverse (Jamendo, ccMixter, Free Music Archive):
+// legální pro video na Instagramu i YouTube, autor se uvede v popisku. Komerční hity se do videa
+// vkládat nesmí – ty jde přidat jen v aplikaci Instagram při nahrávání (mají tam licenci).
+const NALADY = {
+  epicka: { nazev: "🔥 Epická / filmová", q: "epic cinematic orchestral trailer" },
+  napinava: { nazev: "⚡ Napínavá / dramatická", q: "dramatic suspense tension" },
+  emotivni: { nazev: "💔 Emotivní", q: "emotional piano inspiring" },
+  energicka: { nazev: "🏒 Energická / sportovní", q: "energetic sport rock" },
+  hiphop: { nazev: "🎧 Hip-hop beat", q: "hip hop beat instrumental" },
+  retro: { nazev: "📼 Retro 80s", q: "synthwave retro 80s" },
+  klidna: { nazev: "🌙 Klidná", q: "ambient calm soft" },
+};
+async function naladaPodleScenare() {
+  const text = (p?.sceny || []).map((s) => s.text).join(" ").slice(0, 1500);
+  if (!text || !AI()?.maKlic()) return "epicka";
+  try {
+    const r = await AI().gemini({
+      system: "Vybíráš podkresovou hudbu ke krátkému hokejovému videu. Odpověz JSON.",
+      zadani: `Scénář reelu:\n${text}\n\nKterá nálada hudby se hodí nejvíc? Možnosti: ${Object.keys(NALADY).join(", ")}. Tragédie a vzpomínky = emotivni, rekordy a legendy = epicka, napínavé zápasy = napinava, rychlé fakty = energicka nebo hiphop.`,
+      schema: { type: "object", properties: { nalada: { type: "string", enum: Object.keys(NALADY) } }, required: ["nalada"] },
+      teplota: 0.2,
+    });
+    return NALADY[r.nalada] ? r.nalada : "epicka";
+  } catch { return "epicka"; }
+}
+async function hledejHudbu(nalada) {
+  const q = NALADY[nalada]?.q || nalada;
+  const u = `https://api.openverse.org/v1/audio/?q=${encodeURIComponent(q)}&category=music&license_type=commercial,modification&page_size=20&mature=false`;
+  const r = await fetch(u);
+  if (r.status === 429) throw new Error("Hudební knihovna teď omezila počet hledání – zkus to za minutu.");
+  if (!r.ok) throw new Error(`Hudební knihovna odpověděla chybou ${r.status}.`);
+  const j = await r.json();
+  return (j.results || [])
+    .filter((x) => x.url && (!x.duration || (x.duration >= 40000 && x.duration <= 600000)))
+    .map((x) => ({
+      id: x.id, nazev: x.title || "Bez názvu", autor: x.creator || "neznámý autor", url: x.url, delka: Math.round((x.duration || 0) / 1000),
+      licence: `${String(x.license || "").toUpperCase() === "CC0" ? "CC0" : `CC ${String(x.license || "").toUpperCase()} ${x.license_version || ""}`.trim()}`,
+      stranka: x.foreign_landing_url || "", zdroj: x.source || "",
+    }));
+}
+// začátek skladby: první místo, kde hudba opravdu „nastoupí“ (přeskočí tiché intro, max 25 s)
+function nastupHudby(buf) {
+  const d = buf.getChannelData(0), sr = buf.sampleRate, okno = Math.floor(sr / 2);
+  const rms = [];
+  for (let i = 0; i + okno < d.length && i < sr * 60; i += okno) { let s = 0; for (let k = i; k < i + okno; k += 16) s += d[k] * d[k]; rms.push(Math.sqrt(s / (okno / 16))); }
+  if (!rms.length) return 0;
+  const serazene = [...rms].sort((a, b) => a - b), median = serazene[Math.floor(serazene.length * 0.6)];
+  const idx = rms.findIndex((x) => x >= median * 0.8);
+  return Math.min(25, Math.max(0, idx * 0.5));
+}
+async function pouzijHudbu(t, tiche = false) {
+  if (!p) return;
+  if (!tiche) zprava("#rHudbaZprava", `Stahuji „${esc(t.nazev)}“…`);
+  const r = await fetch(t.url);
+  if (!r.ok) throw new Error("Skladbu se nepodařilo stáhnout, vyber jinou.");
+  const blob = await r.blob();
+  const souborId = await U.ulozSoubor(blob, { nazev: `${t.nazev}.mp3` });
+  const buf = await A.dekoduj(souborId, async () => blob);
+  p.hudba = {
+    souborId, nazev: `${t.nazev} – ${t.autor}`, hlasitost: p.hudba?.hlasitost ?? 0.14, start: nastupHudby(buf),
+    licence: `„${t.nazev}“ – ${t.autor}, ${t.licence}${t.stranka ? ` (${t.stranka})` : ""}`,
+  };
+  vykresliHlas(); ulozPozdeji(); obnovNahled();
+  if (!tiche) zprava("#rHudbaZprava", `🎵 Hudba přidaná: <b>${esc(t.nazev)}</b> (${esc(t.autor)}, ${esc(t.licence)}). Hraje pod hlasem ztlumeně, autor se sám doplní do popisku.`, "ok");
+}
+let hudbaVysledky = [];
+async function najdiHudbu(nalada) {
+  const b = $("#rHudbaNajit"); if (b) b.disabled = true;
+  try {
+    if (!nalada || nalada === "auto") { zprava("#rHudbaZprava", "Vybírám náladu podle scénáře…"); nalada = await naladaPodleScenare(); $("#rHudbaNalada").value = nalada; }
+    zprava("#rHudbaZprava", `Hledám hudbu: ${NALADY[nalada]?.nazev || nalada}…`);
+    hudbaVysledky = await hledejHudbu(nalada);
+    vykresliHudbu();
+    zprava("#rHudbaZprava", hudbaVysledky.length ? `Našel jsem ${hudbaVysledky.length} skladeb s volnou licencí. Pusť si ukázku ▶ a klikni <b>Použít</b>.` : "Nic jsem nenašel, zkus jinou náladu.", hudbaVysledky.length ? "ok" : "varovani");
+    return hudbaVysledky;
+  } catch (e) { zprava("#rHudbaZprava", esc(e.message), "chyba"); return []; }
+  finally { if (b) b.disabled = false; }
+}
+function vykresliHudbu() {
+  const el = $("#rHudbaSeznam"); if (!el) return;
+  el.innerHTML = hudbaVysledky.slice(0, 10).map((t, i) => `<div class="r-hudba">
+    <button type="button" class="btn small ghost" data-hudba-prehrat="${i}" title="Ukázka">▶</button>
+    <div><b>${esc(t.nazev)}</b><small class="muted">${esc(t.autor)} · ${t.delka ? `${Math.floor(t.delka / 60)}:${String(t.delka % 60).padStart(2, "0")} · ` : ""}${esc(t.licence)}</small></div>
+    <button type="button" class="btn small" data-hudba-pouzit="${i}">Použít</button></div>`).join("");
+}
+let ukazka = null;
+// automaticky: když reel nemá hudbu, po vygenerování hlasu se vybere nálada a první vhodná skladba
+async function autoHudba() {
+  if (!p || p.hudba || p.bezHlasu || p.vzhled?.autoHudba === false) return;
+  try {
+    const nalada = await naladaPodleScenare();
+    const seznam = await hledejHudbu(nalada);
+    for (const t of seznam.slice(0, 4)) {
+      try { await pouzijHudbu(t, true); hudbaVysledky = seznam; vykresliHudbu(); window.DHToast?.(`🎵 Přidal jsem hudbu „${esc(t.nazev)}“ (${esc(NALADY[nalada].nazev)}). Změníš ji v sekci Hudba.`, "ok", 6000); return; } catch { /* další */ }
+    }
+  } catch (e) { console.warn("Automatická hudba:", e?.message); }
+}
+
 async function hlasVse() {
   const b = $("#rGenHlas"); b.disabled = true;
   try {
@@ -910,6 +1011,7 @@ async function hlasVse() {
       await hlasGemini();
       ulozPozdeji(); vykresliHlas(); vykresliStrih(); obnovNahled();
       zprava("#rHlasZprava", `Hlas je hotový ✓ Každá scéna má vlastní režii, titulky jsou časované na slova. Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
+      autoHudba();
       return;
     }
     if (p.hlas.hlasId === "eleven" && A.maEleven()) {
@@ -919,6 +1021,7 @@ async function hlasVse() {
       if (vcelku) {
         ulozPozdeji(); vykresliHlas(); vykresliStrih(); obnovNahled();
         zprava("#rHlasZprava", `Hlas je hotový – namluvený vcelku, titulky jsou časované na slova ✓ Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
+        autoHudba();
         return;
       }
     }
@@ -937,6 +1040,7 @@ async function hlasVse() {
     }
     vykresliHlas(); vykresliStrih(); obnovNahled();
     zprava("#rHlasZprava", `Hlas je hotový ve všech scénách. Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
+    autoHudba();
   } catch (e) {
     // ElevenLabs / Piper selže (knihovní hlas na free plánu, kredity, model) → samo se namluví hlasem Gemini
     if (p.hlas.hlasId !== "gemini" && A.maGeminiHlas()) {
@@ -946,6 +1050,7 @@ async function hlasVse() {
         await hlasGemini();
         ulozPozdeji(); vykresliHlas(); vykresliStrih(); obnovNahled();
         zprava("#rHlasZprava", `Hlas je hotový ✓ (Gemini, protože ElevenLabs odmítl: ${esc(e.message.slice(0, 120))}…) Délka reelu ${R.casovaOsa(p).celkem.toFixed(1)} s.`, "ok");
+        autoHudba();
         return;
       } catch (e2) { zprava("#rHlasZprava", esc(e2.message), "chyba"); return; }
     }
@@ -1360,6 +1465,18 @@ function init() {
     vykresliHlas(); ulozPozdeji(); e.target.value = "";
   });
   $("#rHudbaHlasitost").addEventListener("input", (e) => { if (p?.hudba) { p.hudba.hlasitost = +e.target.value; ulozPozdeji(); } });
+  $("#rHudbaNajit").addEventListener("click", () => najdiHudbu($("#rHudbaNalada").value));
+  $("#rHudbaAuto").addEventListener("change", (e) => { if (p) { p.vzhled = p.vzhled || {}; p.vzhled.autoHudba = e.target.checked; ulozPozdeji(); } });
+  $("#rHudbaSeznam").addEventListener("click", async (e) => {
+    const pr = e.target.closest("[data-hudba-prehrat]"), po = e.target.closest("[data-hudba-pouzit]");
+    if (pr) {
+      const t = hudbaVysledky[+pr.dataset.hudbaPrehrat];
+      if (ukazka && !ukazka.paused && ukazka.dataset.id === t.id) { ukazka.pause(); pr.textContent = "▶"; return; }
+      ukazka?.pause(); $$("[data-hudba-prehrat]").forEach((x) => { x.textContent = "▶"; });
+      ukazka = new Audio(t.url); ukazka.dataset.id = t.id; ukazka.volume = 0.7; ukazka.play().catch(() => {}); pr.textContent = "⏸";
+    }
+    if (po) { po.disabled = true; try { ukazka?.pause(); await pouzijHudbu(hudbaVysledky[+po.dataset.hudbaPouzit]); } catch (er) { zprava("#rHudbaZprava", esc(er.message), "chyba"); } finally { po.disabled = false; } }
+  });
   $("#rHudbaLicence").addEventListener("input", (e) => { if (p?.hudba) { p.hudba.licence = e.target.value; ulozPozdeji(); } });
 
   $("#rPrehrat").addEventListener("click", () => p && prehrat());

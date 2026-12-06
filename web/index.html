@@ -484,6 +484,9 @@
   .ai-diag { width: 100%; border-collapse: collapse; margin-top: 6px; }
   .ai-diag th, .ai-diag td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
   .ai-diag small { display: block; color: var(--muted, #9a9a9a); font-size: 11px; word-break: break-word; }
+  .r-hudba-seznam { display: grid; gap: 6px; margin-bottom: 10px; }
+  .r-hudba { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 12px; background: #101010; }
+  .r-hudba small { display: block; font-size: 12px; }
   .st-postup { margin: 0; padding-left: 20px; font-size: 13.5px; display: grid; gap: 6px; }
   .st-nahled-karta { position: sticky; top: 12px; }
   .st-telefon { border-radius: 28px; overflow: hidden; border: 6px solid #222; background: #000; max-width: 380px; margin: 0 auto; touch-action: none; }
@@ -1666,12 +1669,19 @@
           </div>
           <div class="card">
             <h2>Hudba</h2>
+            <div class="radek" style="gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
+              <label style="flex:1 1 220px">Nálada<select id="rHudbaNalada"><option value="auto">✨ Automaticky podle scénáře</option><option value="epicka">🔥 Epická / filmová</option><option value="napinava">⚡ Napínavá / dramatická</option><option value="emotivni">💔 Emotivní</option><option value="energicka">🏒 Energická / sportovní</option><option value="hiphop">🎧 Hip-hop beat</option><option value="retro">📼 Retro 80s</option><option value="klidna">🌙 Klidná</option></select></label>
+              <button type="button" class="btn" id="rHudbaNajit">🎵 Najít hudbu</button>
+              <label class="check"><input type="checkbox" id="rHudbaAuto" checked> Přidat hudbu automaticky po vygenerování hlasu</label>
+            </div>
+            <div class="zprava" id="rHudbaZprava" hidden></div>
+            <div id="rHudbaSeznam" class="r-hudba-seznam"></div>
             <div class="filtry tri">
               <label class="btn ghost small" style="align-self:end">🎵 Nahrát hudbu<input type="file" id="rHudba" accept="audio/*"></label>
               <label>Hlasitost<input type="range" id="rHudbaHlasitost" min="0" max="0.5" step="0.01" value="0.12"></label>
               <label>Licence hudby<input id="rHudbaLicence" placeholder="např. YouTube Audio Library – bez nutnosti uvést autora"></label>
             </div>
-            <p class="muted" style="margin:6px 0 0"><span id="rHudbaInfo">bez hudby</span> · Použij jen hudbu, kterou smíš použít (YouTube Audio Library, vlastní licence).</p>
+            <p class="muted" style="margin:6px 0 0"><span id="rHudbaInfo">bez hudby</span> · Hudba z hledání má volnou licenci (CC) – autor se sám uvede v popisku. Známé hity se do videa vložit nesmí; trendovou písničku přidej až v Instagramu při nahrávání (tam je licencovaná) – pak hudbu tady vypni nebo ztlum.</p>
           </div>
           <div id="rHlasSceny"></div>
         </div>

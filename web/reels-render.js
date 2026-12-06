@@ -573,7 +573,7 @@ async function smichejProjekt(p, osa, pokrok = () => {}) {
   let hudba = null;
   if (p.hudba?.souborId) {
     const buf = await A().dekoduj(p.hudba.souborId, () => U().souborBlob(p.hudba.souborId));
-    hudba = { buffer: buf, hlasitost: p.hudba.hlasitost ?? 0.12 };
+    hudba = { buffer: buf, hlasitost: p.hudba.hlasitost ?? 0.12, start: p.hudba.start || 0 };
   }
   return A().smichej({ celkem: osa.celkem, stopy, hudba });
 }
