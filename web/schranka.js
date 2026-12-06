@@ -13,6 +13,7 @@ const CILE = {
   vyroci: () => $("#vFotoSoubor"),
   promo: () => $("#prSoubor"),
   stories: () => $("#stEditor .st-slot.on input[type=file]") || $("#stEditor .st-slot input[type=file]"),
+  hudba: () => $("#hvSoubor"),
   miniatury: () => $("#mtSoubory"),
   youtube: () => $("#ysMiniSoubor"),
   reels: () => $("#rImport"),
