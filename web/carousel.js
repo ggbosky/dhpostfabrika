@@ -23,6 +23,7 @@ const UKAZKA = [
 let slidy = [];
 let vybrany = 0;
 let logoRezim = "auto";
+let styl = "klasicky"; // „klasicky“ | „osa“ – časová osa, která běží přes všechny slidy
 // Zvýraznění v nadpisech obsahových slidů: tematická barva (ne červená, ta je na titulu; ne žlutá, ta je v textu).
 const BARVA_NADPISU = "#4db8ff";
 const BARVY_NADPISU = [
@@ -57,10 +58,10 @@ function tematickaBarva(hex) {
 function ulozKoncept() {
   try {
     localStorage.setItem("dhpf_carousel", JSON.stringify({
-      slidy: slidy.map(({ typ, cerveny, bily, swipe, nadpis, text, dotaz, barvy, varianty }) => ({ typ, cerveny, bily, swipe, nadpis, text, dotaz, barvy, varianty })),
+      slidy: slidy.map(({ typ, cerveny, bily, swipe, nadpis, text, dotaz, barvy, varianty, rok }) => ({ typ, cerveny, bily, swipe, nadpis, text, dotaz, barvy, varianty, rok })),
       popisek: $("#cPopisek").value,
       logo: logoRezim,
-      barvaNadpisu,
+      barvaNadpisu, styl,
     }));
   } catch { /* soukromé okno */ }
 }
@@ -75,7 +76,7 @@ function barvySlidu(s) {
 }
 
 function novySlide(data) {
-  const s = { typ: "obsah", cerveny: "", bily: "", swipe: true, nadpis: "", text: "", ...data };
+  const s = { typ: "obsah", cerveny: "", bily: "", swipe: true, nadpis: "", text: "", rok: "", ...data };
   s.barvy = { ...prazdneBarvy(), ...(data?.barvy || {}) };
   s.varianty = data?.varianty || [];
   s.img = null;
@@ -99,6 +100,8 @@ function nactiKoncept() {
   logoRezim = ["auto", "bila", "cerna", "vypnuto"].includes(k?.logo) ? k.logo : "auto";
   $("#cLogo").value = logoRezim;
   barvaNadpisu = tematickaBarva(k?.barvaNadpisu) || BARVA_NADPISU;
+  styl = k?.styl === "osa" ? "osa" : "klasicky";
+  if ($("#cStyl")) $("#cStyl").value = styl;
   ukazBarvu();
 }
 
@@ -367,12 +370,85 @@ function kresliObsah(ctx, s) {
   radkyText.forEach((r, i) => kresliRadek(ctx, r, W / 2, prvniText + i * rozestupText, b.zvyrazneni, b.text));
 }
 
+
+// ---------------------------------------------------------- časová osa --
+// Jedna souvislá čára ve stejné výšce na všech slidech: na swipu na sebe přesně navazuje.
+// Každý obsahový slide má na čáře bod a nad ním rok; titulní slide čáru „rozjede“ k pravému okraji,
+// poslední ji uzavře. Text slidu je pod čárou, fotka nad ní.
+const OSA_Y = 760;
+function kresliOsu(ctx, s) {
+  const i = slidy.indexOf(s);
+  const obsahove = slidy.filter((x) => x.typ !== "titul");
+  const poradi = obsahove.indexOf(s);
+  const posledni = poradi === obsahove.length - 1;
+  const barva = barvySlidu(s).hlavni || barvaNadpisu;
+  const X = W / 2;
+  ctx.save();
+  // tmavý pás pod čárou pro text + jemné ztmavení nad ní
+  const g = ctx.createLinearGradient(0, OSA_Y - 330, 0, OSA_Y + 60);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.7, "rgba(0,0,0,0.72)"); g.addColorStop(1, "rgba(0,0,0,0.94)");
+  ctx.fillStyle = g; ctx.fillRect(0, OSA_Y - 330, W, 390);
+  ctx.fillStyle = "rgba(0,0,0,0.94)"; ctx.fillRect(0, OSA_Y + 59, W, H - OSA_Y - 59);
+  // čára (od levého okraje; u posledního slidu končí v bodě)
+  ctx.shadowColor = barva; ctx.shadowBlur = 18;
+  ctx.strokeStyle = barva; ctx.lineWidth = 8; ctx.lineCap = "butt";
+  ctx.beginPath(); ctx.moveTo(0, OSA_Y); ctx.lineTo(posledni ? X : W, OSA_Y); ctx.stroke();
+  // drobné ryski mezi body (pocit „let“ mezi událostmi)
+  ctx.shadowBlur = 0; ctx.lineWidth = 4; ctx.strokeStyle = "rgba(255,255,255,0.45)";
+  for (let x = 90; x < (posledni ? X - 60 : W); x += 90) { if (Math.abs(x - X) < 70) continue; ctx.beginPath(); ctx.moveTo(x, OSA_Y - 12); ctx.lineTo(x, OSA_Y + 12); ctx.stroke(); }
+  // bod
+  ctx.shadowColor = barva; ctx.shadowBlur = 30;
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(X, OSA_Y, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0; ctx.fillStyle = barva; ctx.beginPath(); ctx.arc(X, OSA_Y, 19, 0, Math.PI * 2); ctx.fill();
+  if (posledni) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(X, OSA_Y, 8, 0, Math.PI * 2); ctx.fill(); }
+  // rok nad bodem
+  const rok = String(s.rok || "").trim();
+  if (rok) {
+    let v = 150; ctx.font = `${v}px "Anton", ${PISMO_TITUL}`;
+    while (ctx.measureText(rok).width > W - 160 && v > 60) { v -= 6; ctx.font = `${v}px "Anton", ${PISMO_TITUL}`; }
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.shadowBlur = 30;
+    ctx.fillStyle = "#fff"; ctx.fillText(rok, X, OSA_Y - 62);
+  }
+  // pořadí (1/5)
+  ctx.shadowBlur = 0; ctx.font = `700 26px ${PISMO_OBSAH}`; ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.textAlign = "right";
+  ctx.fillText(`${poradi + 1} / ${obsahove.length}`, W - 50, OSA_Y + 58);
+  ctx.restore();
+  // text pod čárou
+  const sirka = W - 120;
+  let vN = 80, rN = [];
+  if (s.nadpis.trim()) for (; vN >= 50; vN -= 4) { ctx.font = `700 ${vN}px ${PISMO_OBSAH}`; rN = zalom(ctx, s.nadpis.toUpperCase(), sirka); if (rN.length <= 3 && nejsirsi(ctx, rN) <= sirka) break; }
+  let vT = 42, rT = [];
+  if (s.text.trim()) for (; vT >= 30; vT -= 2) { ctx.font = `italic 700 ${vT}px ${PISMO_OBSAH}`; rT = zalom(ctx, s.text, sirka); if (rT.length <= 5) break; }
+  let y = OSA_Y + 150 + vN * 0.2;
+  const b = barvySlidu(s);
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.font = `700 ${vN}px ${PISMO_OBSAH}`;
+  rN.forEach((r) => { kresliRadek(ctx, r, W / 2, y, b.hlavni, b.text); y += Math.round(vN * 1.05); });
+  y += 24;
+  ctx.font = `italic 700 ${vT}px ${PISMO_OBSAH}`;
+  rT.forEach((r) => { if (y < H - 40) kresliRadek(ctx, r, W / 2, y, b.zvyrazneni, b.text); y += Math.round(vT * 1.2); });
+}
+// titulní slide: čára vybíhá z pravé části (náznak, že se má swipovat)
+function kresliOsuTitul(ctx) {
+  const barva = barvaNadpisu;
+  const prvni = slidy.find((x) => x.typ !== "titul" && x.rok);
+  ctx.save();
+  const x0 = W - 300;
+  ctx.shadowColor = barva; ctx.shadowBlur = 18; ctx.strokeStyle = barva; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(x0, OSA_Y); ctx.lineTo(W, OSA_Y); ctx.stroke();
+  ctx.shadowBlur = 24; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x0, OSA_Y, 16, 0, Math.PI * 2); ctx.fill();
+  if (prvni) { ctx.shadowColor = "rgba(0,0,0,0.85)"; ctx.font = `64px "Anton", ${PISMO_TITUL}`; ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.fillText(String(prvni.rok), x0 + 30, OSA_Y - 26); }
+  ctx.restore();
+}
+
 function vykresliSlide(i) {
   const s = slidy[i];
   const ctx = s.platno.getContext("2d");
   ctx.clearRect(0, 0, W, H);
   pozadi(ctx, s);
-  if (s.typ === "titul") kresliTitul(ctx, s);
+  if (s.typ === "titul") { kresliTitul(ctx, s); if (styl === "osa") kresliOsuTitul(ctx); }
+  else if (styl === "osa") kresliOsu(ctx, s);
   else kresliObsah(ctx, s);
   G.kresliLogo(ctx, logoRezim);
   const nahled = $$("#cNahledy canvas")[i];
@@ -400,7 +476,7 @@ function kartaSlidu(s, i) {
        </div>
        <p class="muted" style="font-size:12px;margin:0">Tip: slovo v hvězdičkách (např. <code>*1990*</code>) dostane vlastní barvu zvýraznění.</p>
        <label class="check"><input type="checkbox" data-k="swipe"${s.swipe ? " checked" : ""}> Ikona „posuň dál“ vpravo dole</label>`
-    : `<label>Nadpis<textarea data-k="nadpis" rows="2" placeholder="např. Černé *září*.&#10;Osudný *let* do *Minsku*.">${esc(s.nadpis)}</textarea></label>
+    : `${styl === "osa" ? `<label>Rok / datum na časové ose<input data-k="rok" value="${esc(s.rok || "")}" placeholder="např. 1998 nebo 22. 2. 1998"></label>` : ""}<label>Nadpis<textarea data-k="nadpis" rows="2" placeholder="např. Černé *září*.&#10;Osudný *let* do *Minsku*.">${esc(s.nadpis)}</textarea></label>
        <label>Text<textarea data-k="text" rows="3" placeholder="např. *1. září 2011* mířil *Lokomotiv* na první zápas *sezóny*.">${esc(s.text)}</textarea></label>`;
   return `<div class="slide-karta${i === vybrany ? " on" : ""}" data-i="${i}">
     <div class="slide-hlava">
@@ -607,8 +683,9 @@ const SCHEMA_CAROUSEL = {
           nadpis: { type: "string" },
           text: { type: "string" },
           foto_dotaz: { type: "string" },
+          rok: { type: "string", description: "rok (nebo krátké datum) události slidu pro časovou osu, např. „1998“; když slide nemá jasný rok, prázdné" },
         },
-        required: ["nadpis", "text", "foto_dotaz"],
+        required: ["nadpis", "text", "foto_dotaz", "rok"],
       },
     },
     barva_nadpisu: { type: "string", description: "hex barva zvýraznění v nadpisech slidů podle tématu (barvy týmu, země, emoce příběhu), světlá a čitelná na černém pozadí, NIKDY červená ani žlutá" },
@@ -711,11 +788,11 @@ window.DHKoncepty?.registruj("carousel", {
     return {
       nazev: [titul.cerveny, titul.bily].filter(Boolean).join(" ").replace(/\*/g, "").trim() || (slidy[1]?.nadpis || "").replace(/\*/g, "").split("\n")[0] || "Carousel",
       data: {
-        slidy: slidy.map(({ typ, cerveny, bily, swipe, nadpis, text, dotaz, kredit, url, nazevFota, pohled, barvy, varianty }) =>
-          ({ typ, cerveny, bily, swipe, nadpis, text, dotaz, kredit, url, nazevFota, pohled, barvy, varianty })),
+        slidy: slidy.map(({ typ, cerveny, bily, swipe, nadpis, text, dotaz, kredit, url, nazevFota, pohled, barvy, varianty, rok }) =>
+          ({ typ, cerveny, bily, swipe, nadpis, text, dotaz, kredit, url, nazevFota, pohled, barvy, varianty, rok })),
         popisek: $("#cPopisek").value,
         logo: logoRezim,
-        barvaNadpisu,
+        barvaNadpisu, styl,
       },
       obrazky: Object.fromEntries(slidy.map((s, i) => [`s${i}`, s.img]).filter(([, img]) => img)),
       platno: slidy[0]?.platno,
@@ -733,6 +810,8 @@ window.DHKoncepty?.registruj("carousel", {
     logoRezim = d.logo || "auto";
     $("#cLogo").value = logoRezim;
     barvaNadpisu = tematickaBarva(d.barvaNadpisu) || BARVA_NADPISU;
+    styl = d.styl === "osa" ? "osa" : "klasicky";
+    if ($("#cStyl")) $("#cStyl").value = styl;
     ukazBarvu();
     $("#cPopisek").value = d.popisek || "";
     vykresliSeznam();
@@ -829,7 +908,7 @@ async function navrhniCarousel(bezPotvrzeni = false) {
     slidy = [
       novySlide({ typ: "titul", cerveny: r.cerveny || "", bily: r.bily || "", swipe: true, dotaz: r.titul_foto_dotaz || "",
         varianty: [{ cerveny: r.cerveny || "", bily: r.bily || "" }, ...(r.dalsi_obalky || [])].filter((v) => v.cerveny || v.bily).slice(0, 4) }),
-      ...(r.slidy || []).slice(0, MAX_SLIDU - 1).map((x) => novySlide({ typ: "obsah", nadpis: x.nadpis || "", text: x.text || "", dotaz: x.foto_dotaz || "" })),
+      ...(r.slidy || []).slice(0, MAX_SLIDU - 1).map((x) => novySlide({ typ: "obsah", nadpis: x.nadpis || "", text: x.text || "", dotaz: x.foto_dotaz || "", rok: x.rok || "" })),
     ];
     vybrany = 0;
     const tagy = window.DHAI.cisteHashtagy(r.hashtagy);
@@ -898,7 +977,7 @@ function init() {
     const i = Number(karta.dataset.i);
     slidy[i][k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
     vyber(i);
-    vykresliSlide(i);
+    if (k === "rok" && styl === "osa") vykresliVse(); else vykresliSlide(i);
     ulozKoncept();
   });
   seznam.addEventListener("change", (e) => {
@@ -950,6 +1029,8 @@ function init() {
   });
 
   $("#cLogo").addEventListener("change", (e) => { logoRezim = e.target.value; vykresliVse(); ulozKoncept(); });
+  $("#cStyl").value = styl;
+  $("#cStyl").addEventListener("change", (e) => { styl = e.target.value; vykresliSeznam(); vykresliVse(); ulozKoncept(); });
   $("#cBarvyVzory").innerHTML = BARVY_NADPISU.map(([hex, nazev]) => `<button type="button" class="barva-vzor" data-barva="${hex}" title="${nazev}" style="background:${hex}"></button>`).join("");
   const nastavBarvu = (hex, upozornit) => {
     const ok = tematickaBarva(hex);

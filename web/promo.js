@@ -21,6 +21,8 @@ const SABLONY = {
   rekord: { nazev: "Rekord", popis: "rekord klubu + žebříček", skupina: "NHL styl" },
   narozeniny: { nazev: "Narozeniny / portrét", popis: "přání jen v den narozenin", skupina: "NHL styl" },
   titulek: { nazev: "Titulek", popis: "obří nápis přes celou šířku", skupina: "NHL styl" },
+  prestext: { nazev: "Hráč přes text", popis: "obří úzké jméno, hráč vystupuje přes písmo", skupina: "NHL styl" },
+  zvyraznovac: { nazev: "Zvýrazňovač", popis: "černobílá fotka, hlavní zpráva v červeném bloku", skupina: "NHL styl" },
   dres: { nazev: "Číslo dresu", popis: "obří číslo obrysem za hráčem", skupina: "NHL styl" },
   duo: { nazev: "Duo", popis: "dva výřezy proti sobě", skupina: "NHL styl" },
   // kreativní
@@ -48,7 +50,7 @@ const P_UZKE = '"Roboto Condensed", "Oswald", Arial, sans-serif';
 const prazdna = () => ({
   verze: 2, jmeno: "", sablona: "ikona", format: "4x5", logo: true, cb: false, barva: "#c8102e", barva2: "#ffffff", vyrezZap: true,
   data: { krestni: "", prijmeni: "", nahore: "", roky: "", veta: "", popisek: "", hashtagy: [], zdroje: [],
-    dres: "", cislo: "", co: "", dole: "", nadpis: "", stitek: "", tabulka: "", narozen: "", zemrel: false, nadpisTitulek: "", podnadpis: "" },
+    dres: "", cislo: "", co: "", dole: "", nadpis: "", stitek: "", tabulka: "", narozen: "", zemrel: false, nadpisTitulek: "", podnadpis: "", zpravaUvod: "", zpravaHlavni: "", nadpisFakt: "" },
   fotoId: null, vyrezId: null, kredit: "", foto: { zoom: 1, x: 0, y: 0 },
   foto2Id: null, vyrez2Id: null, kredit2: "", vylepsit: true, zare: true,
 });
@@ -176,7 +178,9 @@ Vrať POUZE JSON:
  "rekord": {"stitek": "např. ‚REKORD KLUBU‘ nebo ‚REKORD NHL‘", "nadpis": "2–3 slova VERZÁLKAMI, co drží, např. ‚NEJVÍC ZÁPASŮ‘", "kde": "tým nebo soutěž, ke které se rekord vztahuje", "tabulka": [{"jmeno": "Příjmení J.", "hodnota": "číslo"}] },
  "narozen": "datum narození RRRR-MM-DD",
  "zemrel": false,
- "titulek": {"nadpis": "2–4 slova VERZÁLKAMI na velký titulek o něm (přezdívka, ikonický moment), např. ‚MUŽ ZE ŽELEZA‘", "podnadpis": "1 krátký řádek česky"}
+ "titulek": {"nadpis": "2–4 slova VERZÁLKAMI na velký titulek o něm (přezdívka, ikonický moment), např. ‚MUŽ ZE ŽELEZA‘", "podnadpis": "1 krátký řádek česky"},
+ "zprava": {"uvod": "krátká věta normálním pravopisem, která ho představí (např. ‚Známý byl jako muž ze železa.‘)", "hlavni": "hlavní sdělení normálním pravopisem, max 8 slov (např. ‚Nejproduktivnější Evropan v historii NHL‘)"},
+ "fakt": {"nadpis": "hlavní fakt anglickým stylem titulku česky, VERZÁLKAMI, 3–6 slov, první slovo nejsilnější (např. ‚NEJRYCHLEJŠÍ TRENÉR KE 400 VÝHRÁM‘)"}
 }
 Do "rekord.tabulka" dej 3–5 nejlepších v tom rekordu (včetně něj), seřazené – jen když to najdeš ve zdrojích, jinak [].`,
     });
@@ -199,6 +203,9 @@ Do "rekord.tabulka" dej 3–5 nejlepších v tom rekordu (včetně něj), seřaz
       nadpis: String(d.rekord?.nadpis || d.titulek?.nadpis || "").toUpperCase(),
       nadpisTitulek: String(d.titulek?.nadpis || "").toUpperCase(),
       podnadpis: d.titulek?.podnadpis || "",
+      zpravaUvod: d.zprava?.uvod || "",
+      zpravaHlavni: d.zprava?.hlavni || "",
+      nadpisFakt: String(d.fakt?.nadpis || "").toUpperCase(),
       tabulka: (Array.isArray(d.rekord?.tabulka) ? d.rekord.tabulka : []).filter((x) => x?.jmeno).slice(0, 5).map((x) => `${x.jmeno} | ${x.hodnota ?? ""}`).join("\n"),
       narozen: /^\d{4}-\d{2}-\d{2}$/.test(d.narozen || "") ? d.narozen : "",
       zemrel: !!d.zemrel,
@@ -2131,6 +2138,98 @@ function sablonaPlakat(ctx, h) {
 }
 
 // 8) TITULEK (nový) – velký hráč, obří dvouřádkový nápis přes celou šířku dole
+
+// ---- „Přes text“ (styl HF): obří úzký nápis jména, vyříznutý hráč PŘES něj (hlava/ruka vystupuje před písmo),
+// dole titulek v úzkém písmu, první (nebo *označené*) slovo v akcentní barvě. Pozadí = tlumená černobílá fotka.
+const P_HF = '"Anton", "Oswald", Impact, sans-serif';
+function radekNaSirku(ctx, text, max, min, sirka) {
+  let v = max; ctx.font = `${v}px ${P_HF}`;
+  while (v > min && ctx.measureText(text).width > sirka) { v -= 3; ctx.font = `${v}px ${P_HF}`; }
+  return v;
+}
+function sablonaPresText(ctx, h) {
+  const d = st.data, { akc } = paleta();
+  const oranzova = akc === "#ffffff" ? "#ff9f1a" : akc;
+  // pozadí: fotka černobíle, ztmavená
+  kresliFoto(ctx, 0, 0, W, h, true);
+  ctx.fillStyle = "rgba(8,8,10,0.6)"; ctx.fillRect(0, 0, W, h);
+  const vg = ctx.createRadialGradient(W / 2, h * 0.45, h * 0.2, W / 2, h * 0.5, h * 0.8);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.6)"); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, h);
+  // 1) jméno nahoře přes celou šířku – kreslí se PŘED hráčem, takže hlava/ruka jde přes písmo
+  const jmeno = String(cele() || "").toUpperCase();
+  const vJ = radekNaSirku(ctx, jmeno, 260, 90, W - 90);
+  const yJ = 60 + vJ * 0.86;
+  ctx.save(); ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.globalAlpha = vidim(0.2);
+  ctx.font = `${vJ}px ${P_HF}`; ctx.fillText(jmeno, W / 2, yJ);
+  ctx.restore();
+  // 2) hráč: hlava zasahuje do spodní poloviny jména
+  if (maVyrez()) kresliVyrez(ctx, h, vyrez, { stredX: 0.5, odShora: (yJ - vJ * 0.45) / h, vyska: 1.0, hlavni: true });
+  // 3) fakt dole: každý řádek přes šířku, *slovo* (jinak první) oranžově
+  const zdroj = String(d.nadpisFakt || d.nadpisTitulek || d.nadpis || "").toUpperCase().trim();
+  const slova = zdroj.split(/\s+/).filter(Boolean);
+  const radky = [];
+  if (slova.length <= 2) radky.push(slova.join(" "));
+  else { const k = Math.ceil(slova.length / 2); radky.push(slova.slice(0, k).join(" "), slova.slice(k).join(" ")); }
+  const cisty = (t) => t.replace(/\*/g, "");
+  const vel = radky.map((r) => radekNaSirku(ctx, cisty(r), 170, 70, W - 100));
+  const vys = vel.reduce((a, v) => a + v * 0.92, 0);
+  let y = h - (h > 1500 ? 180 : 70) - vys + vel[0] * 0.92;
+  tmavyPas(ctx, h, y - vel[0] * 1.6, 0.92);
+  const oznaceno = /\*/.test(zdroj);
+  ctx.save(); ctx.textBaseline = "alphabetic"; ctx.globalAlpha = vidim(0.5);
+  ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 22;
+  radky.forEach((r, i) => {
+    ctx.font = `${vel[i]}px ${P_HF}`;
+    const kusy = r.split(/\s+/);
+    let x = W / 2 - ctx.measureText(cisty(r)).width / 2;
+    kusy.forEach((k, j) => {
+      const t = cisty(k) + (j < kusy.length - 1 ? " " : "");
+      ctx.fillStyle = (oznaceno ? /\*/.test(k) : i === 0 && j === 0) ? oranzova : "#ffffff";
+      ctx.fillText(t, x, y); x += ctx.measureText(t).width;
+    });
+    y += (vel[i + 1] || vel[i]) * 0.92;
+  });
+  ctx.restore();
+  detaily(ctx, h);
+}
+
+function sablonaZvyraznovac(ctx, h) {
+  const d = st.data;
+  kresliFoto(ctx, 0, 0, W, h, true);
+  const g = ctx.createLinearGradient(0, h * 0.35, 0, h);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.55, "rgba(0,0,0,0.55)"); g.addColorStop(1, "rgba(0,0,0,0.88)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, h);
+  const cervena = (st.barva && jas(st.barva) < 0.6 && /^#/.test(st.barva)) ? st.barva : "#d7141a";
+  // úvodní věta (bílá) + zvýrazněná hlavní zpráva (v bloku)
+  const uvod = String(d.zpravaUvod || d.veta || "").trim();
+  const hlavni = String(d.zpravaHlavni || d.nadpisTitulek || d.nadpis || cele() || "").replace(/\*/g, "").trim();
+  // VERZÁLKY (z AI) → věta; jména hráče zůstanou s velkým písmenem
+  const jmena = String(cele() || "").split(/\s+/).filter(Boolean);
+  const text = /\p{Ll}/u.test(hlavni) ? hlavni : hlavni.toLowerCase().replace(/^\p{Ll}/u, (c) => c.toUpperCase())
+    .split(" ").map((w, i) => { const cist = w.replace(/[.,!?]/g, ""); const puv = hlavni.split(/\s+/)[i] || ""; if (/^(NHL|KHL|AHL|MS|OH|ZOH|IIHF|ČR|USA|SSSR|HC|HK)$/i.test(cist)) return puv; return jmena.find((j) => j.toLowerCase() === cist) ? w.charAt(0).toUpperCase() + w.slice(1) : w; }).join(" ");
+  const L = 70, sirka = W - 2 * L;
+  let v = 92;
+  const zalom = (t, vel) => { ctx.font = `800 ${vel}px "Montserrat", ${P_TEXT}`; const slova = t.split(/\s+/).filter(Boolean), r = []; let akt = ""; for (const s2 of slova) { const zk = akt ? `${akt} ${s2}` : s2; if (ctx.measureText(zk).width > sirka - 30 && akt) { r.push(akt); akt = s2; } else akt = zk; } if (akt) r.push(akt); return r; };
+  let rU, rH;
+  for (; v >= 52; v -= 4) { rU = uvod ? zalom(uvod, v) : []; rH = zalom(text, v); if (rU.length + rH.length <= 6) break; }
+  const lh = v * 1.12;
+  const dole = h - (h > 1500 ? 200 : 120);
+  let y = dole - (rU.length + rH.length - 1) * lh;
+  ctx.save(); ctx.textBaseline = "alphabetic"; ctx.font = `800 ${v}px "Montserrat", ${P_TEXT}`;
+  ctx.globalAlpha = vidim(0.3);
+  ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 16;
+  for (const r of rU) { ctx.fillStyle = "#fff"; ctx.fillText(r, L, y); y += lh; }
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = vidim(0.55);
+  for (const r of rH) {
+    const w = ctx.measureText(r).width;
+    ctx.fillStyle = cervena; ctx.fillRect(L - 18, y - v * 0.86, w + 36, v * 1.12);
+    ctx.fillStyle = "#fff"; ctx.fillText(r, L, y); y += lh;
+  }
+  ctx.restore();
+  logo(ctx, "bila", { x: W - 170, y: h - 110, sirka: 120 });
+}
+
 function sablonaTitulek(ctx, h) {
   const d = st.data, { akc } = paleta();
   pozadiTym(ctx, h);
@@ -2169,7 +2268,7 @@ function kresliDo(c, sablona = st.sablona) {
   ctx.textBaseline = "alphabetic";
   obsazeno = [];
   ({ ikona: sablonaIkona, plakat: sablonaPlakat, vertikal: sablonaVertikal, karta: sablonaKarta,
-    milnik: sablonaMilnik, rekord: sablonaRekord, narozeniny: sablonaNarozeniny, titulek: sablonaTitulek,
+    milnik: sablonaMilnik, rekord: sablonaRekord, narozeniny: sablonaNarozeniny, titulek: sablonaTitulek, prestext: sablonaPresText, zvyraznovac: sablonaZvyraznovac,
     split: sablonaSplit, dres: sablonaDres, duo: sablonaDuo, echo: sablonaEcho, neon: sablonaNeon, mono: sablonaMono,
     magazin: sablonaMagazin, holo: sablonaHolo, kruh: sablonaKruh, typo: sablonaTypo, vhs: sablonaVhs, citat: sablonaCitat,
     minimal: sablonaMinimal }[sablona] || sablonaIkona)(ctx, h);
@@ -2282,6 +2381,9 @@ function vykresliFormular() {
       <label class="cela">Žebříček (Rekord) – řádek „Jméno | hodnota“<textarea data-pr="tabulka" rows="4" placeholder="Jágr J. | 1921&#10;Hossa M. | 1134">${esc(d.tabulka)}</textarea></label>
       <label>Nadpis (Titulek)<input data-pr="nadpisTitulek" value="${esc(d.nadpisTitulek || "")}" placeholder="MUŽ ZE ŽELEZA"></label>
       <label>Podnadpis (Titulek)<input data-pr="podnadpis" value="${esc(d.podnadpis || "")}" placeholder="Jediný, kdo…"></label>
+      <label>Fakt (Hráč přes text) – *slovo* = barevně<input data-pr="nadpisFakt" value="${esc(d.nadpisFakt || "")}" placeholder="*NEJRYCHLEJŠÍ* TRENÉR KE 400 VÝHRÁM"></label>
+      <label>Úvodní věta (Zvýrazňovač)<input data-pr="zpravaUvod" value="${esc(d.zpravaUvod || "")}" placeholder="Známý byl jako muž ze železa."></label>
+      <label class="cela">Hlavní zpráva v červeném bloku (Zvýrazňovač)<input data-pr="zpravaHlavni" value="${esc(d.zpravaHlavni || "")}" placeholder="Nejproduktivnější Evropan v historii NHL"></label>
       <label class="check"><input type="checkbox" data-pr-check="zemrel" ${d.zemrel ? "checked" : ""}> Už nežije (nedožité narozeniny)</label>
     </div>
     ${d.zdroje?.length ? `<p class="muted" style="font-size:12.5px;margin:10px 0 0">Zdroje: ${d.zdroje.map((z) => `<a href="${esc(z.uri)}" target="_blank" rel="noopener">${esc(z.titulek || z.uri)}</a>`).join(" · ")}</p>` : ""}
