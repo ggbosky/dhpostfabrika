@@ -272,6 +272,22 @@ async function geminiText({ system, zadani, teplota = 0.3, casovyLimit = 60000 }
   if (limit) throw limitChyba(limit);
   throw chyba instanceof AIChyba ? chyba : new AIChyba("Gemini teď neodpovídá, zkus to za chvíli.");
 }
+// Přečte článek z odkazu: Wikipedie přes její API, ostatní weby přes čtečku r.jina.ai (vrací čistý text, CORS povolený).
+async function prectiOdkaz(url, max = 9000) {
+  const wiki = wikiOdkazy(url)[0];
+  if (wiki) { const x = await wikiText(wiki.jazyk, wiki.titulek, max); if (x) return x; }
+  const r = await fetch(`https://r.jina.ai/${url}`);
+  if (!r.ok) throw new Error(`Odkaz se nepodařilo načíst (${r.status}).`);
+  const t = (await r.text())
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")          // obrázky
+    .replace(/\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, "$1") // odkazy → jen text
+    .replace(/^(URL Source|Markdown Content|Published Time):.*$/gim, "")
+    .replace(/\n{3,}/g, "\n\n").trim();
+  const titulek = (t.match(/^Title:\s*(.+)$/m) || [])[1] || url;
+  return { titulek: titulek.trim(), uri: url, text: t.replace(/^Title:.*$/m, "").trim().slice(0, max) };
+}
+const odkazyZTextu = (t) => [...new Set((String(t || "").match(/https?:\/\/[^\s"'<>)]+/g) || []).map((u) => u.replace(/[.,;!?]+$/, "")))];
+
 async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = null }) {
   // 1) co hledat: odkazy ze zadání + konkrétní články od AI + náhodné hokejové články (pestrost)
   const strany = wikiOdkazy(zadani);
@@ -307,8 +323,11 @@ async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = n
       : [["ice hockey player NHL", "en"], ["Stanley Cup Final", "en"], ["lední hokej", "cs"], ["Ice Hockey World Championships", "en"]];
     for (const [q, jazyk] of nahodne) strany.push(...await hledej(q, jazyk, 2, true));
   }
-  // 2) texty článků (bez duplicit a seznamů rozcestníků), max 7
+  // 2) texty článků (bez duplicit a seznamů rozcestníků), max 7 – odkazy od redaktora první
   const videne = new Set(), podklady = [];
+  for (const u of odkazyZTextu(zadani).filter((x) => !/wikipedia\.org/.test(x)).slice(0, 3)) {
+    try { const x = await prectiOdkaz(u, 7000); if (x?.text?.length > 80) { podklady.push(x); videne.add(u); } } catch { /* další */ }
+  }
   for (const st of strany) {
     const k = `${st.jazyk}:${st.titulek}`;
     if (videne.has(k) || podklady.length >= 7 || /rozcestník|disambiguation/i.test(st.titulek)) continue;
@@ -1504,6 +1523,6 @@ function init() {
   });
 }
 
-window.DHAI = { hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();

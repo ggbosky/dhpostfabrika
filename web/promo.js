@@ -137,9 +137,35 @@ const vyska = () => FORMATY[st.format]?.h || 1350;
 
 // ------------------------------------------------------------------ AI --
 
+// Odkazy od redaktora → texty článků (max 3), pro AI jako hlavní podklad
+async function podkladyZOdkazu(text, hlaseni = () => {}) {
+  const odkazy = (AI()?.odkazyZTextu?.(text) || []).slice(0, 3);
+  const out = [];
+  for (const [i, u] of odkazy.entries()) {
+    hlaseni(`Čtu odkaz ${i + 1}/${odkazy.length}…`);
+    try { const x = await AI().prectiOdkaz(u, 6000); if (x?.text) out.push(x); } catch (e) { console.warn("Odkaz:", u, e?.message); }
+  }
+  return out;
+}
+const podkladyText = (p) => p.map((x, i) => `[${i + 1}] ${x.titulek} (${x.uri})\n${x.text}`).join("\n\n---\n\n");
+
 async function navrhni(prilezitost = null) {
-  const jmeno = $("#prJmeno").value.trim();
-  if (!jmeno) { zprava("Napiš jméno hráče.", "chyba"); return; }
+  let jmeno = $("#prJmeno").value.trim();
+  const odkazyText = $("#prOdkazy")?.value.trim() || "";
+  st.odkazy = odkazyText;
+  // jméno chybí, ale jsou odkazy → hlavního hráče vezmi z článku
+  let podklady = [];
+  if (st.odkazy && AI()?.maKlic()) {
+    podklady = await podkladyZOdkazu(st.odkazy, (t) => zprava(t));
+    if (!jmeno && podklady.length) {
+      try {
+        const r = await AI().gemini({ system: "Z textu hokejového článku vytáhni hlavního hráče (nebo trenéra). Odpověz JSON.", zadani: podkladyText(podklady).slice(0, 6000),
+          schema: { type: "object", properties: { jmeno: { type: "string" } }, required: ["jmeno"] }, teplota: 0 });
+        if (r.jmeno) { jmeno = r.jmeno.trim(); $("#prJmeno").value = jmeno; }
+      } catch { /* níže hláška */ }
+    }
+  }
+  if (!jmeno) { zprava(st.odkazy ? "Z odkazu jsem nepoznal, o kom je – napiš jméno hráče." : "Napiš jméno hráče (nebo vlož odkaz na článek).", "chyba"); return; }
   // jiný hráč → pryč fotky, výřezy i údaje předchozího (jinak by tam zůstal např. druhý výřez jiného hráče)
   if (st.jmeno && normT(st.jmeno) !== normT(jmeno)) {
     const zachovat = { format: st.format, logo: st.logo, pozadi: st.pozadi, vylepsit: st.vylepsit, zare: st.zare, sablona: st.sablona };
@@ -147,7 +173,8 @@ async function navrhni(prilezitost = null) {
     foto = null; vyrez = null; foto2 = null; vyrez2 = null; vyrezSurovy = null; vyrez2Surovy = null; kandidati = []; vykresliKandidaty();
     vykresliFormular(); vykresli();
   }
-  st.jmeno = jmeno; uloz();
+  st.jmeno = jmeno; st.odkazy = odkazyText; uloz();
+  if ($("#prOdkazy") && !$("#prOdkazy").value) $("#prOdkazy").value = odkazyText;
   if (!AI()?.maKlic()) { predvyplnRucne(jmeno); zprava("Bez AI klíče doplň tým, roky a větu ručně níž (AI klíč: Můj styl → AI pomocník).", "varovani"); if (!foto) najdiFoto(true, jmeno); return; }
   const b = $("#prNavrhni"); b.disabled = true;
   zprava("AI hledá na webu, za jaký tým a v jakých letech hrál… (15–40 s)");
@@ -157,7 +184,11 @@ async function navrhni(prilezitost = null) {
       system: `Jsi editor českého hokejového Instagramu „Deník hokeje“. Děláš grafiky oblíbených hokejistů (i historických) ve stylu
 oficiálních grafik NHL: milník s obřím číslem, rekord klubu, narozeniny, tribute. Fanoušci je sdílí.
 Fakta (tým, roky, čísla, data, žebříčky) ber JEN z výsledků hledání; když si nejsi jistý, nech pole prázdné. Nic nevymýšlej ani nezaokrouhluj.`,
-      zadani: `Hráč: ${jmeno}${prilezitost ? `
+      odkazy: podklady.length > 0,
+      zadani: `Hráč: ${jmeno}${podklady.length ? `
+ZDROJE OD REDAKTORA – grafiku stav PODLE NICH (mají přednost před ostatním hledáním). Z nich vyber příležitost (milník, rekord, výročí…)
+a přesná čísla; když článek mluví o milníku, vyplň „milnik“ přesně podle něj, u rekordu „rekord“ a „fakt“:
+${podkladyText(podklady).slice(0, 12000)}` : ""}${prilezitost ? `
 PŘÍLEŽITOST, kvůli které grafiku děláme: ${prilezitost.typ} – ${prilezitost.proc} (${prilezitost.kdy || ""}; ${prilezitost.fakt || ""}).
 Podle ní vyplň hlavně odpovídající část (milnik / rekord / narozen / titulek) – ale jen tím, co potvrdí zdroje.` : ""}
 
@@ -179,7 +210,7 @@ Vrať POUZE JSON:
  "narozen": "datum narození RRRR-MM-DD",
  "zemrel": false,
  "titulek": {"nadpis": "2–4 slova VERZÁLKAMI na velký titulek o něm (přezdívka, ikonický moment), např. ‚MUŽ ZE ŽELEZA‘", "podnadpis": "1 krátký řádek česky"},
- "zprava": {"uvod": "krátká věta normálním pravopisem, která ho představí (např. ‚Známý byl jako muž ze železa.‘)", "hlavni": "hlavní sdělení normálním pravopisem, max 8 slov (např. ‚Nejproduktivnější Evropan v historii NHL‘)"},
+ "zprava": {"uvod": "krátká věta normálním pravopisem, která uvede téma PŘÍLEŽITOSTI / ZADÁNÍ / článku (např. ‚Rod Brind'Amour přepsal historii NHL.‘); NIKDY prázdné", "hlavni": "to nejdůležitější z příležitosti / zadání / článku, co se zvýrazní červeně – konkrétní fakt s číslem nebo superlativem, normálním pravopisem, 3–8 slov (např. ‚Nejrychleji ke 400 trenérským výhrám‘); NIKDY prázdné"},
  "fakt": {"nadpis": "hlavní fakt anglickým stylem titulku česky, VERZÁLKAMI, 3–6 slov, první slovo nejsilnější (např. ‚NEJRYCHLEJŠÍ TRENÉR KE 400 VÝHRÁM‘)"}
 }
 Do "rekord.tabulka" dej 3–5 nejlepších v tom rekordu (včetně něj), seřazené – jen když to najdeš ve zdrojích, jinak [].`,
@@ -194,7 +225,7 @@ Do "rekord.tabulka" dej 3–5 nejlepších v tom rekordu (včetně něj), seřaz
       veta: d.veta || "",
       popisek: d.popisek || "",
       hashtagy: AI().cisteHashtagy ? AI().cisteHashtagy(d.hashtagy || []) : (d.hashtagy || []),
-      zdroje: (r.zdroje || []).slice(0, 6),
+      zdroje: [...podklady.map((x) => ({ titulek: x.titulek, uri: x.uri })), ...(r.zdroje || [])].filter((z, i, a) => a.findIndex((y) => y.uri === z.uri) === i).slice(0, 6),
       dres: String(d.dres || "").replace(/[^0-9]/g, ""),
       cislo: String(d.milnik?.cislo || "").replace(/[^0-9]/g, ""),
       co: String(d.milnik?.co || "").toUpperCase(),
@@ -272,6 +303,7 @@ function vykresliNavrhy() {
     </div>`).join("") + `<p class="muted" style="font-size:12px;margin:8px 0 0">Navrženo ${new Date(cas).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</p>` : "";
 }
 
+function nactiTipy() { try { return localStorage.getItem("dhpf_promo_tipy") || ""; } catch { return ""; } }
 async function navrhniHrace({ auto = false } = {}) {
   if (navrhyBezi) return;
   if (!AI()?.maKlic()) { if (!auto) navrhyZprava('Potřebuje AI klíč (Claude nebo Gemini). <a href="#" data-jdi-na-ai>Nastavit klíč</a>', "chyba"); return; }
@@ -283,12 +315,25 @@ async function navrhniHrace({ auto = false } = {}) {
   try {
     const hist = nactiJson(KLIC_NAVRHY_HIST, []);
     const uhel = UHLY_LEGEND[Math.floor(Math.random() * UHLY_LEGEND.length)];
+    const tipy = ($("#prTipy")?.value || "").trim();
+    try { localStorage.setItem("dhpf_promo_tipy", tipy); } catch { /* nic */ }
+    const tipOdkazy = tipy ? await podkladyZOdkazu(tipy, (t) => navrhyZprava(t)) : [];
+    const tipJmena = tipy.split(/\n|,|;/).map((x) => x.trim()).filter((x) => x && !/^https?:\/\//.test(x));
+    const vlastni = tipy ? `
+VLASTNÍ TIPY OD REDAKTORA – navrhuj JEN z nich (pro každého hráče / článek 1–2 nejlepší příležitosti, proč grafiku udělat právě teď;
+když nic aktuálního není, typ „tribute“ s jeho největším úspěchem):
+${tipJmena.length ? `Hráči: ${tipJmena.join(", ")}` : ""}
+${tipOdkazy.length ? `Články:\n${podkladyText(tipOdkazy).slice(0, 10000)}` : ""}` : "";
     const r = await AI().hledatNaWebu({
       casovyLimit: 90000,
       system: `Jsi editor českého hokejového Instagramu „Deník hokeje“. Hledáš příležitosti na grafiku hráče, kterou fanoušci sdílí:
 narozeniny známých hráčů, čerstvé kulaté milníky, výročí rekordů a slavných událostí, oblíbené legendy. Dnešní datum: ${AI().dnes()}.
 Data, čísla a jména ber JEN z výsledků hledání. Co nemáš potvrzené, nenavrhuj.`,
-      zadani: `Najdi 8 příležitostí, pestrý mix. ${KOHO[$("#prKoho")?.value] || KOHO.mix}
+      odkazy: tipOdkazy.length > 0,
+      zadani: vlastni ? `${vlastni}
+
+Odpověz POUZE řádky JSON Lines – každý návrh jeden řádek s jedním objektem, žádný jiný text:
+{"jmeno": "celé jméno hráče s diakritikou", "typ": "narozeniny" | "milnik" | "vyroci" | "tribute", "proc": "1 krátká věta česky, proč právě teď", "kdy": "datum události (D. M. RRRR) nebo prázdné", "fakt": "klíčové ověřitelné tvrzení s čísly a daty", "popularita": 1–10}` : `Najdi 8 příležitostí, pestrý mix. ${KOHO[$("#prKoho")?.value] || KOHO.mix}
 Navrhuj jen hráče, které fanoušci opravdu znají a mají rádi (velká fanouškovská základna, ikonické momenty) – žádné neznámé jméno jen kvůli datu.
 - 2× NAROZENINY: známí hráči (čeští a slovenští hráči, legendy NHL), kteří mají narozeniny DNES nebo v příštích 7 dnech – i ti, co už nežijí (nedožité narozeniny). Uveď přesné datum narození.
 - 1–2× MILNÍK: hráč, který v posledních 14 dnech dosáhl kulatého milníku (zápasy, body, góly, výhry, nuly) – nejlépe Čech nebo Slovák v NHL/KHL/extralize.
@@ -320,7 +365,7 @@ Odpověz POUZE blokem \`\`\`json s polem: [{"id": 0, "stav": "overeno" | "rozpor
     seznam.forEach((n) => { if (n.kontrola !== "overeno") { n.kontrola = "nejiste"; } });
     seznam.sort((a, b2) => (a.kontrola === "overeno" ? 0 : 1) - (b2.kontrola === "overeno" ? 0 : 1) || (+b2.popularita || 0) - (+a.popularita || 0));
     ulozJson(KLIC_NAVRHY, { seznam, cas: Date.now() });
-    ulozJson(KLIC_NAVRHY_HIST, [...new Set([...seznam.map((n) => n.jmeno), ...hist])].slice(0, 80));
+    if (!tipy) ulozJson(KLIC_NAVRHY_HIST, [...new Set([...seznam.map((n) => n.jmeno), ...hist])].slice(0, 80));
     try { localStorage.setItem(`${KLIC_NAVRHY_AUTO}_posledni`, AI().dnes()); } catch { /* nic */ }
     vykresliNavrhy();
     const ok = seznam.filter((n) => n.kontrola === "overeno").length;
@@ -2193,6 +2238,48 @@ function sablonaPresText(ctx, h) {
   detaily(ctx, h);
 }
 
+// Text pro Zvýrazňovač: vždy něco zvýraznit – z AI zprávy, jinak z milníku / rekordu / faktu / titulku
+function zpravaZvyraznovace() {
+  const d = st.data, jm = [bezTecky(d.krestni), bezTecky(d.prijmeni)].filter(Boolean).join(" ") || st.jmeno || "";
+  const male = (t) => String(t || "").trim();
+  let uvod = male(d.zpravaUvod), hlavni = male(d.zpravaHlavni).replace(/\*/g, "");
+  if (!hlavni) {
+    if (d.cislo && d.co) { hlavni = `${d.cislo} ${d.co}`; uvod = uvod || (d.dole ? `${jm}: ${male(d.dole).replace(/\.$/, "")}.` : `${jm} má na kontě`); }
+    else if (d.nadpisFakt) { hlavni = d.nadpisFakt; uvod = uvod || jm; }
+    else if (d.nadpis) { hlavni = d.nadpis; uvod = uvod || [d.stitek, jm].filter(Boolean).join(" · "); }
+    else if (d.nadpisTitulek) { hlavni = d.nadpisTitulek; uvod = uvod || d.podnadpis || jm; }
+    else { hlavni = jm; uvod = uvod || ""; }
+  }
+  if (!uvod) uvod = male(d.veta);
+  return { uvod, hlavni };
+}
+
+// Zvýrazňovač bez AI zprávy (např. grafika dělaná pro jinou šablonu) → AI ji dopíše podle zadání / příležitosti
+let doplnujiZpravu = false;
+async function doplnZpravu() {
+  const d = st.data;
+  if (doplnujiZpravu || d.zpravaHlavni || !(d.krestni || d.prijmeni) || !AI()?.maKlic()) return;
+  doplnujiZpravu = true;
+  try {
+    const r = await AI().gemini({
+      system: "Jsi editor hokejového IG účtu. Píšeš krátké texty na grafiku česky, normálním pravopisem, bez emoji a bez klišé. Odpovídáš JSON.",
+      zadani: `Grafika o hráči ${[d.krestni, d.prijmeni].join(" ")} (${d.tym || ""}).
+Podklady (ber fakta JEN odsud, nic si nevymýšlej):
+- milník: ${[d.cislo, d.co, d.dole].filter(Boolean).join(" ") || "—"}
+- rekord: ${[d.stitek, d.nadpis].filter(Boolean).join(" ") || "—"}
+- fakt: ${d.nadpisFakt || "—"}
+- titulek: ${[d.nadpisTitulek, d.podnadpis].filter(Boolean).join(" – ") || "—"}
+- věta: ${d.veta || "—"}
+- popisek: ${String(d.popisek || "").slice(0, 900)}
+${st.odkazy ? `- zadání / odkazy od redaktora: ${st.odkazy}` : ""}
+Napiš text na spodek grafiky: „uvod“ = krátká bílá věta, která uvede téma (max 10 slov), „hlavni“ = to nejdůležitější, co se zvýrazní červeně – konkrétní fakt s číslem nebo superlativem, 3–8 slov.`,
+      schema: { type: "object", properties: { uvod: { type: "string" }, hlavni: { type: "string" } }, required: ["uvod", "hlavni"] },
+      teplota: 0.4,
+    });
+    if (r?.hlavni && !st.data.zpravaHlavni) { st.data.zpravaUvod = st.data.zpravaUvod || r.uvod || ""; st.data.zpravaHlavni = r.hlavni; uloz(); vykresliFormular(); vykresli(); }
+  } catch (e) { console.warn("Zvýrazňovač – zpráva:", e?.message); } finally { doplnujiZpravu = false; }
+}
+
 function sablonaZvyraznovac(ctx, h) {
   const d = st.data;
   kresliFoto(ctx, 0, 0, W, h, true);
@@ -2201,21 +2288,21 @@ function sablonaZvyraznovac(ctx, h) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, h);
   const cervena = (st.barva && jas(st.barva) < 0.6 && /^#/.test(st.barva)) ? st.barva : "#d7141a";
   // úvodní věta (bílá) + zvýrazněná hlavní zpráva (v bloku)
-  const uvod = String(d.zpravaUvod || d.veta || "").trim();
-  const hlavni = String(d.zpravaHlavni || d.nadpisTitulek || d.nadpis || cele() || "").replace(/\*/g, "").trim();
+  const { uvod, hlavni } = zpravaZvyraznovace();
   // VERZÁLKY (z AI) → věta; jména hráče zůstanou s velkým písmenem
   const jmena = String(cele() || "").split(/\s+/).filter(Boolean);
   const text = /\p{Ll}/u.test(hlavni) ? hlavni : hlavni.toLowerCase().replace(/^\p{Ll}/u, (c) => c.toUpperCase())
     .split(" ").map((w, i) => { const cist = w.replace(/[.,!?]/g, ""); const puv = hlavni.split(/\s+/)[i] || ""; if (/^(NHL|KHL|AHL|MS|OH|ZOH|IIHF|ČR|USA|SSSR|HC|HK)$/i.test(cist)) return puv; return jmena.find((j) => j.toLowerCase() === cist) ? w.charAt(0).toUpperCase() + w.slice(1) : w; }).join(" ");
   const L = 70, sirka = W - 2 * L;
   let v = 92;
+  ctx.textAlign = "left";
   const zalom = (t, vel) => { ctx.font = `800 ${vel}px "Montserrat", ${P_TEXT}`; const slova = t.split(/\s+/).filter(Boolean), r = []; let akt = ""; for (const s2 of slova) { const zk = akt ? `${akt} ${s2}` : s2; if (ctx.measureText(zk).width > sirka - 30 && akt) { r.push(akt); akt = s2; } else akt = zk; } if (akt) r.push(akt); return r; };
   let rU, rH;
   for (; v >= 52; v -= 4) { rU = uvod ? zalom(uvod, v) : []; rH = zalom(text, v); if (rU.length + rH.length <= 6) break; }
   const lh = v * 1.12;
   const dole = h - (h > 1500 ? 200 : 120);
   let y = dole - (rU.length + rH.length - 1) * lh;
-  ctx.save(); ctx.textBaseline = "alphabetic"; ctx.font = `800 ${v}px "Montserrat", ${P_TEXT}`;
+  ctx.save(); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.font = `800 ${v}px "Montserrat", ${P_TEXT}`;
   ctx.globalAlpha = vidim(0.3);
   ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 16;
   for (const r of rU) { ctx.fillStyle = "#fff"; ctx.fillText(r, L, y); y += lh; }
@@ -2439,6 +2526,8 @@ function init() {
           <label style="margin:0;min-width:200px">Koho<select id="prKoho"><option value="mix">Mix (Češi + legendy NHL)</option><option value="cz">Čeští a slovenští hráči</option><option value="legendy">Legendy NHL</option><option value="hvezdy">Současné hvězdy NHL</option><option value="extraliga">Extraliga</option></select></label>
           <label class="check" style="margin:0"><input type="checkbox" id="prNavrhyAuto"> Navrhovat každý den automaticky</label>
         </div>
+        <label style="display:block;margin-top:10px">Vlastní tipy (nepovinné) – hráči nebo odkazy na články, každý na řádek<textarea id="prTipy" rows="3" placeholder="např.&#10;David Pastrňák&#10;Ondřej Palát&#10;https://www.nhl.com/news/…">${esc(nactiTipy())}</textarea></label>
+        <p class="muted" style="font-size:12.5px;margin:4px 0 0">Když něco vyplníš, AI navrhne příležitosti jen pro tyhle hráče / články (milník, narozeniny, výročí, největší úspěch). Prázdné = AI vybírá sama.</p>
         <div class="zprava" id="prNavrhyZprava" hidden></div>
         <div id="prNavrhy"></div>
       </div>
@@ -2447,6 +2536,8 @@ function init() {
         <p class="muted" style="margin-top:0">Grafika na oblíbeného hráče – i historického (Jágr, Modano, Hašek…) – ve stylu oficiálních grafik NHL: <b>Milník</b> s obřím číslem, <b>Rekord</b> klubu, <b>Narozeniny</b>, <b>Titulek</b>, nebo klidné tribute šablony. AI dohledá tým, barvy, milník, rekord i datum narození.</p>
         <div class="filtry">
           <label class="cela">Jméno hráče<input id="prJmeno" value="${esc(st.jmeno)}" placeholder="např. Mike Modano" autocomplete="off"></label>
+          <label class="cela">Odkazy na články (nepovinné, každý na řádek) – AI postaví grafiku podle nich<textarea id="prOdkazy" rows="2" placeholder="např. https://www.nhl.com/news/… (článek o milníku, rekordu, výročí)">${esc(st.odkazy || "")}</textarea></label>
+          <p class="muted cela" style="font-size:12.5px;margin:-4px 0 0">Stačí i jen odkaz bez jména – hráče si AI vezme z článku. Funguje s jakýmkoli webem (NHL.com, iSport, Wikipedie…).</p>
         </div>
         <div class="akce">
           <button type="button" class="btn" id="prNavrhni">✨ Vytvořit</button>
@@ -2535,7 +2626,7 @@ function init() {
   $("#prNajdiFoto2").addEventListener("click", najdiFoto2);
   $("#prBezFoto2").addEventListener("click", () => { st.foto2Id = null; st.vyrez2Id = null; st.kredit2 = ""; foto2 = null; vyrez2 = null; uloz(); vykresliFormular(); vykresli(); });
   $("#prVideo").addEventListener("click", exportujVideo);
-  $("#prNovy").addEventListener("click", () => { if (!confirm("Začít s novým hráčem?")) return; st = prazdna(); foto = null; vyrez = null; foto2 = null; vyrez2 = null; vyrezSurovy = null; vyrez2Surovy = null; kandidati = []; vykresliKandidaty(); uloz(); $("#prJmeno").value = ""; vykresliFormular(); vykresli(); zprava(""); });
+  $("#prNovy").addEventListener("click", () => { if (!confirm("Začít s novým hráčem?")) return; st = prazdna(); foto = null; vyrez = null; foto2 = null; vyrez2 = null; vyrezSurovy = null; vyrez2Surovy = null; kandidati = []; vykresliKandidaty(); uloz(); $("#prJmeno").value = ""; if ($("#prOdkazy")) $("#prOdkazy").value = ""; vykresliFormular(); vykresli(); zprava(""); });
   $("#prKopiruj").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("#prPopisek").value); toast("Popisek zkopírován ✓"); } catch { $("#prPopisek").select(); } });
   $("#prPlan").addEventListener("click", async () => {
     // nejdřív uložit koncept, ať jde grafika z plánu znovu otevřít a upravit
@@ -2553,7 +2644,7 @@ function init() {
   $("#prLogo").addEventListener("change", (e) => { st.logo = e.target.checked; uloz(); vykresli(); });
   el.addEventListener("click", (e) => {
     const s = e.target.closest("[data-pr-sablona]");
-    if (s) { st.sablona = s.dataset.prSablona; uloz(); $$("[data-pr-sablona]").forEach((b) => b.classList.toggle("on", b === s)); vykresli(); }
+    if (s) { st.sablona = s.dataset.prSablona; uloz(); $$("[data-pr-sablona]").forEach((b) => b.classList.toggle("on", b === s)); vykresli(); if (st.sablona === "zvyraznovac") doplnZpravu(); }
   });
   el.addEventListener("change", (e) => { const t = e.target; if (t.dataset.prCheck) { st.data[t.dataset.prCheck] = t.checked; uloz(); vykresli(); } });
   el.addEventListener("input", (e) => {
