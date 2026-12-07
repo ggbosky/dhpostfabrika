@@ -279,7 +279,10 @@ function kresliTitul(ctx, s) {
     for (let i = 1; i <= u.length - k + 1; i++) for (const zbytek of zalomeni(u.slice(i), k - 1)) out.push([u.slice(0, i), ...zbytek]);
     return out;
   };
-  const MAX_V = 150, DOST_VELKE = 92;
+  // Text nesmí zabrat celou fotku: blok max ~1/3 výšky (horní 2/3 patří hráči / obličeji),
+  // písmo max 128 px. Mezi variantami vyhrává největší písmo PO tomhle omezení, při podobném písmu méně řádků.
+  const MAX_V = 128, DOST_VELKE = 92, MAX_BLOK = H * 0.36;
+  const sOmezenim = (v, n) => Math.min(v, MAX_BLOK / (0.74 + (n - 1) * 0.98));
   let nejlepsi = null;
   const indexSlova = new Map(slova.map((sl, i) => [sl, i]));
   const sedi = (r) => !hranice || hranice >= slova.length || r.some((x) => indexSlova.get(x[0]) === hranice);
@@ -296,14 +299,18 @@ function kresliTitul(ctx, s) {
     let nej = null, nejSedi = null;
     for (const r of varianty) {
       const v = Math.min(MAX_V, ...r.map((x, i) => ((i === r.length - 1 ? sirkaDole : sirka) / sirkaRadku(x)) * 100));
-      if (!nej || v > nej.v) nej = { radky: r, v, n };
-      if (sedi(r) && (!nejSedi || v > nejSedi.v)) nejSedi = { radky: r, v, n };
+      // při (skoro) stejném písmu vyhraje vyrovnanější zalomení (žádný osamělý krátký řádek)
+      const vyr = Math.min(...r.map(sirkaRadku)) / Math.max(...r.map(sirkaRadku));
+      const lepsi = (o) => !o || v > o.v * 1.02 || (v > o.v * 0.98 && vyr > o.vyr);
+      if (lepsi(nej)) nej = { radky: r, v, n, vyr };
+      if (sedi(r) && lepsi(nejSedi)) nejSedi = { radky: r, v, n, vyr };
     }
     // zalomení na hranici barevné a bílé části má přednost, pokud písmo není o moc menší
-    const kandidat = nejSedi && nejSedi.v >= nej.v * 0.88 ? nejSedi : nej;
-    if (kandidat && (!nejlepsi || nejlepsi.v < DOST_VELKE && kandidat.v > nejlepsi.v)) nejlepsi = kandidat;
-    // nejmenší počet řádků, při kterém je písmo dost velké (jako posty účtu: 2–3 řádky)
-    if (nejlepsi.v >= DOST_VELKE) break;
+    let kandidat = nejSedi && nejSedi.v >= nej.v * 0.88 ? nejSedi : nej;
+    if (kandidat) kandidat = { ...kandidat, v: sOmezenim(kandidat.v, n) };
+    // další řádek se vyplatí, jen když písmo citelně naroste (jinak méně řádků = méně zakrytá fotka)
+    if (kandidat && (!nejlepsi || kandidat.v > nejlepsi.v * 1.12)) nejlepsi = kandidat;
+    if (nejlepsi.v >= DOST_VELKE && n >= 3) break;
   }
   const radky = nejlepsi.radky;
   const v = Math.max(56, Math.floor(nejlepsi.v));
