@@ -825,7 +825,12 @@ function rozprostreny(ctx, text, x, y, mezery) {
   ctx.fillText(text, x, y);
   ctx.letterSpacing = "0px";
 }
-function logo(ctx, rezim, poloha) { if (st.logo) G().kresliLogo(ctx, rezim, poloha); }
+// Logo je u všech šablon VŽDY vlevo nahoře (kreslí se jednou v kresliDo, nad vším ostatním); šablony ho samy nekreslí.
+const LOGO_PROMO = { x: 46, y: 40, sirka: 110 };
+const LOGO_SPODEK = LOGO_PROMO.y + LOGO_PROMO.sirka * 210.62 / 392.64; // ≈ 99 px – pod tím smí začít obsah nahoře vlevo
+let logoPoloha = null; // šablona s rámem si může logo posunout dovnitř rámu – pořád vlevo nahoře
+function logo() { /* záměrně nic – viz logoVlevoNahore */ }
+function logoVlevoNahore(ctx) { if (st.logo) G().kresliLogo(ctx, "auto", logoPoloha || LOGO_PROMO); }
 const kickerText = () => [st.data.nahore, st.data.roky].filter(Boolean).join("  ·  ");
 
 // pomocné barvy
@@ -1050,7 +1055,7 @@ function sablonaKarta(ctx, h) {
     ctx.restore();
   }
   // logo do rohu fotky (text pod fotkou má volné místo)
-  logo(ctx, "bila", { x: fx + 28, y: fy + 26, sirka: 120 });
+  logoPoloha = { x: fx + 28, y: fy + 26, sirka: 110 }; // uvnitř fotky karty vlevo nahoře
 }
 
 // ================================================== NHL styl (milník, rekord, narozeniny, titulek) ==
@@ -1885,9 +1890,10 @@ function sablonaMagazin(ctx, h) {
   ctx.font = `${v}px ${P_CISLO}`; ctx.letterSpacing = "4px";
   const asc = ctx.measureText(titul).actualBoundingBoxAscent || v * 0.8;
   ctx.fillStyle = "#ffffff"; ctx.globalAlpha = vidim(0.1);
-  ctx.fillText(titul, W / 2, h * 0.04 + asc); ctx.letterSpacing = "0px";
+  const yTit = Math.max(h * 0.04, LOGO_SPODEK + 18) + asc; // masthead pod logem
+  ctx.fillText(titul, W / 2, yTit); ctx.letterSpacing = "0px";
   ctx.font = `700 22px ${P_STITEK}`; ctx.letterSpacing = "6px"; ctx.fillStyle = akc;
-  ctx.fillText("DENÍK HOKEJE · SPECIÁL", W / 2, h * 0.04 + asc + 40); ctx.letterSpacing = "0px";
+  ctx.fillText("DENÍK HOKEJE · SPECIÁL", W / 2, yTit + 40); ctx.letterSpacing = "0px";
   ctx.restore();
   if (maVyrez()) kresliVyrez(ctx, h, vyrez, { stredX: 0.6, spodek: 0, vyska: 0.84, hlavni: true });
   // titulky na obálce vlevo
@@ -2069,7 +2075,7 @@ function sablonaVhs(ctx, h) {
   ctx.restore();
   // REC a časový kód
   ctx.save(); ctx.font = `700 34px "Courier New", monospace`; ctx.textBaseline = "top"; ctx.fillStyle = "#ffffff";
-  ctx.fillText("PLAY ▶", 56, 50);
+  ctx.fillText("PLAY ▶", LOGO_PROMO.x + LOGO_PROMO.sirka + 28, 52);
   ctx.fillStyle = "#ff2a4d"; ctx.beginPath(); ctx.arc(W - 200, 70, 12, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = "#ffffff"; ctx.fillText("REC", W - 180, 52);
   const rok = (String(d.roky).match(/\d{4}/) || ["1998"])[0];
@@ -2151,6 +2157,7 @@ function sablonaPlakat(ctx, h) {
   ctx.restore();
   ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, W * 0.33, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); ctx.restore();
   // rám
+  logoPoloha = { x: 76, y: 72, sirka: 110 }; // uvnitř rámu
   ctx.save(); ctx.strokeStyle = TMAVA; ctx.lineWidth = 6; ctx.strokeRect(34, 34, W - 68, h - 68); ctx.lineWidth = 2; ctx.strokeRect(50, 50, W - 100, h - 100); ctx.restore();
   // jméno dole (měření)
   const pr = bezTecky(d.prijmeni).toUpperCase();
@@ -2204,7 +2211,7 @@ function sablonaPresText(ctx, h) {
   // 1) jméno nahoře přes celou šířku – kreslí se PŘED hráčem, takže hlava/ruka jde přes písmo
   const jmeno = String(cele() || "").toUpperCase();
   const vJ = radekNaSirku(ctx, jmeno, 260, 90, W - 90);
-  const yJ = 60 + vJ * 0.86;
+  const yJ = LOGO_SPODEK + 22 + vJ * 0.74;
   ctx.save(); ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.globalAlpha = vidim(0.2);
   ctx.font = `${vJ}px ${P_HF}`; ctx.fillText(jmeno, W / 2, yJ);
   ctx.restore();
@@ -2302,8 +2309,7 @@ function sablonaZvyraznovac(ctx, h) {
   let rU, rH;
   for (; v >= 52; v -= 4) { rU = uvod ? zalom(uvod, v) : []; rH = zalom(text, v); if (rU.length + rH.length <= 6) break; }
   const lh = v * 1.12;
-  // spodní řádek (i s červeným blokem) musí skončit nad logem vpravo dole – nic se nepřekrývá
-  const dole = Math.min(h - (h > 1500 ? 200 : 120), h - 110 - 26 - v * 0.27);
+  const dole = h - (h > 1500 ? 200 : 120);
   let y = dole - (rU.length + rH.length - 1) * lh;
   ctx.save(); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.font = `800 ${v}px "Montserrat", ${P_TEXT}`;
   ctx.globalAlpha = vidim(0.3);
@@ -2356,12 +2362,13 @@ function kresliDo(c, sablona = st.sablona) {
   c.width = W; c.height = h;
   const ctx = c.getContext("2d");
   ctx.textBaseline = "alphabetic";
-  obsazeno = [];
+  obsazeno = []; logoPoloha = null;
   ({ ikona: sablonaIkona, plakat: sablonaPlakat, vertikal: sablonaVertikal, karta: sablonaKarta,
     milnik: sablonaMilnik, rekord: sablonaRekord, narozeniny: sablonaNarozeniny, titulek: sablonaTitulek, prestext: sablonaPresText, zvyraznovac: sablonaZvyraznovac,
     split: sablonaSplit, dres: sablonaDres, duo: sablonaDuo, echo: sablonaEcho, neon: sablonaNeon, mono: sablonaMono,
     magazin: sablonaMagazin, holo: sablonaHolo, kruh: sablonaKruh, typo: sablonaTypo, vhs: sablonaVhs, citat: sablonaCitat,
     minimal: sablonaMinimal }[sablona] || sablonaIkona)(ctx, h);
+  ctx.save(); ctx.globalAlpha = 1; ctx.shadowBlur = 0; logoVlevoNahore(ctx); ctx.restore();
 }
 
 // ---------------------------------------------------------- animované MP4 --
