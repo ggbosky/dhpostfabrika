@@ -784,6 +784,7 @@ function kresliFoto(ctx, x, y, w, h, cb = false) {
     ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.font = `600 ${Math.round(w * 0.035)}px ${P_TEXT}`; ctx.textAlign = "center";
     ctx.fillText("sem přijde fotka hráče", x + w / 2, y + h * 0.42);
+    ctx.textAlign = "left";
     return;
   }
   const iw = foto.naturalWidth, ih = foto.naturalHeight;
@@ -2097,7 +2098,7 @@ function sablonaCitat(ctx, h) {
   }
   ctx.save(); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 16;
   ctx.font = `300px ${P_CISLO}`; ctx.fillStyle = akc; ctx.globalAlpha = vidim(0.2);
-  ctx.fillText("“", L - 14, y0 + 150);
+  ctx.fillText("“", L - 14, y0 + 112); // uvozovka nad textem, nesmí zasahovat do prvního řádku
   ctx.font = `${v}px ${P_CISLO}`; ctx.fillStyle = "#ffffff"; ctx.globalAlpha = vidim(0.5);
   radky.forEach((r, i) => ctx.fillText(r, L, y0 + v * 0.9 + i * v * 1.02));
   const yJ = y0 + v * 0.9 + (radky.length - 1) * v * 1.02 + 70;
@@ -2213,15 +2214,16 @@ function sablonaPresText(ctx, h) {
   const zdroj = String(d.nadpisFakt || d.nadpisTitulek || d.nadpis || "").toUpperCase().trim();
   const slova = zdroj.split(/\s+/).filter(Boolean);
   const radky = [];
-  if (slova.length <= 2) radky.push(slova.join(" "));
-  else { const k = Math.ceil(slova.length / 2); radky.push(slova.slice(0, k).join(" "), slova.slice(k).join(" ")); }
+  // 1–2 slova = 1 řádek, do 5 slov 2 řádky, delší fakt 3 řádky (ať se písmo nezmenšuje pod čitelnost ani nevyjede ven)
+  const nR = slova.length <= 2 ? 1 : slova.length <= 5 ? 2 : 3;
+  for (let i = 0, k = 0; i < nR; i++) { const dalsi = Math.round(slova.length * (i + 1) / nR); radky.push(slova.slice(k, dalsi).join(" ")); k = dalsi; }
   const cisty = (t) => t.replace(/\*/g, "");
   const vel = radky.map((r) => radekNaSirku(ctx, cisty(r), 170, 70, W - 100));
   const vys = vel.reduce((a, v) => a + v * 0.92, 0);
   let y = h - (h > 1500 ? 180 : 70) - vys + vel[0] * 0.92;
   tmavyPas(ctx, h, y - vel[0] * 1.6, 0.92);
   const oznaceno = /\*/.test(zdroj);
-  ctx.save(); ctx.textBaseline = "alphabetic"; ctx.globalAlpha = vidim(0.5);
+  ctx.save(); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.globalAlpha = vidim(0.5);
   ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 22;
   radky.forEach((r, i) => {
     ctx.font = `${vel[i]}px ${P_HF}`;
@@ -2300,7 +2302,8 @@ function sablonaZvyraznovac(ctx, h) {
   let rU, rH;
   for (; v >= 52; v -= 4) { rU = uvod ? zalom(uvod, v) : []; rH = zalom(text, v); if (rU.length + rH.length <= 6) break; }
   const lh = v * 1.12;
-  const dole = h - (h > 1500 ? 200 : 120);
+  // spodní řádek (i s červeným blokem) musí skončit nad logem vpravo dole – nic se nepřekrývá
+  const dole = Math.min(h - (h > 1500 ? 200 : 120), h - 110 - 26 - v * 0.27);
   let y = dole - (rU.length + rH.length - 1) * lh;
   ctx.save(); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.font = `800 ${v}px "Montserrat", ${P_TEXT}`;
   ctx.globalAlpha = vidim(0.3);
