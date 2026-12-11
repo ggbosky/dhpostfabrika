@@ -183,7 +183,11 @@ async function navrhni(prilezitost = null) {
       casovyLimit: 60000,
       system: `Jsi editor českého hokejového Instagramu „Deník hokeje“. Děláš grafiky oblíbených hokejistů (i historických) ve stylu
 oficiálních grafik NHL: milník s obřím číslem, rekord klubu, narozeniny, tribute. Fanoušci je sdílí.
-Fakta (tým, roky, čísla, data, žebříčky) ber JEN z výsledků hledání; když si nejsi jistý, nech pole prázdné. Nic nevymýšlej ani nezaokrouhluj.`,
+Fakta (tým, roky, čísla, data, žebříčky) ber JEN z výsledků hledání; když si nejsi jistý, nech pole prázdné. Nic nevymýšlej ani nezaokrouhluj.
+CO NA ÚČTU FUNGUJE (data z Instagramu): „Jak jednička draftu 1986 skončila na úplném dně?“ mělo 13× víc zobrazení než
+„Legenda Slovenska na světové úrovni“. Texty na grafice proto stav na PŘÍBĚHU: konkrétní fakt + kontrast (vzestup/pád, rekord/zákaz,
+nikdo/hvězda) nebo otázka, na kterou chce fanoušek znát odpověď. ZAKÁZANÉ obecné fráze bez napětí: „legenda na světové úrovni“,
+„hokejová ikona“, „jeden z nejlepších“, „zapsal se do historie“, „legenda, která…“ – místo nich vždy konkrétní fakt s číslem nebo okamžikem.`,
       odkazy: podklady.length > 0,
       zadani: `Hráč: ${jmeno}${podklady.length ? `
 ZDROJE OD REDAKTORA – grafiku stav PODLE NICH (mají přednost před ostatním hledáním). Z nich vyber příležitost (milník, rekord, výročí…)
@@ -210,8 +214,8 @@ Vrať POUZE JSON:
  "narozen": "datum narození RRRR-MM-DD",
  "zemrel": false,
  "titulek": {"nadpis": "2–4 slova VERZÁLKAMI na velký titulek o něm (přezdívka, ikonický moment), např. ‚MUŽ ZE ŽELEZA‘", "podnadpis": "1 krátký řádek česky"},
- "zprava": {"uvod": "krátká věta normálním pravopisem, která uvede téma PŘÍLEŽITOSTI / ZADÁNÍ / článku (např. ‚Rod Brind'Amour přepsal historii NHL.‘); NIKDY prázdné", "hlavni": "to nejdůležitější z příležitosti / zadání / článku, co se zvýrazní červeně – konkrétní fakt s číslem nebo superlativem, normálním pravopisem, 3–8 slov (např. ‚Nejrychleji ke 400 trenérským výhrám‘); NIKDY prázdné"},
- "fakt": {"nadpis": "hlavní fakt anglickým stylem titulku česky, VERZÁLKAMI, 3–6 slov, první slovo nejsilnější (např. ‚NEJRYCHLEJŠÍ TRENÉR KE 400 VÝHRÁM‘)"}
+ "zprava": {"uvod": "začátek příběhové věty normálním pravopisem – kdo a co (např. ‚Jak jednička draftu 1986‘ nebo ‚Rod Brind'Amour dokázal něco, co nikdo před ním:‘); NIKDY prázdné", "hlavni": "pointa, která se zvýrazní červeně – kontrast, šokující fakt nebo otázka, 3–8 slov (např. ‚skončila na úplném dně?‘, ‚400 výher nejrychleji v historii NHL‘); uvod + hlavni = jedna věta; NIKDY prázdné"},
+ "fakt": {"nadpis": "hlavní fakt česky VERZÁLKAMI, 3–6 slov, KONKRÉTNÍ (číslo, rekord, kontrast), první slovo nejsilnější (např. ‚NEJRYCHLEJŠÍ TRENÉR KE 400 VÝHRÁM‘, ‚JAKO PRVNÍ EVROPAN KAPITÁNEM‘) – nikdy obecné ‚LEGENDA NA SVĚTOVÉ ÚROVNI‘"}
 }
 Do "rekord.tabulka" dej 3–5 nejlepších v tom rekordu (včetně něj), seřazené – jen když to najdeš ve zdrojích, jinak [].`,
     });
@@ -266,7 +270,8 @@ function predvyplnRucne(jmeno) {
 // AI sama najde, koho a proč udělat: narozeniny tento týden, čerstvé milníky, výročí rekordů a událostí,
 // oblíbené legendy. Každý návrh ověří druhým hledáním; jedním klikem z něj vznikne hotová grafika.
 const KLIC_NAVRHY = "dhpf_promo_navrhy", KLIC_NAVRHY_HIST = "dhpf_promo_navrhy_hist", KLIC_NAVRHY_AUTO = "dhpf_promo_navrhy_auto";
-const TYP_SABLONA = { narozeniny: "narozeniny", milnik: "milnik", rekord: "rekord", vyroci: "titulek", titulek: "titulek", tribute: "ikona" };
+// tribute a výročí = příběh → Zvýrazňovač (formát nejúspěšnějšího postu účtu: věta s červeně zvýrazněnou pointou)
+const TYP_SABLONA = { narozeniny: "narozeniny", milnik: "milnik", rekord: "rekord", vyroci: "zvyraznovac", titulek: "titulek", tribute: "zvyraznovac" };
 const TYP_POPIS = { narozeniny: "🎂 Narozeniny", milnik: "🏁 Milník", rekord: "🏆 Rekord", vyroci: "📅 Výročí", titulek: "📅 Výročí", tribute: "❤️ Tribute" };
 const UHLY_LEGEND = ["brankáři 90. let", "čeští útočníci v NHL 2000–2010", "obránci, kteří psali historii", "hráči Nagana 1998", "slovenské legendy NHL",
   "kanadské ikony 80. let", "švédští a finští hráči NHL", "kapitáni, kteří zvedli Stanley Cup", "hráči extraligy 90. let", "legendy MS 70. a 80. let",

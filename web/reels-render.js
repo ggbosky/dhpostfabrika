@@ -9,7 +9,8 @@ const A = () => window.DHReelsHlas;
 const G = () => window.DHG;
 const MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js";
 const SLOV_ZA_SEKUNDU = 1.75; // naměřené tempo hlasu Piper (Jirka) včetně pauz – odhad, než je hlas vygenerovaný
-const MIN_SEGMENTU = { 30: 5, 45: 6, 60: 7, 90: 9 };
+const MIN_SEGMENTU = { 20: 4, 30: 5, 45: 6, 60: 7, 90: 9 };
+const OUTRO_S = 1.6; // závěrečná výzva: krátký pruh přes běžící video (ne černá karta – lidi u ní odcházejí a rozbije smyčku)
 
 // ---------------------------------------------------------- časová osa --
 
@@ -24,7 +25,7 @@ function casovaOsa(p) {
   const bezHlasu = !!p.bezHlasu; // upoutávka: úseky videa s původním zvukem, délka = délka úseku
   const segmenty = p.sceny.map((s, i) => {
     const hlasDelka = bezHlasu ? Math.max(0.5, s.trvani || 4) : s.hlas?.delka ? s.hlas.delka / rychlost : odhadDelky(s.text);
-    const delka = bezHlasu ? hlasDelka + (i === p.sceny.length - 1 && p.vzhled?.outro !== false ? 2.2 : 0) : souvisly ? hlasDelka + (i === p.sceny.length - 1 ? 0.8 : 0) : Math.max(2.5, hlasDelka + 0.5);
+    const delka = bezHlasu ? hlasDelka + (i === p.sceny.length - 1 && p.vzhled?.outro !== false ? 1.2 : 0) : souvisly ? hlasDelka + (i === p.sceny.length - 1 ? 0.8 : 0) : Math.max(2.5, hlasDelka + 0.5);
     const seg = { i, scena: s, od: t, do: t + delka, delka, hlasOd: souvisly ? t : t + 0.2, hlasDelka };
     t += delka;
     return seg;
@@ -357,6 +358,75 @@ function kresliNadpisSceny(ctx, text, alfa) {
   ctx.restore();
 }
 
+// HÁČEK = obálka reelu ve stylu nejúspěšnějšího postu účtu („Jak jednička draftu 1986 skončila na úplném dně?“):
+// velká věta normálním pravopisem, klíčová část v červeném bloku. Je vidět od PRVNÍHO snímku (= náhled v mřížce i ve feedu)
+// a drží celou 1. scénu; titulky se v ní nekreslí (text by se zdvojil).
+function textHacku(p) {
+  const s0 = p.sceny?.[0];
+  return String(p.vzhled?.hacekText || s0?.titulek || "").trim();
+}
+function kresliHacek(ctx, text, alfa) {
+  if (!text || alfa <= 0) return;
+  let t = String(text).replace(/\s+/g, " ").trim();
+  // bez *hvězdiček*: zvýrazni konec věty (pointu) – poslední 2–3 slova
+  if (!/\*/.test(t)) {
+    const sl = t.split(" ");
+    const k = sl.length <= 3 ? Math.max(1, sl.length - 1) : sl.length <= 6 ? 2 : 3;
+    t = sl.length > 1 ? `${sl.slice(0, sl.length - k).join(" ")} *${sl.slice(sl.length - k).join(" ")}*` : `*${t}*`;
+  }
+  // VERZÁLKY od AI → věta (verzálky křičí a čtou se hůř); zkratky zůstanou
+  if (!/\p{Ll}/u.test(t.replace(/\*/g, ""))) t = t.toLowerCase().replace(/(^|[*\s])(\p{Ll})/u, (m, a, c) => a + c.toUpperCase())
+    .replace(/\b(nhl|khl|ahl|ms|oh|zoh|iihf|čr|usa|sssr|čssr|hc|hk)\b/giu, (x) => x.toUpperCase());
+  // slova s příznakem zvýraznění
+  const slova = []; let zv = false;
+  for (const kus of t.split(/(\*)/)) { if (kus === "*") { zv = !zv; continue; } for (const w of kus.split(" ").filter(Boolean)) slova.push({ w, zv }); }
+  const L = 76, sirka = W - 2 * L - 30;
+  const zalom = (v) => {
+    ctx.font = `900 ${v}px ${PISMO_T}`;
+    const r = []; let akt = [];
+    for (const x of slova) {
+      const zk = [...akt, x];
+      if (akt.length && ctx.measureText(zk.map((y) => y.w).join(" ")).width > sirka) { r.push(akt); akt = [x]; } else akt = zk;
+    }
+    if (akt.length) r.push(akt);
+    return r;
+  };
+  let v = 104, radky = zalom(v);
+  for (; v > 62 && radky.length > 5; v -= 4) radky = zalom(v);
+  const lh = v * 1.14;
+  const dole = 1470; // nad popiskem a tlačítky Instagramu (spodní bezpečná zóna)
+  let y = dole - (radky.length - 1) * lh;
+  ctx.save();
+  ctx.globalAlpha = alfa;
+  // ztmavení pod textem, ať je čitelný na jakémkoli záběru
+  const g = ctx.createLinearGradient(0, y - v * 2.2, 0, H);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.3, "rgba(0,0,0,0.55)"); g.addColorStop(1, "rgba(0,0,0,0.75)");
+  ctx.fillStyle = g; ctx.fillRect(0, y - v * 2.2, W, H - (y - v * 2.2));
+  ctx.font = `900 ${v}px ${PISMO_T}`; ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  const mez = ctx.measureText(" ").width;
+  for (const r of radky) {
+    let x = L;
+    // červený blok pod souvislými zvýrazněnými slovy na řádku
+    for (let i = 0; i < r.length; i++) {
+      if (!r[i].zv) continue;
+      let j = i; while (j + 1 < r.length && r[j + 1].zv) j++;
+      const x0 = L + ctx.measureText(r.slice(0, i).map((q) => q.w).join(" ") + (i ? " " : "")).width;
+      const sw = ctx.measureText(r.slice(i, j + 1).map((q) => q.w).join(" ")).width;
+      ctx.fillStyle = "#c8102e"; ctx.fillRect(x0 - 16, y - v * 0.88, sw + 32, v * 1.14);
+      i = j;
+    }
+    ctx.shadowColor = "rgba(0,0,0,0.5)";
+    for (const q of r) {
+      ctx.shadowBlur = q.zv ? 0 : 14;
+      ctx.fillStyle = "#ffffff"; ctx.fillText(q.w, x, y);
+      x += ctx.measureText(q.w).width + mez;
+    }
+    ctx.shadowBlur = 0;
+    y += lh;
+  }
+  ctx.restore();
+}
+
 // Upoutávka: stálý pruh nahoře – ikona YouTube, „nové video / premiéra“ a název videa.
 const DNY_K = ["NE", "PO", "ÚT", "ST", "ČT", "PÁ", "SO"];
 function kresliPruhYouTube(ctx, p, t) {
@@ -393,34 +463,30 @@ function kresliPruhYouTube(ctx, p, t) {
   ctx.restore();
 }
 
+// Závěrečná výzva: kompaktní karta dole PŘES běžící záběr (žádná černá obrazovka – u ní lidi odcházejí
+// a reel se nepřehraje znovu; plynulá smyčka zvyšuje dokoukanost, podle které Instagram reel šíří dál).
 async function kresliOutro(ctx, alfa, texty = null, tlacitko = "Sledovat") {
   if (alfa <= 0) return;
   const av = await nactiAvatar();
   ctx.save();
   ctx.globalAlpha = alfa;
-  ctx.fillStyle = "rgba(0,0,0,0.86)"; // karta s výzvou překryje titulky i nadpis scény
-  ctx.fillRect(0, 0, W, H);
+  const x = 70, y = 1190, w = W - 140, h = 300;
+  ctx.fillStyle = "rgba(10,10,12,0.82)"; ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 30;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 34); ctx.fill(); ctx.shadowBlur = 0;
+  const ax = x + 50, ay = y + 50, ar = 70;
   if (av) {
-    ctx.save();
-    ctx.beginPath(); ctx.arc(W / 2, 560, 150, 0, Math.PI * 2); ctx.closePath();
-    ctx.shadowColor = "rgba(224,30,38,0.6)"; ctx.shadowBlur = 50; ctx.fillStyle = "#000"; ctx.fill();
-    ctx.clip(); ctx.drawImage(av, W / 2 - 150, 410, 300, 300); ctx.restore();
-  }
-  G().kresliLogo(ctx, "bila", { x: W / 2 - 150, y: 760, sirka: 300 });
-  ctx.font = `800 46px ${PISMO_T}`;
-  ctx.fillStyle = "#fff";
-  ctx.textAlign = "center";
+    ctx.save(); ctx.beginPath(); ctx.arc(ax + ar, ay + ar, ar, 0, Math.PI * 2); ctx.closePath(); ctx.clip();
+    ctx.drawImage(av, ax, ay, ar * 2, ar * 2); ctx.restore();
+  } else G().kresliLogo(ctx, "bila", { x: ax, y: ay + 30, sirka: ar * 2 });
   const [r1, r2] = texty?.length ? texty : ["Sleduj Deník hokeje", "každý den příběh z historie"];
-  ctx.font = `900 58px ${PISMO_T}`;
-  ctx.fillText(String(r1).toUpperCase(), W / 2, 1030, W - 120);
-  ctx.font = `800 42px ${PISMO_T}`;
-  ctx.fillStyle = "#ffc000";
-  if (r2) ctx.fillText(r2, W / 2, 1096, W - 120);
-  // tlačítko „Sledovat“ jako na Instagramu
-  ctx.fillStyle = "#0095f6"; ctx.beginPath(); ctx.roundRect(W / 2 - 170, 1160, 340, 84, 18); ctx.fill();
-  ctx.fillStyle = "#fff"; ctx.font = `800 40px ${PISMO_T}`; ctx.textBaseline = "middle";
-  ctx.fillText(tlacitko || "Sledovat", W / 2, 1203); ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "left";
+  const tx = ax + ar * 2 + 36, tw = x + w - tx - 40;
+  ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.font = `900 50px ${PISMO_T}`; ctx.fillStyle = "#fff";
+  ctx.fillText(String(r1).toUpperCase(), tx, y + 100, tw);
+  if (r2) { ctx.font = `700 36px ${PISMO_T}`; ctx.fillStyle = "#ffc000"; ctx.fillText(r2, tx, y + 150, tw); }
+  ctx.fillStyle = "#0095f6"; ctx.beginPath(); ctx.roundRect(tx, y + 188, 300, 72, 16); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = `800 36px ${PISMO_T}`; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+  ctx.fillText(tlacitko || "Sledovat", tx + 150, y + 225); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
   ctx.restore();
 }
 
@@ -504,14 +570,20 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
 
   if (vz.logo !== false) G().kresliLogo(ctx, "bila", { x: 70, y: 150, sirka: 150 });
   const lokal = t - seg.od;
-  if (p.upoutavka) await kresliPruhYouTube(ctx, p, t);
+  const zbyvaDoKonce = osa.celkem - t;
+  const outroBezi = vz.outro !== false && zbyvaDoKonce < OUTRO_S;
+  const hacek = seg.i === 0 && vz.hacek !== false ? textHacku(p) : "";
+  if (hacek) {
+    // háček: celá 1. scéna, od prvního snímku plně vidět (obálka), na konci krátké zmizení
+    kresliHacek(ctx, hacek, Math.min(1, Math.max(0, (seg.delka - lokal) / 0.18)));
+  } else if (p.upoutavka) await kresliPruhYouTube(ctx, p, vz.hacek !== false && textHacku(p) ? Math.max(0, t - (osa.segmenty[1]?.od || 0)) : t);
   else if (s.titulek) {
     // nadpis = „titulek beatu“ pro diváky bez zvuku: drží celou scénu, u háčku hned od prvního snímku
     const nabeh = seg.i === 0 ? 1 : Math.min(1, lokal / 0.18);
     const konec = Math.min(1, Math.max(0, (seg.delka - lokal) / 0.2));
     kresliNadpisSceny(ctx, s.titulek, nabeh * konec);
   }
-  if (vz.titulky !== false) {
+  if (vz.titulky !== false && !hacek && !outroBezi) {
     const kus = (s.titulky || []).find((k) => lokal >= k.od && lokal < k.do);
     if (kus) kresliTitulky(ctx, kus, lokal, vz.zvyrazneni !== false, 1 + 0.06 * Math.max(0, 1 - (lokal - kus.od) / 0.12));
   }
@@ -532,14 +604,10 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
     }
     if (a > 0) { ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(0, 0, W, H); }
   }
-  if (vz.outro !== false) {
-    const zbyva = osa.celkem - t;
-    if (zbyva < 2.6) await kresliOutro(ctx, Math.min(1, (2.6 - zbyva) / 0.35), vz.outroText, vz.outroTlacitko);
-  }
-  // filmové zrno přes všechno kromě závěrečné karty (sjednotí různé zdroje záběrů)
-  if (vz.zrno !== false && (osa.celkem - t) > 2.2) zrno(ctx, t);
-  // háček musí být vidět hned – jen velmi krátký nájezd z černé
-  if (t < 0.1) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.1})`; ctx.fillRect(0, 0, W, H); }
+  // filmové zrno (sjednotí různé zdroje záběrů)
+  if (vz.zrno !== false) zrno(ctx, t);
+  if (outroBezi) await kresliOutro(ctx, Math.min(1, (OUTRO_S - zbyvaDoKonce) / 0.25), vz.outroText, vz.outroTlacitko);
+  // žádný nájezd z černé: první snímek = obálka reelu s háčkem (Instagram ho bere jako náhled)
   ctx.restore();
 }
 
@@ -771,6 +839,15 @@ async function kontrola(p) {
   const sceny = p.sceny;
   if (!sceny.length) { pridej("chyba", "Projekt nemá žádné scény – nejdřív napiš scénář.", true); return { body: vysl, ok: false, osa }; }
 
+  // 0) háček na obálce (1. snímek) – podle statistik účtu rozhoduje o dosahu víc než cokoli jiného
+  const hk = p.vzhled?.hacek !== false ? textHacku(p).replace(/\*/g, "") : "";
+  const slovHacku = hk.split(/\s+/).filter(Boolean).length;
+  if (p.vzhled?.hacek === false) pridej("varovani", "Háček na obálce je vypnutý – první snímek je jen záběr. Reely s velkou otázkou na začátku mají na účtu výrazně víc zobrazení.");
+  else if (!hk) pridej("varovani", "Scéna 1 nemá nápis – obálka reelu bude bez háčku. Napiš do „Nápis na obrazovce“ u scény 1 otázku nebo šokující fakt (5–10 slov, *zvýraznění*).");
+  else if (slovHacku < 4) pridej("varovani", `Háček „${hk}“ je moc krátký štítek – lidi nevědí, proč zůstat. Lepší je otázka s kontrastem, např. „Jak jednička draftu skončila na úplném dně?“.`);
+  else pridej("ok", `Obálka začíná háčkem: „${hk}“.`);
+  if (osa.celkem > 45) pridej("varovani", `Reel má ${Math.round(osa.celkem)} s. Krátké reely (15–30 s) se dokoukávají častěji a Instagram je víc šíří.`);
+
   // 1) pohyblivé video
   let video = 0;
   for (const seg of osa.segmenty) {
@@ -870,5 +947,20 @@ function hashTextu(t) {
   return String(h);
 }
 
-window.DHReelsRender = { nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
+// Obálka reelu = snímek s háčkem (0,3 s) jako PNG 1080×1920 – nahraj ji v Instagramu jako „Obálku“.
+async function obalka(p, t = 0.3) {
+  const osa = casovaOsa(p);
+  const el = new Map();
+  for (const z of zaberySceny(p.sceny[0] || {})) {
+    const k = p.klipy[z.klipId];
+    if (k && !el.has(k.id)) { try { el.set(k.id, (await pripravMedium(k)).el); } catch { /* bez záběru */ } }
+  }
+  const { a } = zaberVCase(osa, t);
+  if (a && el.get(a.zaber.klipId)) await nastavVideo(el.get(a.zaber.klipId), a);
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  await kresliSnimek(c.getContext("2d"), p, osa, t, el);
+  return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
+}
+
+window.DHReelsRender = { obalka, textHacku, kresliHacek, OUTRO_S, nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
 })();

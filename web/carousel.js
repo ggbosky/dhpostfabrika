@@ -712,7 +712,10 @@ OBÁLKA (titulní slide) rozhoduje, jestli člověk swipne. Musí otevřít otá
 - Vzorce: šokující číslo („44 ZÁPASŮ“ / „ANI JEDNA PROHRA“) · zvrat („ODEŠEL ZA SLÁVOU“ / „VRÁTIL SE S NIČÍM“)
   · otázka bez odpovědi („PROČ HO“ / „NIKDO NECHTĚL?“) · tajemství („TOHLE O JÁGROVI“ / „SKORO NIKDO NEVÍ“)
   · kontrast („HRDINA NAGANA“ / „DOMA ZATRACENÝ“) · rok + událost jen když je sama o sobě silná („JAROSLAVL“ / „2011.“).
-- ŠPATNĚ: obecné a nic neslibující obálky typu „OSUD / JAROMÍRA JÁGRA“, „PŘÍBĚH / LEGENDY“, „HISTORIE / KOMETY“.
+- ŠPATNĚ: obecné a nic neslibující obálky typu „OSUD / JAROMÍRA JÁGRA“, „PŘÍBĚH / LEGENDY“, „HISTORIE / KOMETY“,
+  „LEGENDA SLOVENSKA / NA SVĚTOVÉ ÚROVNI“.
+- DATA ÚČTU: nejvíc zobrazení (13× víc než obecné tvrzení) měl příběh s kontrastem a otázkou „JEDNIČKA DRAFTU 1986 / SKONČILA NA DNĚ?“.
+  Z obálky musí být jasné, o KOM nebo čem to je (jméno, klub, draft, NHL…) a co je na tom zvláštní – ne jen rok nebo štítek.
 - Obálka musí být PRAVDIVÁ – slibuje jen to, co carousel opravdu ukáže. Do "dalsi_obalky" dej 3 další varianty jinými vzorci.
 
 Formát:

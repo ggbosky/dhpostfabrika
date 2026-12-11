@@ -7,7 +7,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const U = window.DHReelsUloziste, A = window.DHReelsHlas, R = window.DHReelsRender, Z = window.DHReelsZabery;
 const AI = () => window.DHAI;
-const SCEN = { 30: 6, 45: 8, 60: 10, 90: 14 };
+const SCEN = { 20: 5, 30: 6, 45: 8, 60: 10, 90: 14 };
 const LANG = ["cs", "en", "ru", "sv", "fi", "de", "fr"];
 
 let p = null;           // otevřený projekt
@@ -344,14 +344,21 @@ Pravidla:
   Jedna scéna = jeden záběr = nejvýš ${Math.ceil(slov / nSc) + 3} slov (jedna krátká věta, výjimečně dvě).
 STAVBA REELU (osvědčená struktura krátkých videí):
 1. HÁČEK (scéna 1, 0–3 s): to nejsilnější z celého příběhu hned na začátku – pointa háčku zazní do 1,5 s. Do 10 slov.
+   Z prvního slova musí být jasné, že jde o HOKEJ a o KOHO (jméno, klub, NHL, draft…), a proč u toho zůstat.
 2. KONTEXT (scéna 2): o co jde, proč na tom záleží (sázka, napětí).
 3. HODNOTA (střední scény): konkrétní momenty – čísla, jména, okamžiky. Každá scéna JEDNA nová informace, příběh se posouvá dopředu.
 4. POINTA (předposlední scéna): zapamatovatelné vyvrcholení nebo překvapení.
 5. VÝZVA (poslední scéna): věta s DŮVODEM + jedna jasná výzva, mluvená česky, krátce (např. „Takových příběhů má hokej stovky. Sleduj Deník hokeje.“).
    Jen JEDNA výzva (${CIL_CTA[p.cilCta] || CIL_CTA.sledovat}). Nikdy neslibuj nic, co účet neposílá (žádné „napiš slovo a pošlu ti…“).
-HÁČKY: dej 8 variant, každou podle jiného vzorce – šokující číslo · kontrast/paradox · konkrétní okamžik · nedokončená zápletka ·
-odvážné tvrzení · otázka, která pojmenuje bolest fanouška · „výsledek napřed“. Každý háček: mluvená verze do 10 slov, "obrazovka" = 3–5 slov
-na obrazovku (nadpis, ne přepis), "vzorec", síla 1–10. Vyber nejlepší (vybrany = index).
+HÁČKY: dej 8 variant, každou podle jiného vzorce – příběhová otázka s kontrastem · šokující číslo · pád/vzestup · konkrétní okamžik ·
+nedokončená zápletka · odvážné tvrzení · „výsledek napřed“. Každý háček: mluvená verze do 10 slov, "vzorec", síla 1–10.
+"obrazovka" = TITULEK PRVNÍHO SNÍMKU (= obálka reelu, to, co lidi uvidí v mřížce i ve feedu): 5–10 slov, normálním pravopisem
+(ne verzálkami), otázka nebo šokující fakt s kontrastem; tu část, která má bouchnout, dej do *hvězdiček* (zvýrazní se červeně).
+DATA ÚČTU: nejlepší příspěvek měl titulek „Jak jednička draftu 1986 skončila na *úplném dně?*“ – 13× víc zobrazení než obecné
+„Legenda Slovenska na světové úrovni“ a reely začínající štítkem bez napětí („Žena v televizi“, „Hlavní televizní přenos“) skoro nikdo nedokoukal.
+Proto: KONKRÉTNÍ člověk/klub + KONTRAST (nahoře → dole, nikdo → hvězda, rekord → zákaz) + nevyřčená odpověď.
+ZAKÁZANÉ háčky: obecné štítky a tvrzení bez napětí („Legenda na světové úrovni“, „Žena v televizi“, „Příběh, který…“, „Hokejová ikona“).
+Vyber nejlepší (vybrany = index) – vítězí ten, u kterého fanoušek MUSÍ zjistit odpověď.
 Zakázané začátky: „Věděli jste, že“, „Dnes si povíme“, „Pojďme“, „Tohle je příběh“.
 ŽÁDNÉ AI FRÁZE (text musí znít jako člověk, který o hokeji ví, ne jako chatbot):
 - žádné „nejen… ale i“, „není to jen X, je to Y“, „nebyl to jen zápas“ – řekni rovnou, co se stalo;
@@ -369,6 +376,7 @@ navazuj scény spojkami a pointami („Jenže…“, „O rok později…“), a
 - "titulek" = NADPIS SCÉNY NA OBRAZOVCE pro diváky bez zvuku (80 % lidí kouká potichu): u KAŽDÉ scény, max 6 slov, je to titulek
   toho momentu, NE přepis mluveného textu. Jedno slovo, které má bouchnout, dej do *hvězdiček*. Zkouška: když si přečteš jen
   nadpisy za sebou, musí dávat smysl celý příběh. U poslední scény je nadpisem výzva (např. „SLEDUJ *DENÍK HOKEJE*“).
+  U scény 1 je "titulek" stejný jako "obrazovka" vybraného háčku (velká věta na obálce).
 - "zaber" = česky PŘESNĚ jaký autentický záběr má scéna ukazovat (hráč, tým, rok, akce – gól, oslava, rozhovor, televizní přenos).
 - "dotazy" = vyhledávací dotazy na ten konkrétní záběr ve více jazycích (cs, en, ru, sv, fi, de, fr): jména, tým, rok, akce,
   slova jako highlights / goal / footage / 1980s game / interview v daném jazyce. Ne jen jméno hráče.
@@ -445,7 +453,7 @@ function vykresliScenar() {
       <div class="slide-hlava"><b>Scéna ${i + 1}${i === 0 ? " · háček" : i === p.sceny.length - 1 ? " · pointa" : ""}</b>
         <span class="ikony"><button type="button" class="ikona" data-r-akce="nahoru" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" class="ikona" data-r-akce="dolu" ${i === p.sceny.length - 1 ? "disabled" : ""}>↓</button><button type="button" class="ikona" data-r-akce="prepsat" title="Přepsat scénu (AI)">↻</button><button type="button" class="ikona" data-r-akce="smazat">✕</button></span></div>
       <label>Voiceover (česky, *zvýraznění*)<textarea data-r-pole="text" rows="2">${esc(s.text)}</textarea></label>
-      <div class="dva"><label>Nápis na obrazovce<input data-r-pole="titulek" value="${esc(s.titulek)}" placeholder="nepovinné, max 5 slov"></label>
+      <div class="dva"><label>${i === 0 ? "Háček na obálce (1. snímek)" : "Nápis na obrazovce"}<input data-r-pole="titulek" value="${esc(s.titulek)}" placeholder="${i === 0 ? "otázka / šokující fakt, 5–10 slov, *zvýraznění*" : "nepovinné, max 5 slov"}"></label>
       <label>Jaký záběr<input data-r-pole="zaber" value="${esc(s.zaber)}"></label></div>
       <details><summary class="muted">Vyhledávací dotazy (${LANG.filter((l) => s.dotazy?.[l]).length} jazyků)</summary>
         <div class="r-dotazy">${LANG.map((l) => `<label>${l}<input data-r-dotaz="${l}" value="${esc(s.dotazy?.[l] || "")}"></label>`).join("")}</div></details>
@@ -662,7 +670,7 @@ function vykresliStrih() {
   const vz = p.vzhled;
   $("#rStrihStyl").value = vz.strih || "fire";
   $("#rBarvy").value = vz.barvy; $("#rProlnuti").checked = vz.prolnuti; $("#rTitulkyZap").checked = vz.titulky;
-  $("#rZvyrazneni").checked = vz.zvyrazneni; $("#rLogoZap").checked = vz.logo; $("#rOutro").checked = vz.outro;
+  $("#rZvyrazneni").checked = vz.zvyrazneni; $("#rLogoZap").checked = vz.logo; $("#rOutro").checked = vz.outro; if ($("#rHacek")) $("#rHacek").checked = vz.hacek !== false;
   const zpresnit = p.bezHlasu ? `<div class="r-strih-scena" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button type="button" class="btn small" data-r-zpresnit>🎯 Zpřesnit titulky podle zvuku</button>
     <span class="muted" style="font-size:13px">Znovu poslechne každý úsek a titulky srovná přesně se slovy, která v něm zazní (poprvé stáhne model ~220 MB).</span></div>` : "";
   $("#rStrih").innerHTML = zpresnit + osa.segmenty.map((seg) => {
@@ -1245,12 +1253,23 @@ async function vyrenderuj() {
     ulozPozdeji();
     const url = URL.createObjectURL(out.blob);
     $("#rVystup").innerHTML = `<video src="${url}" controls playsinline></video>
-      <div class="akce"><a class="btn" href="${url}" download="denik-hokeje-${slug(p.nazev)}.mp4">⬇️ Stáhnout MP4</a></div>
+      <div class="akce"><a class="btn" href="${url}" download="denik-hokeje-${slug(p.nazev)}.mp4">⬇️ Stáhnout MP4</a>
+        <button type="button" class="btn ghost" id="rObalka">🖼️ Stáhnout obálku (háček)</button></div>
+      <p class="muted" style="font-size:12.5px;margin:6px 0 0">Na Instagramu při nahrávání klikni na <b>Upravit obálku → Přidat z fotek</b> a dej tuhle obálku – v mřížce profilu i ve feedu pak bude vidět háček, ne náhodný snímek.</p>
       <p class="muted" style="font-size:13px">${(out.blob.size / 1048576).toFixed(1)} MB · ${out.delka.toFixed(1)} s · 1080×1920 · H.264 · ${out.format.audio.mux.toUpperCase()}</p>`;
     zprava("#rRenderZprava", `Hotovo za ${Math.round((Date.now() - start) / 1000)} s. Reel je uložený i v historii.`, "ok");
+    $("#rObalka")?.addEventListener("click", stahniObalku);
     vykresliHistorii();
   } catch (e) { zprava("#rRenderZprava", esc(e.message), "chyba"); }
   finally { $("#rZrusit").hidden = true; $("#rPrubeh").hidden = true; await obnovKontrolu(); }
+}
+
+async function stahniObalku() {
+  try {
+    const blob = await R.obalka(p);
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `obalka-${slug(p.nazev)}.jpg` });
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) { window.DHToast?.(`Obálku se nepodařilo vytvořit: ${e.message}`, "chyba"); }
 }
 
 function scenarText() {
@@ -1451,7 +1470,7 @@ function init() {
     zprava("#rYtZprava", Z.ytKlic() ? "YouTube klíč uložen (jen v tomhle prohlížeči)." : "YouTube klíč odebrán.", "ok");
     if (p) vykresliZabery();
   });
-  for (const [id, klic] of [["#rStrihStyl", "strih"], ["#rBarvy", "barvy"], ["#rProlnuti", "prolnuti"], ["#rTitulkyZap", "titulky"], ["#rZvyrazneni", "zvyrazneni"], ["#rLogoZap", "logo"], ["#rOutro", "outro"]]) {
+  for (const [id, klic] of [["#rStrihStyl", "strih"], ["#rBarvy", "barvy"], ["#rProlnuti", "prolnuti"], ["#rTitulkyZap", "titulky"], ["#rZvyrazneni", "zvyrazneni"], ["#rLogoZap", "logo"], ["#rOutro", "outro"], ["#rHacek", "hacek"]]) {
     $(id).addEventListener("change", (e) => { if (!p) return; p.vzhled[klic] = e.target.type === "checkbox" ? e.target.checked : e.target.value; ulozPozdeji(); obnovNahled(+$("#rPosuv").value); });
   }
   $("#rHlasId").addEventListener("change", (e) => { p.hlas.hlasId = e.target.value; p.hlas.gemVolba = true; ulozPozdeji(); vykresliHlas(); });
@@ -1590,10 +1609,11 @@ const SCHEMA_VYBER = {
   type: "object",
   properties: {
     useky: { type: "array", items: { type: "object", properties: { od_veta: { type: "integer" }, do_veta: { type: "integer" } }, required: ["od_veta", "do_veta"] } },
+    hacek: { type: "string" },
     popisek: { type: "string" },
     hashtagy: { type: "array", items: { type: "string" } },
   },
-  required: ["useky", "popisek", "hashtagy"],
+  required: ["useky", "hacek", "popisek", "hashtagy"],
 };
 
 // Starší upoutávka: titulky každého úseku znovu zarovnat podle toho, co v něm skutečně zazní (Whisper).
@@ -1664,6 +1684,9 @@ Z přepisu vyber 2–5 úseků (každý = souvislý rozsah vět od_veta–do_vet
 - 1. úsek = nejsilnější háček (otázka, šokující výrok, napětí) – ideálně do 3 s pochopitelný
 - úseky jdou v pořadí, v jakém dávají smysl jako příběh; každý úsek musí začínat a končit celou větou
 - nevyzrazuj pointu – konec nech otevřený
+- "hacek" = titulek prvního snímku (obálka reelu): 5–10 slov normálním pravopisem, otázka nebo šokující fakt s kontrastem,
+  konkrétní jméno/klub, nejsilnější část v *hvězdičkách* (např. „Jak jednička draftu 1986 skončila na *úplném dně?*“).
+  NE „Nové video“ ani název videa – reel musí fungovat sám o sobě, i když na YouTube nikdo nepůjde.
 - popisek pod reel: háček (1 řádek), 1–2 řádky bez spoileru, ${premiera ? `„🎬 Celé video ${premiera.text} na YouTube – odkaz v bio“` : "„🎬 Celé video na YouTube – odkaz v bio“"}, otázka do komentářů; hashtagy 3–5`,
         zadani: `NÁZEV VIDEA: ${video.nazev}\nPOPIS: ${(video.popis || "").slice(0, 1200)}\n\nPŘEPIS (číslo věty · čas · text):\n${vety.map((v, i) => `${i} · ${v.od.toFixed(1)}–${v.do.toFixed(1)} s · ${v.text}`).join("\n").slice(0, 60000)}`,
         schema: SCHEMA_VYBER, teplota: 0.6,
@@ -1729,7 +1752,8 @@ Z přepisu vyber 2–5 úseků (každý = souvislý rozsah vět od_veta–do_vet
       p.sceny.push(novaScena(start, start + d, sl));
     }
   }
-  p.scenar = { hooky: [{ text: p.sceny[0].text, sila: 0 }], hook: 0, cta: "",
+  if (vyber?.hacek && p.sceny[0]) p.sceny[0].titulek = vyber.hacek.trim();
+  p.scenar = { hooky: [{ text: p.sceny[0].text, sila: 0, obrazovka: p.sceny[0].titulek || "" }], hook: 0, cta: "",
     popisek: vyber?.popisek || `${video.nazev}\n\n🎬 ${premiera ? `Celé video ${premiera.text} na YouTube` : "Celé video na YouTube"} – odkaz v bio`,
     hashtagy: AI()?.cisteHashtagy ? AI().cisteHashtagy(vyber?.hashtagy || ["#denikhokeje", "#hokej"]) : ["#denikhokeje", "#hokej"], nejiste: [] };
   ulozPozdeji();
@@ -1739,7 +1763,7 @@ Z přepisu vyber 2–5 úseků (každý = souvislý rozsah vět od_veta–do_vet
   obnovNahled();
   const celkem = R.casovaOsa(p).celkem;
   window.DHToast?.(slova?.length || presne
-    ? `Upoutávka hotová ✓ ${p.sceny.length} úseků z videa (${celkem.toFixed(0)} s) s původním zvukem a titulky${presne ? " (časy slov podle zvuku)" : ""}. Zkontroluj náhled a dej Export.`
+    ? `Upoutávka hotová ✓ ${p.sceny.length} úseků z videa (${celkem.toFixed(0)} s) s původním zvukem a titulky${presne ? " (časy slov podle zvuku)" : ""}. Začíná háčkem, pruh „YouTube“ až potom. Na Instagramu funguje líp jako story s odkazem než jako reel.`
     : `Upoutávka hotová – ${p.sceny.length} úseků s původním zvukem, ale BEZ titulků (${AI()?.maGemini?.() ? "ve videu jsem nenašel řeč" : "přepis řeči potřebuje Gemini klíč"}).`, slova?.length ? "ok" : "info");
   return p;
 }
