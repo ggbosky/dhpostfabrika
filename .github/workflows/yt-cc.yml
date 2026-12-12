@@ -1,0 +1,119 @@
+name: YouTube CC video do aplikace
+run-name: "YT CC ${{ inputs.video }} ${{ inputs.zadost }}"
+
+# Spouští aplikace (Reels → záběr s licencí ⓒ CC BY → „Načíst z YouTube“).
+# Stáhne JEN video, které má na YouTube licenci Creative Commons (ověří yt-dlp z metadat videa),
+# a uloží ho do větve yt-cc-videa, odkud si ho aplikace načte. Videa se standardní licencí odmítne.
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: "ID videa na YouTube (11 znaků)"
+        required: true
+      od:
+        description: "Začátek úseku v sekundách (u dlouhých videí)"
+        required: false
+        default: "0"
+      delka:
+        description: "Délka úseku v sekundách (0 = celé video, jen do 10 minut)"
+        required: false
+        default: "0"
+      zadost:
+        description: "ID žádosti z aplikace"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yt-cc
+  cancel-in-progress: false
+
+jobs:
+  stahni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VIDEO: ${{ inputs.video }}
+      OD: ${{ inputs.od }}
+      DELKA: ${{ inputs.delka }}
+    steps:
+      - name: Kontrola zadání
+        run: |
+          [[ "$VIDEO" =~ ^[A-Za-z0-9_-]{11}$ ]] || { echo "::error::Neplatné ID videa"; exit 1; }
+          [[ "$OD" =~ ^[0-9]{1,5}$ ]] || { echo "::error::Neplatný začátek"; exit 1; }
+          [[ "$DELKA" =~ ^[0-9]{1,4}$ ]] || { echo "::error::Neplatná délka"; exit 1; }
+
+      - name: Instalace yt-dlp
+        run: |
+          python3 -m pip install -q -U "yt-dlp[default]"
+          yt-dlp --version
+          ffmpeg -version | head -1
+
+      - name: Ověřit licenci
+        run: |
+          yt-dlp --skip-download --dump-json --no-warnings "https://www.youtube.com/watch?v=$VIDEO" > meta.json
+          python3 - <<'PY'
+          import json, os, sys
+          m = json.load(open("meta.json"))
+          lic = m.get("license") or ""
+          print("Licence:", lic or "standardní")
+          if "creative commons" not in lic.lower():
+              print("::error::Video nemá licenci Creative Commons – stáhnout ho nejde.")
+              sys.exit(1)
+          delka = int(os.environ["DELKA"] or 0)
+          celkem = int(m.get("duration") or 0)
+          if delka == 0 and celkem > 600:
+              print("::error::Video je delší než 10 minut – vyber v aplikaci úsek.")
+              sys.exit(1)
+          os.makedirs("out", exist_ok=True)
+          info = {
+              "id": m["id"], "nazev": m.get("title", ""), "kanal": m.get("channel") or m.get("uploader", ""),
+              "kanalUrl": m.get("channel_url", ""), "licence": lic, "url": f"https://www.youtube.com/watch?v={m['id']}",
+              "delkaVidea": celkem, "od": int(os.environ["OD"] or 0), "delka": delka,
+          }
+          json.dump(info, open(f"out/{m['id']}.json", "w"), ensure_ascii=False, indent=1)
+          PY
+
+      - name: Stáhnout
+        run: |
+          usek=()
+          if [ "$DELKA" != "0" ]; then usek=(--download-sections "*${OD}-$((OD + DELKA))" --force-keyframes-at-cuts); fi
+          yt-dlp --no-warnings --no-playlist "${usek[@]}" \
+            -S "vcodec:h264,res:720,acodec:m4a" -f "bv*[height<=720]+ba/b[height<=720]/b" \
+            --merge-output-format mp4 --max-filesize 95M \
+            -o "out/$VIDEO.%(ext)s" "https://www.youtube.com/watch?v=$VIDEO"
+          ls -la out
+          [ -s "out/$VIDEO.mp4" ] || { echo "::error::Soubor se nestáhl (moc velký nebo YouTube stažení zablokoval)."; exit 1; }
+
+      - name: Uložit do větve yt-cc-videa
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          if ! git clone -q --depth 1 --branch yt-cc-videa "$url" store; then mkdir store; fi
+          cd store && rm -rf .git && mkdir -p videa
+          cp "../out/$VIDEO.mp4" "../out/$VIDEO.json" videa/
+          python3 - <<'PY'
+          import json, os, glob
+          vid = os.environ["VIDEO"]
+          try: seznam = json.load(open("videa/seznam.json"))
+          except Exception: seznam = []
+          seznam = [vid] + [x for x in seznam if x != vid]
+          for stare in seznam[15:]:  # větev drží jen posledních 15 videí
+              for f in glob.glob(f"videa/{stare}.*"): os.remove(f)
+          seznam = seznam[:15]
+          json.dump(seznam, open("videa/seznam.json", "w"))
+          radky = ["# Videa s licencí Creative Commons z YouTube", "", "Stažená aplikací DH Post Fabrika pro použití v reelech s uvedením autora.", ""]
+          for v in seznam:
+              try: i = json.load(open(f"videa/{v}.json"))
+              except Exception: continue
+              radky.append(f"- {i['nazev']} – {i['kanal']} ({i['licence']}) {i['url']}")
+          open("README.md", "w").write("\n".join(radky) + "\n")
+          PY
+          git init -q -b yt-cc-videa
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "CC video $VIDEO"
+          git push -q -f "$url" yt-cc-videa
