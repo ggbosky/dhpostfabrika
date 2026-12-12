@@ -111,7 +111,7 @@ function prepniKrok(k) {
 
 function vykresliVse() {
   $("#rNazevProjektu").textContent = p ? `${p.nazev} · ${p.delka} s` : "Žádný otevřený projekt";
-  if (p && $("#rCilCta")) $("#rCilCta").value = p.cilCta || "sledovat";
+  if (p && $("#rCilCta")) $("#rCilCta").value = p.cilCta || "manychat";
   if (p && $("#rOutro1")) { const o = p.vzhled?.outroText || []; $("#rOutro1").value = o[0] || ""; $("#rOutro2").value = o[1] || ""; }
   $$(".r-uloz-pozdeji").forEach((b) => { b.hidden = !p; });
   $$(".r-krok").forEach((b) => { if (b.dataset.krok !== "zalozit") b.disabled = !p; });
@@ -275,16 +275,23 @@ const SCHEMA_SCENAR = {
     hashtagy: { type: "array", items: { type: "string" } },
     prvni_komentar: { type: "string" }, alt_text: { type: "string" },
     nejiste: { type: "array", items: { type: "string" } },
+    manychat: { type: "object", properties: { slovo: { type: "string" }, odmena: { type: "string" }, dm: { type: "string" }, verejne: { type: "array", items: { type: "string" } } }, required: ["slovo", "odmena", "dm", "verejne"] },
   },
-  required: ["hooky", "vybrany", "sceny", "cta", "cta_obrazovka", "popisek", "hashtagy", "prvni_komentar", "alt_text", "nejiste"],
+  required: ["hooky", "vybrany", "sceny", "cta", "cta_obrazovka", "popisek", "hashtagy", "prvni_komentar", "alt_text", "nejiste", "manychat"],
 };
 
 const CIL_CTA = {
+  manychat: "napsat KLÍČOVÉ SLOVO do komentářů – ManyChat mu pošle do zpráv slíbený bonus (pokračování příběhu, fakta navíc)",
   sledovat: "sledovat Deník hokeje (follow)",
   ulozit: "uložit si reel (save) – „ulož si to, ať to máš po ruce“",
   komentovat: "napsat do komentářů svůj názor (otázka, na kterou jde odpovědět jedním slovem nebo jménem)",
   sdilet: "poslat reel kamarádovi, který to musí vidět",
 };
+const MC = () => window.DHManyChat || {};
+function tlacitkoOutra() {
+  if (p?.cilCta === "manychat") return p.scenar?.manychat?.slovo ? `Napiš ${p.scenar.manychat.slovo}` : "Napiš do kom.";
+  return { sledovat: "Sledovat", ulozit: "Uložit si", komentovat: "Napiš názor", sdilet: "Poslat dál" }[p?.cilCta] || "Sledovat";
+}
 const TONY = {
   dokument: "klidný, sebevědomý dokumentární vypravěč (jako sportovní dokument ČT)",
   napeti: "napínavý příběh s gradací a pointou",
@@ -330,7 +337,7 @@ async function napisScenar() {
   const fakta = p.vyzkum.fakta.map((f, i) => ({ ...f, i })).filter((f) => f.pouzit !== false && f.jistota !== "rozpor");
   const nSc = SCEN[p.delka] || 10;
   const slov = Math.round(p.delka * 1.6); // hlas Piper mluví ~1,7 slova/s včetně pauz mezi scénami
-  p.cilCta = $("#rCilCta")?.value || p.cilCta || "sledovat";
+  p.cilCta = $("#rCilCta")?.value || p.cilCta || "manychat";
   const b = $("#rNapsat"); b.disabled = true;
   zprava("#rScenarZprava", "AI píše český scénář… (obvykle 5–20 s)");
   try {
@@ -349,7 +356,11 @@ STAVBA REELU (osvědčená struktura krátkých videí):
 3. HODNOTA (střední scény): konkrétní momenty – čísla, jména, okamžiky. Každá scéna JEDNA nová informace, příběh se posouvá dopředu.
 4. POINTA (předposlední scéna): zapamatovatelné vyvrcholení nebo překvapení.
 5. VÝZVA (poslední scéna): věta s DŮVODEM + jedna jasná výzva, mluvená česky, krátce (např. „Takových příběhů má hokej stovky. Sleduj Deník hokeje.“).
-   Jen JEDNA výzva (${CIL_CTA[p.cilCta] || CIL_CTA.sledovat}). Nikdy neslibuj nic, co účet neposílá (žádné „napiš slovo a pošlu ti…“).
+   Jen JEDNA výzva (${CIL_CTA[p.cilCta] || CIL_CTA.manychat}).${p.cilCta === "manychat" ? ` Mluvená výzva: „Napiš do komentářů SLOVO a pošlu ti …“ (SLOVO a odměna z "manychat").
+   Na závěrečné kartě (cta_obrazovka): 1. řádek „Napiš SLOVO“, 2. řádek co přijde do zpráv (max 6 slov).` : ` Nikdy neslibuj nic, co účet neposílá (žádné „napiš slovo a pošlu ti…“).`}
+${MC().PRAVIDLA_MC || ""}
+${AI().MARKETING || ""}
+- NADČASOVOST: reel musí fungovat i za rok (žádné „dnes“, „letos“, „tento týden“, aktuální tabulky). Konkrétní roky místo „před X lety“.
 HÁČKY: dej 8 variant, každou podle jiného vzorce – příběhová otázka s kontrastem · šokující číslo · pád/vzestup · konkrétní okamžik ·
 nedokončená zápletka · odvážné tvrzení · „výsledek napřed“. Každý háček: mluvená verze do 10 slov, "vzorec", síla 1–10.
 "obrazovka" = TITULEK PRVNÍHO SNÍMKU (= obálka reelu, to, co lidi uvidí v mřížce i ve feedu): 5–10 slov, normálním pravopisem
@@ -399,12 +410,17 @@ Tón: ${TONY[p.ton] || TONY.dokument}.`,
       hook: Math.max(0, Math.min((r.hooky || []).length - 1, r.vybrany || 0)),
       cta: r.cta || "", popisek: r.popisek || "", hashtagy: AI().cisteHashtagy(r.hashtagy || []), nejiste: r.nejiste || [],
       prvniKomentar: r.prvni_komentar || "", altText: r.alt_text || "",
+      manychat: p.cilCta === "manychat" && r.manychat?.slovo ? { ...r.manychat, slovo: MC().cisteSlovo?.(r.manychat.slovo) || r.manychat.slovo } : null,
     };
+    if (p.scenar.manychat && MC().uloz) {
+      MC().uloz({ ...p.scenar.manychat, tema: p.tema }, "reel");
+      p.scenar.popisek = MC().vlozVyzvu(p.scenar.popisek, p.scenar.manychat);
+    }
     // závěrečná karta podle výzvy ze scénáře (u upoutávky zůstává vlastní)
     if (!p.upoutavka && Array.isArray(r.cta_obrazovka) && r.cta_obrazovka.filter(Boolean).length) {
       p.vzhled = p.vzhled || {};
       p.vzhled.outroText = r.cta_obrazovka.filter(Boolean).slice(0, 2);
-      p.vzhled.outroTlacitko = { sledovat: "Sledovat", ulozit: "Uložit si", komentovat: "Napiš názor", sdilet: "Poslat dál" }[p.cilCta] || "Sledovat";
+      p.vzhled.outroTlacitko = tlacitkoOutra();
     }
     p.sceny = (r.sceny || []).map((s) => ({
       id: U.noveId("s"), text: s.text, titulek: s.titulek || "", zaber: s.zaber || "",
@@ -460,6 +476,7 @@ function vykresliScenar() {
     </div>`).join("");
   $("#rPopisekReel").value = [sc.popisek, sc.hashtagy.join(" ")].filter(Boolean).join("\n\n");
   if ($("#rPrvniKomentar")) $("#rPrvniKomentar").value = sc.prvniKomentar || "";
+  if ($("#rManyChat")) $("#rManyChat").innerHTML = sc.manychat?.slovo && MC().boxHtml ? MC().boxHtml(sc.manychat) : "";
   if ($("#rOutro1")) { const o = p.vzhled?.outroText || []; $("#rOutro1").value = o[0] || ""; $("#rOutro2").value = o[1] || ""; }
 }
 
@@ -1553,7 +1570,7 @@ function init() {
   $("#rVyzkum").addEventListener("click", vyzkum);
   $("#rOveritFakta").addEventListener("click", overFakta);
   $("#rNapsat").addEventListener("click", napisScenar);
-  $("#rCilCta").addEventListener("change", (e) => { if (p) { p.cilCta = e.target.value; p.vzhled = p.vzhled || {}; p.vzhled.outroTlacitko = { sledovat: "Sledovat", ulozit: "Uložit si", komentovat: "Napiš názor", sdilet: "Poslat dál" }[p.cilCta]; ulozPozdeji(); } });
+  $("#rCilCta").addEventListener("change", (e) => { if (p) { p.cilCta = e.target.value; p.vzhled = p.vzhled || {}; p.vzhled.outroTlacitko = tlacitkoOutra(); ulozPozdeji(); } });
   ["#rOutro1", "#rOutro2"].forEach((s) => $(s).addEventListener("input", () => {
     if (!p) return;
     p.vzhled = p.vzhled || {};

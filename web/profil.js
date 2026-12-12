@@ -422,5 +422,7 @@ function vykresli() {
 }
 
 document.addEventListener("dh:zalozka", (e) => { if (e.detail === "profil") vykresli(); });
+// ManyChat (manychat.js) ukládá klíčová slova i sem → načíst znovu
+window.addEventListener("dhpf-manychat", () => { pravidla = nacti(KLIC_PRAVIDLA, pravidla); if ($("#pfPravidla")) vykresliPravidla(); });
 window.DHProfil = { vykresli, get komentare() { return komentare; } };
 })();

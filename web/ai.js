@@ -989,6 +989,17 @@ function dnes() {
 }
 
 
+// Destilát marketingskills (Corey Haines, MIT: social, short-form video, copywriting, marketing-psychology) pro Instagram.
+const MARKETING = `MARKETING PLAYBOOK (cíl: noví sledující – ukládání, sdílení, komentáře):
+- Příběh má přednost před taktikou: konkrétní člověk, konflikt, rozuzlení. Algoritmus jen zesílí dobrý příběh.
+- První řádek / první sekunda musí zastavit scroll: zvědavost (nečekaná příčina), pád nebo vzestup, kontrast, konkrétní číslo
+  uvnitř věty. Úvod musí obsah splnit, jinak lidi odejdou a dosah spadne.
+- Instagram nejvíc odměňuje ULOŽENÍ, SDÍLENÍ (poslání kamarádovi) a komentáře: dej důvod si to uložit (fakta, data, žebříček),
+  poslat dál („tohle musí vidět každý fanoušek Komety“) a napsat komentář (klíčové slovo pro bonus).
+- Psychologie: otevřená smyčka (odpověď až na konci), sociální důkaz (čísla, rekordy), kontrast, nostalgie, česká a slovenská hokejová hrdost.
+- Žádné AI tells: „není to X, je to Y“, „žádné X, žádné Y“, otázka a hned odpověď („Výsledek? …“), dvojtečková odhalení,
+  prázdné fráze, emoji jako odrážky, engagement bait („Přečti si to znovu.“).`;
+
 // Pravidla popisků pro všechny texty: vyprávěcí styl účtu (podle vzoru redaktora).
 const COPY = `JAK PSÁT POPISKY PRO @denik_hokeje – vyprávěcí styl „hokejového dokumentu“: věcně, klidně, s kontextem.
 
@@ -1020,12 +1031,20 @@ TĚLO:
 - Důležité číslo můžeš zopakovat a rozvést („…84 členů. To je 84 zemí, které…“).
 - Tón: znalý vypravěč – spisovně, věcně, plynule, bez patosu, bez superlativů a bez fanouškovského pokřikování.
 - Poslední odstavec příběh uzavře: význam, odkaz nebo souvislost s dneškem.
-- ŽÁDNÁ otázka na fanoušky a žádná výzva („napište do komentářů“, „sdílejte“, „co vy na to“).
+- ŽÁDNÁ otázka na fanoušky ani obecná výzva („sdílejte“, „co vy na to“, „souhlasíte?“).
+- JEDINÁ výzva je ManyChat řádek těsně PŘED hashtagy (samostatný odstavec):
+  „Napiš SLOVO do komentářů a pošlu ti do zpráv ODMĚNA.“ – SLOVO = jedno slovo z tématu VERZÁLKAMI bez diakritiky
+  (JAGR, NAGANO, HASEK, KOMETA), ODMĚNA = konkrétní bonus, který se vejde do zprávy (pokračování příběhu,
+  5 faktů navíc, zákulisí, kvíz). Nikdy neslibuj PDF, soutěže ani slevy.
+- NADČASOVOST: text musí platit i za rok – žádné „dnes“, „včera“, „tento týden“, „letos“, „před X lety“ ani aktuální tabulky;
+  piš konkrétní roky („v roce 1998“). Výjimka: zadání je výslovně výročí nebo aktuální zpráva.
 
 EMOJI: žádné.
 DÉLKA bez hashtagů: zhruba 400–800 znaků (podle toho, kolik je ověřených faktů – nic nenatahuj vatou).
 HASHTAGY: 4–6, malými písmeny bez diakritiky: obecný (#hokej), druh (#historie, #rekord…) a konkrétní k tématu
-(#iihf, #jagr, #nhl, #mistrovstvisveta, #kometabrno). Žádné obecné #sport #instagood.`;
+(#iihf, #jagr, #nhl, #mistrovstvisveta, #kometabrno). Žádné obecné #sport #instagood.
+
+${MARKETING}`;
 
 // Špatný začátek popisku (číslo, datum, otázka, emoji nebo otřepaná fráze)?
 function spatnyZacatek(text) {
@@ -1306,7 +1325,7 @@ function vykresliStav() {
 const CILE_TEXTU = { post: "#text", carousel: "#cPopisek", vyroci: "#vPopisek" };
 // obrázek, který k popisku patří (alt text popisuje to, co je opravdu vidět)
 const OBRAZ_TEXTU = { text: "#platno", cPopisek: "#cPlatno", vPopisek: "#vPlatno", prPopisek: "#prPlatno" };
-const CHRANENE = /^\s*(#|📸|ℹ️)/u;
+const CHRANENE = /^\s*(#|📸|ℹ️|Napiš\s+\S+\s+do\s+komentář)/u;
 
 function rozdelText(text) {
   const obsah = [], chranene = [];
@@ -1453,6 +1472,7 @@ function pripojNastroje(sel) {
         <button type="button" class="tn-btn" data-tn="kratsi" title="Zkrátí text zhruba na polovinu">✂️ Zkrátit</button>
         <button type="button" class="tn-btn" data-tn="udernejsi" title="Přepíše text úderněji, fakta nechá">🔥 Úderněji</button>
         <button type="button" class="tn-btn" data-tn="doplnky" title="První komentář od účtu, hashtagy navíc a alt text obrázku">💬 1. komentář + alt</button>
+        <button type="button" class="tn-btn" data-tn="manychat" title="Klíčové slovo do komentářů + zpráva, kterou pošle ManyChat">⚡ ManyChat</button>
         <button type="button" class="tn-btn" data-tn="zpet" hidden>↶ Vrátit</button>
         <span class="tn-stav muted"></span>
       </div>
@@ -1477,6 +1497,9 @@ function pripojNastroje(sel) {
         b.hidden = true;
         box.querySelector(".tn-stav").textContent = "Vráceno.";
       } else if (b.dataset.tn === "doplnky") doplnkyPopisku(ta, b);
+      else if (b.dataset.tn === "manychat") {
+        if (window.DHManyChat) { box.dataset.zpet = ta.value; box.querySelector("[data-tn=zpet]").hidden = false; window.DHManyChat.proPopisek(ta, b, box.querySelector(".tn-stav")); }
+      }
       else if (b.dataset.tn) upravText(ta, b.dataset.tn, b);
     });
   }
@@ -1575,6 +1598,6 @@ function init() {
   });
 }
 
-window.DHAI = { wikimediaFetch, hledatBezKlice: (o) => hledatPresWikipedii(o), prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { MARKETING, wikimediaFetch, hledatBezKlice: (o) => hledatPresWikipedii(o), prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();

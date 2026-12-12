@@ -502,6 +502,14 @@
   .st-telefon canvas { display: block; width: 100%; height: auto; cursor: grab; }
   .tn-doplnky { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line-2); border-radius: 12px; background: #0e0e0e; }
   .tn-doplnky[hidden] { display: none; }
+  .mc-box { display: grid; gap: 8px; padding: 10px; margin-top: 8px; border: 1px solid #0095f6; border-radius: 12px; background: #0b1622; font: 400 13px/1.4 Inter, sans-serif; text-transform: none; letter-spacing: 0; }
+  .mc-box label { display: grid; gap: 4px; font: 600 12px Inter, sans-serif; color: var(--muted, #9a9a9a); }
+  .mc-box textarea, .mc-box input { width: 100%; font: 400 13.5px/1.45 Inter, sans-serif; }
+  .mc-polozka { border-bottom: 1px solid var(--line-2); padding: 8px 0; }
+  .mc-polozka summary { cursor: pointer; }
+  .mc-hlidac { font-size: 12.5px; color: #7cc4ff; }
+  .mc-tabulka { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .mc-tabulka th, .mc-tabulka td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line-2); }
   .tn-doplnky label { display: grid; gap: 4px; font: 600 12px Inter, sans-serif; color: var(--muted, #9a9a9a); text-transform: none; letter-spacing: 0; }
   .tn-doplnky textarea { width: 100%; font: 400 13.5px/1.45 Inter, sans-serif; }
   .tn-hook { text-align: left; border: 1px dashed var(--line-2); background: #0f0f0f; color: #ddd; border-radius: 10px; padding: 6px 10px; font: 500 13px Inter, sans-serif; cursor: pointer; max-width: 100%; }
@@ -1212,7 +1220,7 @@
     <button type="button" class="tab" data-tab="ytstats"><svg class="ik"><use href="#i-ytstats"/></svg><span class="tab-txt"><span>YT Analytics</span><em>YT data</em><small>výkon videí a kanálu</small></span></button>
     <div class="skupina">Organizace</div>
     <button type="button" class="tab" data-tab="plan"><svg class="ik"><use href="#i-plan"/></svg><span class="tab-txt"><span>Plán publikace</span><em>Plán</em><small>týden a zásobník nápadů</small></span><span class="odznak" data-plan-pocet></span></button>
-    <button type="button" class="tab" data-tab="profil"><svg class="ik"><use href="#i-profil"/></svg><span class="tab-txt"><span>Profil a komentáře</span><em>Profil</em><small>bio, připnuté, odpovědi</small></span></button>
+    <button type="button" class="tab" data-tab="profil"><svg class="ik"><use href="#i-profil"/></svg><span class="tab-txt"><span>Růst a ManyChat</span><em>Růst</em><small>ManyChat, plán 30 dní, bio</small></span></button>
     <button type="button" class="tab" data-tab="koncepty"><svg class="ik"><use href="#i-koncepty"/></svg><span class="tab-txt"><span>Koncepty</span><em>Koncepty</em><small>uložená rozpracovaná práce</small></span><span class="odznak" id="kPocet"></span></button>
     <div class="skupina">Nastavení</div>
     <button type="button" class="tab" data-tab="styl"><svg class="ik"><use href="#i-styl"/></svg><span class="tab-txt"><span>Můj styl a AI</span><em>Nastavení</em><small>hashtagy, výzvy, AI klíč</small></span></button>
@@ -1236,7 +1244,7 @@
   <section id="zalozkaStatistiky" hidden data-zalozka="statistiky"><div id="statistikyObsah"></div></section>
   <section id="zalozkaViral" hidden data-zalozka="viral"><div id="viralObsah"></div></section>
   <section id="zalozkaPromo" hidden data-zalozka="promo"><div id="promoObsah"></div></section>
-  <section id="zalozkaProfil" hidden data-zalozka="profil"><div id="profilObsah"></div></section>
+  <section id="zalozkaProfil" hidden data-zalozka="profil"><div id="manychatObsah"></div><div id="profilObsah"></div></section>
   <section id="zalozkaStories" hidden data-zalozka="stories"><div id="storiesObsah"></div></section>
   <section id="zalozkaHudba" hidden data-zalozka="hudba"><div id="hudbaObsah"></div></section>
   <section id="zalozkaMiniatury" hidden data-zalozka="miniatury"><div id="miniaturyObsah"></div></section>
@@ -1389,7 +1397,7 @@
             </select></label>
           <label style="flex:0 0 auto">Poslední slide
             <select id="cAiVyzva" style="width:auto">
-              <option value="sledovat" selected>výzva: sledovat</option><option value="ulozit">výzva: uložit si</option>
+              <option value="manychat" selected>⚡ ManyChat: napiš SLOVO</option><option value="sledovat">výzva: sledovat</option><option value="ulozit">výzva: uložit si</option>
               <option value="komentovat">výzva: názor do komentářů</option><option value="">bez výzvy (jen pointa)</option>
             </select></label>
           <span class="muted" style="font-size:13px" data-ai-bez-klice>Potřebuje AI klíč (Claude nebo Gemini) – <a href="#" data-jdi-na-ai>nastavit</a></span>
@@ -1623,7 +1631,7 @@
           <div class="card">
             <h2>Scénář <span class="muted" id="rScenarStat"></span></h2>
             <label style="max-width:420px;display:block;margin-bottom:10px">Výzva na konci reelu (jen jedna)<select id="rCilCta">
-              <option value="sledovat">Sledovat Deník hokeje</option><option value="ulozit">Uložit si reel</option>
+              <option value="manychat">⚡ ManyChat: napiš SLOVO do komentářů → bonus do zpráv (nejvíc komentářů)</option><option value="sledovat">Sledovat Deník hokeje</option><option value="ulozit">Uložit si reel</option>
               <option value="komentovat">Napsat názor do komentářů</option><option value="sdilet">Poslat kamarádovi</option></select></label>
             <div class="dva" style="max-width:620px;margin-bottom:10px"><label>Závěrečná karta – výzva<input id="rOutro1" placeholder="Sleduj Deník hokeje"></label><label>…a důvod<input id="rOutro2" placeholder="každý den příběh z historie"></label></div>
             <div class="akce" style="margin-top:0"><button type="button" class="btn" id="rNapsat">✍️ Napsat scénář</button>
@@ -1633,6 +1641,7 @@
             <h3 class="r-h3">Scény</h3><div id="rSceny"></div>
             <label style="margin-top:14px">Popisek pod reel a hashtagy (první řádek = druhý háček)<textarea id="rPopisekReel" rows="6"></textarea></label>
             <label style="margin-top:10px">První komentář od účtu (otázka, která rozjede diskusi)<textarea id="rPrvniKomentar" rows="2"></textarea></label>
+            <div id="rManyChat" style="margin-top:10px"></div>
             <div class="akce" style="margin-top:6px"><button type="button" class="btn btn-sekundarni" data-kopiruj="#rPopisekReel">📋 Kopírovat popisek</button><button type="button" class="btn btn-sekundarni" data-kopiruj="#rPrvniKomentar">📋 Kopírovat komentář</button></div>
           </div>
         </div>
@@ -1953,16 +1962,17 @@
 <script src="grafika.js?v=20261125c"></script>
 <script src="koncepty.js?v=20261126h"></script>
 <script src="hledani.js?v=20261212b"></script>
-<script src="ai.js?v=20261212b"></script>
+<script src="ai.js?v=20261212c"></script>
+<script src="manychat.js?v=20261212a"></script>
 <script src="app.js?v=20261125c"></script>
-<script src="carousel.js?v=20261211a"></script>
+<script src="carousel.js?v=20261212a"></script>
 <script src="vyroci.js?v=20261128a"></script>
 <script src="zpravy.js?v=20261203a"></script>
 <script src="reels-ulozeni.js?v=20261125c"></script>
 <script src="reels-hlas.js?v=20261206b"></script>
-<script src="reels-render.js?v=20261212b"></script>
+<script src="reels-render.js?v=20261212c"></script>
 <script src="reels-zabery.js?v=20261212e"></script>
-<script src="reels.js?v=20261212g"></script>
+<script src="reels.js?v=20261212h"></script>
 <script src="plan.js?v=20261126i"></script>
 <script src="stats.js?v=20261129a"></script>
 <script src="prehled.js?v=20261125c"></script>
@@ -1971,7 +1981,7 @@
 <script src="prepis.js?v=20261125c"></script>
 <script src="promo.js?v=20261211a"></script>
 <script src="miniatury.js?v=20261125c"></script>
-<script src="profil.js?v=20261129a"></script>
+<script src="profil.js?v=20261212a"></script>
 <script src="stories.js?v=20261130i"></script>
 <script src="hudba-video.js?v=20261206a"></script>
 <script src="yt-api.js?v=20261125c"></script>
@@ -1979,6 +1989,6 @@
 <script src="yt-analytics.js?v=20261125c"></script>
 <script src="schranka.js?v=20261206b"></script>
 <script src="viral.js?v=20261202a"></script>
-<script src="shell.js?v=20261206b"></script>
+<script src="shell.js?v=20261212a"></script>
 </body>
 </html>

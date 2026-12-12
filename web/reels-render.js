@@ -486,7 +486,7 @@ async function kresliOutro(ctx, alfa, texty = null, tlacitko = "Sledovat") {
   if (r2) { ctx.font = `700 36px ${PISMO_T}`; ctx.fillStyle = "#ffc000"; ctx.fillText(r2, tx, y + 150, tw); }
   ctx.fillStyle = "#0095f6"; ctx.beginPath(); ctx.roundRect(tx, y + 188, 300, 72, 16); ctx.fill();
   ctx.fillStyle = "#fff"; ctx.font = `800 36px ${PISMO_T}`; ctx.textBaseline = "middle"; ctx.textAlign = "center";
-  ctx.fillText(tlacitko || "Sledovat", tx + 150, y + 225); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  ctx.fillText(tlacitko || "Sledovat", tx + 150, y + 225, 280); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
   ctx.restore();
 }
 

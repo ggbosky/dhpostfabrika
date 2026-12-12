@@ -700,8 +700,9 @@ const SCHEMA_CAROUSEL = {
     dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu popisku (podmět. definující věta), každá z jiného úhlu" },
     hashtagy: { type: "array", items: { type: "string" }, description: "3–5 hashtagů" },
     k_overeni: { type: "array", items: { type: "string" } },
+    manychat: { type: "object", description: "ManyChat: klíčové slovo do komentářů, odměna, text DM a 3 veřejné odpovědi", properties: { slovo: { type: "string" }, odmena: { type: "string" }, dm: { type: "string" }, verejne: { type: "array", items: { type: "string" } } }, required: ["slovo", "odmena", "dm", "verejne"] },
   },
-  required: ["cerveny", "bily", "dalsi_obalky", "titul_foto_dotaz", "slidy", "barva_nadpisu", "popisek", "dalsi_hooky", "hashtagy", "k_overeni"],
+  required: ["cerveny", "bily", "dalsi_obalky", "titul_foto_dotaz", "slidy", "barva_nadpisu", "popisek", "dalsi_hooky", "hashtagy", "k_overeni", "manychat"],
 };
 
 const SYSTEM_CAROUSEL = `Jsi redaktor Instagram účtu Deník hokeje (@denik_hokeje). Píšeš texty na příběhové carousely
@@ -894,8 +895,9 @@ async function navrhniCarousel(bezPotvrzeni = false) {
   if (!AI.maKlic()) { cAiZprava('AI pomocník potřebuje AI klíč (Claude nebo Gemini). <a href="#" data-jdi-na-ai>Nastavit klíč</a>', "chyba"); return; }
   if (bezPotvrzeni !== true && maObsah() && !confirm("Návrh od AI přepíše současné slidy. Pokračovat?")) return;
   const pocet = Number($("#cAiPocet").value) || 4;
-  const vyzva = $("#cAiVyzva")?.value ?? "sledovat";
+  const vyzva = $("#cAiVyzva")?.value ?? "manychat";
   const VYZVY = {
+    manychat: "napsat klíčové slovo do komentářů pro bonus do zpráv – nadpis „Napiš *SLOVO*.\\nDo komentářů.“, text „Pošlu ti *ODMĚNA*.\\nRovnou do *zpráv*.“ (SLOVO a ODMĚNA přesně z pole manychat)",
     sledovat: "sledovat Deník hokeje (např. nadpis „Takových příběhů.\\n*Máme stovky*.“, text „Sleduj *@denik_hokeje*.\\nKaždý den jeden.“)",
     ulozit: "uložit si carousel (např. nadpis „Ulož si *to*.\\nAť to *máš po ruce*.“, text „Další příběh už *zítra*.\\nSleduj *@denik_hokeje*.“)",
     komentovat: "napsat názor do komentářů (nadpis = konkrétní otázka k tématu, na kterou jde odpovědět jménem nebo číslem, text „Napiš to do *komentářů*.\\nNejlepší odpověď *připneme*.“)",
@@ -909,7 +911,7 @@ async function navrhniCarousel(bezPotvrzeni = false) {
   cAiZprava("AI píše texty slidů… (obvykle 5–15 s)");
   try {
     const r = await AI.gemini({
-      system: `${SYSTEM_CAROUSEL}\nPOPISEK POD CAROUSEL:\n${AI.COPY}\n\n${AI.stylDoPromptu()}\n\n${AI.PRAVIDLA}\n- Dnešní datum: ${AI.dnes()}.`,
+      system: `${SYSTEM_CAROUSEL}\nPOPISEK POD CAROUSEL:\n${AI.COPY}\n\n${window.DHManyChat?.PRAVIDLA_MC || ""}\n\n${AI.stylDoPromptu()}\n\n${AI.PRAVIDLA}\n- Dnešní datum: ${AI.dnes()}.`,
       zadani: `TÉMA A PODKLADY OD REDAKTORA:\n${zadani}\n\nVytvoř titulní slide a přesně ${pocet} dalších slidů${pravidloVyzvy ? " + 1 závěrečný slide s výzvou" : ""}.${pravidloVyzvy}`,
       schema: SCHEMA_CAROUSEL,
     });
@@ -923,7 +925,15 @@ async function navrhniCarousel(bezPotvrzeni = false) {
     vybrany = 0;
     const tagy = window.DHAI.cisteHashtagy(r.hashtagy);
     const zdrojeRadek = zdrojeNavrhu.length ? `ℹ️ Zdroj: ${zdrojeNavrhu.map((z) => z.titulek).join(", ")}` : "";
-    $("#cPopisek").value = [r.popisek || "", zdrojeRadek, tagy.join(" ")].map((x) => x.trim()).filter(Boolean).join("\n\n");
+    const MC = window.DHManyChat;
+    const mc = r.manychat?.slovo && MC ? MC.uloz({ ...r.manychat, tema: zadani.split(/\n/)[0].slice(0, 120) }, "carousel") : null;
+    const popisek = mc ? MC.vlozVyzvu(r.popisek || "", mc) : (r.popisek || "");
+    $("#cPopisek").value = [popisek, zdrojeRadek, tagy.join(" ")].map((x) => x.trim()).filter(Boolean).join("\n\n");
+    if (mc) {
+      let box = document.querySelector('.mc-misto[data-pro="cPopisek"]');
+      if (!box) { box = document.createElement("div"); box.className = "mc-misto"; box.dataset.pro = "cPopisek"; const ta = $("#cPopisek"); (ta.nextElementSibling?.classList.contains("text-nastroje") ? ta.nextElementSibling : ta).insertAdjacentElement("afterend", box); }
+      box.innerHTML = MC.boxHtml(mc);
+    }
     prepocitejPopisek();
     AI.nabidniHooky("#cPopisek", [(r.popisek || "").split(/\n/)[0], ...(r.dalsi_hooky || [])]);
     vykresliSeznam();
