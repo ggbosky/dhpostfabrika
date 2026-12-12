@@ -471,6 +471,11 @@ const MAX_DALSICH = 3;
 
 const STAV_LIC = { volna: ["ok", "✅ volná licence"], prava: ["ok", "✅ práva potvrzena"], neovereno: ["warn", "⚠️ práva neověřena"], chranena: ["err", "🔒 jen se svolením"], "cc-yt": ["ok", "ⓒ CC BY – lze použít s kreditem"] };
 
+const nactiVolbu = (k) => { try { return localStorage.getItem(k) === "1"; } catch { return false; } };
+const ulozVolbu = (k, ano) => { try { if (ano) localStorage.setItem(k, "1"); else localStorage.removeItem(k); } catch { /* nic */ } };
+// jde rovnou do střihu: volná licence k načtení (Commons…), nebo CC BY video z YouTube (stáhne runner)
+const jdeStahnout = (v) => v.lze?.pouzit && (v.lze.stahnout === true || (v.zdroj === "youtube" && v.licence?.stav === "cc-yt"));
+
 function kartaVysledku(v, i) {
   // starší uložené výsledky z YouTube/webu: stažený soubor jde vložit ručně
   if ((v.zdroj === "youtube" || v.zdroj === "web") && !v.lze.stahnout) v.lze = { ...v.lze, stahnout: "rucne" };
@@ -517,7 +522,11 @@ function vykresliZabery() {
     const navic = (s.extra || []).length;
     const vys = p.vysledky[s.id] || [];
     const web = (p.webVysledky || []).filter((w) => w.scena === si);
-    const html = [...vys, ...web].slice(0, 12).map((v) => { vysledkyIndex.push({ scena: si, v }); return kartaVysledku(v, vysledkyIndex.length - 1); }).join("");
+    const jenStahnout = nactiVolbu("dhpf_jen_stahnout");
+    const vse = [...vys, ...web];
+    const zobrazit = jenStahnout ? vse.filter(jdeStahnout) : vse;
+    const skryto = vse.length - zobrazit.length;
+    const html = (zobrazit.length ? "" : (skryto ? `<p class="muted" style="font-size:13px">K téhle scéně není žádné video ke stažení (${skryto} jen k náhledu skryto). Zkus 🔎 Hledat s jinými slovy, nebo vypni „Jen videa ke stažení“.</p>` : "")) + zobrazit.slice(0, 12).map((v) => { vysledkyIndex.push({ scena: si, v }); return kartaVysledku(v, vysledkyIndex.length - 1); }).join("");
     return `<div class="r-scena-zabery">
       <div class="slide-hlava"><b>Scéna ${si + 1}</b><span class="radek">${k ? `<span class="r-prirazeno">✔ ${esc(k.nazev)}${navic ? ` + ${navic} ${navic === 1 ? "střih" : "střihy"}` : ""}</span>` : '<span class="bez-zdroje">bez záběru</span>'}${navic ? `<button type="button" class="btn small ghost" data-r-bezstrihu="${si}" title="Odebrat další střihy">✕ střihy</button>` : ""}<button type="button" class="btn small ghost" data-r-hledat="${si}">🔎 Hledat</button></span></div>
       <p class="muted" style="margin:0 0 6px">🎬 ${esc(s.zaber || "")} <span class="muted">— „${esc(s.text.replace(/\*/g, "").slice(0, 90))}…“</span></p>
@@ -645,7 +654,11 @@ async function nactiZYouTube(idx, tlacitko) {
     zprava("#rZaberyZprava", "Pro načítání z YouTube je potřeba jednorázové nastavení (GitHub token + runner na počítači) – návod je v kroku <b>Zdroje záběrů a klíče</b>.", "varovani");
     return;
   }
-  if (!confirm(`„${v.nazev}“\nKanál: ${v.licence?.autor || "?"}\n\nPotvrzuješ, že video použiješ podle licence CC BY, v popisku uvedeš autora a za použití odpovídáš ty?`)) return;
+  if (!nactiVolbu("dhpf_odpovednost")) {
+    if (!confirm(`„${v.nazev}“\nKanál: ${v.licence?.autor || "?"}\n\nPotvrzuješ, že stažená videa použiješ podle licence CC BY, v popisku uvedeš autora a za použití odpovídáš ty?\n\n(Potvrzení si aplikace zapamatuje.)`)) return;
+    ulozVolbu("dhpf_odpovednost", true);
+    if ($("#rOdpovednost")) $("#rOdpovednost").checked = true;
+  }
   let od = 0, delka = 0;
   if (!v.delka || v.delka > 600) {
     const navrh = v.casy?.[0]?.cas || "0:00";
@@ -1535,6 +1548,14 @@ function init() {
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drop"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("drop"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("drop"); if (p) importuj([...e.dataTransfer.files]); });
+  if ($("#rJenStahnout")) {
+    $("#rJenStahnout").checked = nactiVolbu("dhpf_jen_stahnout");
+    $("#rJenStahnout").addEventListener("change", (e) => { ulozVolbu("dhpf_jen_stahnout", e.target.checked); if (p?.sceny) vykresliZabery(); });
+  }
+  if ($("#rOdpovednost")) {
+    $("#rOdpovednost").checked = nactiVolbu("dhpf_odpovednost");
+    $("#rOdpovednost").addEventListener("change", (e) => ulozVolbu("dhpf_odpovednost", e.target.checked));
+  }
   $("#rGhUlozit")?.addEventListener("click", () => {
     const v = $("#rGhToken").value.trim();
     try { if (v && !v.startsWith("••")) localStorage.setItem(Z.GH_KLIC, v); if (!v) localStorage.removeItem(Z.GH_KLIC); } catch { /* nic */ }
