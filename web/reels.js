@@ -472,6 +472,8 @@ const MAX_DALSICH = 3;
 const STAV_LIC = { volna: ["ok", "✅ volná licence"], prava: ["ok", "✅ práva potvrzena"], neovereno: ["warn", "⚠️ práva neověřena"], chranena: ["err", "🔒 jen se svolením"], "cc-yt": ["ok", "ⓒ CC BY – lze použít s kreditem"] };
 
 function kartaVysledku(v, i) {
+  // starší uložené výsledky z YouTube/webu: stažený soubor jde vložit ručně
+  if ((v.zdroj === "youtube" || v.zdroj === "web") && !v.lze.stahnout) v.lze = { ...v.lze, stahnout: "rucne" };
   const [tr, lic] = STAV_LIC[v.licence?.stav] || STAV_LIC.neovereno;
   return `<div class="r-vysledek">
     <div class="r-nahledovka">${v.nahled ? `<img src="${esc(v.nahled)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "<span>bez náhledu</span>"}${v.delka ? `<em>${delkaText(v.delka)}</em>` : ""}</div>
@@ -485,7 +487,7 @@ function kartaVysledku(v, i) {
         <a class="btn small ghost" href="${esc(v.stranka)}" target="_blank" rel="noopener">Zdroj ↗</a>
         ${v.lze.pouzit && v.lze.stahnout === true ? `<button type="button" class="btn small" data-r-pouzit="${i}">Použít</button><button type="button" class="btn small ghost" data-r-dalsi="${i}" title="Přidat jako další rychlý střih ve scéně">➕ Střih</button>` : ""}
         ${v.zdroj === "youtube" && v.licence?.stav === "cc-yt" ? `<button type="button" class="btn small ghost" data-r-ytdlp="${i}" title="Příkaz pro yt-dlp na počítači">📋 Příkaz ke stažení</button>` : ""}
-        ${v.lze.stahnout === "rucne" ? `<button type="button" class="btn small${v.lze.pouzit ? "" : " ghost"}" data-r-soubor="${i}" title="Máš video stažené? Nahraj ho sem a vloží se do scény i s kreditem.">📥 Vložit stažený soubor</button>` : ""}
+        ${v.lze.stahnout === "rucne" ? `<button type="button" class="btn small${v.lze.pouzit ? "" : " ghost"}" data-r-soubor="${i}" title="Máš video stažené? Nahraj ho sem a vloží se do scény i s kreditem.">📥 ${v.lze.pouzit ? "Vložit stažený soubor" : "Použít (mám svolení)"}</button>` : ""}
       </span>
     </div></div>`;
 }
@@ -614,7 +616,7 @@ function vlozStazeny(idx) {
   let svoleni = false;
   if (v.licence?.stav !== "cc-yt" && v.licence?.stav !== "volna") {
     svoleni = confirm(`„${v.nazev}“ má standardní licenci (${v.licence?.autor || "autor"}).\n\nVložit ho smíš, jen když je video tvoje, nebo máš svolení autora (stačí odpověď na e-mail/DM).\n\nMáš svolení?`);
-    if (!svoleni) { zprava("#rZaberyZprava", "Bez svolení autora video nevkládám. Napiš autorovi kanálu – na YouTube bývá kontakt v sekci „Informace“. Nebo hledej videa s ⓒ CC BY.", "varovani"); return; }
+    if (!svoleni) { zprava("#rZaberyZprava", "Bez svolení autora video nevkládám. Napiš autorovi kanálu (kontakt bývá na YouTube v sekci „Informace“) – a rovnou ho popros o původní soubor, bude v lepší kvalitě. Nebo vyber video s ⓒ CC BY.", "varovani"); return; }
   }
   const vstup = Object.assign(document.createElement("input"), { type: "file", accept: "video/*,.mp4,.webm,.mov,.m4v" });
   vstup.onchange = async () => {

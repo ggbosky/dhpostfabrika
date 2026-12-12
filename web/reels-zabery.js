@@ -207,7 +207,7 @@ async function hledejWebBezKlice(projekt, jazyky) {
         nahled: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : "",
         delka: null, jazyk: "", rok: "", tema: x.tema,
         licence: { stav: "neovereno", nazev: "práva neověřena – jen ke sledování", autor: "", odkaz: x.url },
-        lze: { sledovat: true, stahnout: false, pouzit: false }, casy: [],
+        lze: { sledovat: true, stahnout: "rucne", pouzit: false }, casy: [],
       });
     }
   }
@@ -264,7 +264,7 @@ Odpověz POUZE řádky JSON Lines, jedno video na řádek:
       jazyk: x.jazyk || "",
       rok: "",
       licence: { stav: "neovereno", nazev: "práva neověřena – jen ke sledování", autor: yt?.author_name || "", odkaz: x.url },
-      lze: { sledovat: true, stahnout: false, pouzit: false },
+      lze: { sledovat: true, stahnout: "rucne", pouzit: false },
       casy: x.cas ? [{ cas: x.cas, popis: x.popis || "" }] : [],
       odAI: !yt,
     });
