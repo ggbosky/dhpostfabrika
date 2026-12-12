@@ -469,7 +469,7 @@ const zabery = (s) => R.zaberySceny(s);
 const pouziteKlipy = () => new Set(p.sceny.flatMap((s) => zabery(s).map((z) => z.klipId)));
 const MAX_DALSICH = 3;
 
-const STAV_LIC = { volna: ["ok", "✅ volná licence"], prava: ["ok", "✅ práva potvrzena"], neovereno: ["warn", "⚠️ práva neověřena"], chranena: ["err", "⛔ chráněno"], "cc-yt": ["warn", "ⓒ CC na YouTube"] };
+const STAV_LIC = { volna: ["ok", "✅ volná licence"], prava: ["ok", "✅ práva potvrzena"], neovereno: ["warn", "⚠️ práva neověřena"], chranena: ["err", "🔒 jen se svolením"], "cc-yt": ["ok", "ⓒ CC BY – lze použít s kreditem"] };
 
 function kartaVysledku(v, i) {
   const [tr, lic] = STAV_LIC[v.licence?.stav] || STAV_LIC.neovereno;
@@ -484,6 +484,8 @@ function kartaVysledku(v, i) {
         ${v.url || v.embed ? `<button type="button" class="btn small ghost" data-r-nahled="${i}">▶ Náhled</button>` : ""}
         <a class="btn small ghost" href="${esc(v.stranka)}" target="_blank" rel="noopener">Zdroj ↗</a>
         ${v.lze.pouzit && v.lze.stahnout === true ? `<button type="button" class="btn small" data-r-pouzit="${i}">Použít</button><button type="button" class="btn small ghost" data-r-dalsi="${i}" title="Přidat jako další rychlý střih ve scéně">➕ Střih</button>` : ""}
+        ${v.zdroj === "youtube" && v.licence?.stav === "cc-yt" ? `<button type="button" class="btn small ghost" data-r-ytdlp="${i}" title="Příkaz pro yt-dlp na počítači">📋 Příkaz ke stažení</button>` : ""}
+        ${v.lze.stahnout === "rucne" ? `<button type="button" class="btn small${v.lze.pouzit ? "" : " ghost"}" data-r-soubor="${i}" title="Máš video stažené? Nahraj ho sem a vloží se do scény i s kreditem.">📥 Vložit stažený soubor</button>` : ""}
       </span>
     </div></div>`;
 }
@@ -501,7 +503,7 @@ function vykresliZabery() {
       <div class="r-vinfo"><b>${esc(k.nazev)}</b>
         <small class="muted">${k.zdroj === "import" ? "vlastní import" : esc(k.zdroj)} · ${k.typ === "foto" ? "📷 fotka (doplněk)" : "🎞️ video"}${k.puvod ? ` · <a href="${esc(k.puvod)}" target="_blank" rel="noopener">zdroj</a>` : ""}</small>
         <span class="r-stitky"><i class="${tr}" title="${esc(k.licence?.nazev)}">${lic}</i></span>
-        ${k.zdroj === "import" ? `<label class="check"><input type="checkbox" data-r-prava="${k.id}" ${k.licence.stav === "prava" ? "checked" : ""}> Mám práva tento záběr použít a zveřejnit</label>
+        ${k.zdroj === "import" && k.licence?.stav !== "cc-yt" ? `<label class="check"><input type="checkbox" data-r-prava="${k.id}" ${k.licence.stav === "prava" ? "checked" : ""}> Mám práva tento záběr použít a zveřejnit</label>
         <input data-r-puvod="${k.id}" value="${esc(k.puvod || "")}" placeholder="Odkud záběr je (licence / smlouva / odkaz)">` : ""}
         <span class="radek"><button type="button" class="btn small ghost" data-r-smazklip="${k.id}">Odebrat</button></span>
       </div></div>`;
@@ -555,7 +557,7 @@ async function hledatWeb() {
     const { vysledky } = await Z.hledejWebAI(p, p.jazyky);
     p.webVysledky = vysledky.map((v) => ({ ...v, relevance: p.sceny[v.scena] ? Z.relevance(v, p.sceny[v.scena], p) : 50 }));
     vykresliZabery(); ulozPozdeji();
-    zprava("#rZaberyZprava", vysledky.length ? `Web: ${vysledky.length} odkazů k tématu. Jsou jen ke sledování – kde máš práva, stáhni video a importuj.` : "Na webu jsem k těmhle scénám nenašel nic, co by opravdu sedělo k tématu. Zkus upřesnit dotazy scén (jméno, rok, zápas).", vysledky.length ? "ok" : "varovani");
+    zprava("#rZaberyZprava", vysledky.length ? `Web: ${vysledky.length} odkazů k tématu. Jsou jen ke sledování – kde máš práva, stáhni video a importuj.` : (window.DHHledani?.posledniWebChyba?.text ? `Hledání na webu teď nejde: ${esc(window.DHHledani.posledniWebChyba.text)}` : "Na webu jsem k těmhle scénám nenašel nic, co by opravdu sedělo k tématu. Zkus upřesnit dotazy scén (jméno, rok, zápas)."), vysledky.length ? "ok" : "varovani");
   } catch (e) { zprava("#rZaberyZprava", esc(e.message), "chyba"); }
   finally { b.disabled = false; }
 }
@@ -604,6 +606,36 @@ async function pouzitVysledek(idx, jakoDalsi = false) {
     vykresliZabery(); vykresliStrih(); ulozPozdeji(); obnovNahled();
     zprava("#rZaberyZprava", `Záběr „${esc(k.nazev)}“ je ve scéně ${scena + 1}.`, "ok");
   } catch (e) { zprava("#rZaberyZprava", esc(e.message), "chyba"); }
+}
+
+// Video stažené mimo aplikaci (CC z YouTube, nebo se svolením autora) → do scény i s licencí a kreditem.
+function vlozStazeny(idx) {
+  const { scena, v } = vysledkyIndex[idx];
+  let svoleni = false;
+  if (v.licence?.stav !== "cc-yt" && v.licence?.stav !== "volna") {
+    svoleni = confirm(`„${v.nazev}“ má standardní licenci (${v.licence?.autor || "autor"}).\n\nVložit ho smíš, jen když je video tvoje, nebo máš svolení autora (stačí odpověď na e-mail/DM).\n\nMáš svolení?`);
+    if (!svoleni) { zprava("#rZaberyZprava", "Bez svolení autora video nevkládám. Napiš autorovi kanálu – na YouTube bývá kontakt v sekci „Informace“. Nebo hledej videa s ⓒ CC BY.", "varovani"); return; }
+  }
+  const vstup = Object.assign(document.createElement("input"), { type: "file", accept: "video/*,.mp4,.webm,.mov,.m4v" });
+  vstup.onchange = async () => {
+    const f = vstup.files?.[0];
+    if (!f) return;
+    zprava("#rZaberyZprava", `Vkládám „${esc(f.name)}“…`);
+    try {
+      const k = await Z.importujKVysledku(p, f, v, { svoleni });
+      if (!p.sceny[scena].klip) priradKlip(scena, k.id); else if (!pridejStrih(scena, k.id)) priradKlip(scena, k.id);
+      vykresliZabery(); vykresliStrih(); ulozPozdeji(); obnovNahled();
+      zprava("#rZaberyZprava", `Video „${esc(k.nazev)}“ je ve scéně ${scena + 1}. Kredit (${esc(k.licence.autor || "autor")}) se přidá do popisku.`, "ok");
+    } catch (e) { zprava("#rZaberyZprava", esc(e.message), "chyba"); }
+  };
+  vstup.click();
+}
+
+async function prikazYtdlp(idx) {
+  const { v } = vysledkyIndex[idx];
+  const prikaz = `yt-dlp -f "bv*[ext=mp4][height<=1080]+ba[ext=m4a]/b[ext=mp4]" -o "%(title)s.%(ext)s" "${v.stranka}"`;
+  try { await navigator.clipboard.writeText(prikaz); } catch { prompt("Zkopíruj příkaz:", prikaz); }
+  zprava("#rZaberyZprava", `Příkaz zkopírován. Spusť ho na počítači s <a href="https://github.com/yt-dlp/yt-dlp#installation" target="_blank" rel="noopener">yt-dlp</a>, pak tu dej „📥 Vložit stažený soubor“. Video je CC BY – v popisku nech kredit autora (${esc(v.licence?.autor || "")}).`, "ok");
 }
 
 // Poskládá scény: hlavní záběr + ve fire stylu další rychlé střihy (video má přednost, pak fotky).
@@ -1287,8 +1319,8 @@ function zdrojeText() {
 }
 
 function popisekSKredity() {
-  const pouzite = [...pouziteKlipy()].map((id) => p.klipy[id]).filter((k) => k && k.licence?.stav === "volna");
-  const kredity = pouzite.length ? `📹 Záběry a fotky: ${pouzite.map((k) => `${k.licence.autor || k.nazev} (${k.licence.nazev})`).join(", ")}` : "";
+  const pouzite = [...pouziteKlipy()].map((id) => p.klipy[id]).filter((k) => k && (["volna", "cc-yt"].includes(k.licence?.stav) || (k.licence?.stav === "prava" && k.licence?.autor)));
+  const kredity = pouzite.length ? `📹 Záběry a fotky: ${pouzite.map((k) => `${k.licence.autor || k.nazev} (${k.licence.stav === "prava" ? "se svolením" : k.licence.nazev}${k.licence.stav === "cc-yt" && k.puvod ? `, ${k.puvod}` : ""})`).join(", ")}` : "";
   const t = $("#rPopisekReel").value.trim();
   return [t, kredity].filter(Boolean).join("\n\n");
 }
@@ -1388,6 +1420,8 @@ function init() {
     if (d.rBezstrihu !== undefined) { p.sceny[+d.rBezstrihu].extra = []; vykresliZabery(); vykresliStrih(); ulozPozdeji(); obnovNahled(); return; }
     if (d.rSmazstrih) { const [si, j] = d.rSmazstrih.split(":").map(Number); p.sceny[si].extra.splice(j, 1); vykresliZabery(); vykresliStrih(); ulozPozdeji(); obnovNahled(R.casovaOsa(p).segmenty[si]?.od + 0.3); return; }
     if (d.rNahled !== undefined) return nahledVysledku(+d.rNahled);
+    if (d.rSoubor !== undefined) return vlozStazeny(+d.rSoubor);
+    if (d.rYtdlp !== undefined) return prikazYtdlp(+d.rYtdlp);
     if (d.rSmazklip) {
       if (pouziteKlipy().has(d.rSmazklip) && !confirm("Záběr je použitý ve scéně. Odebrat?")) return;
       p.sceny.forEach((s) => {

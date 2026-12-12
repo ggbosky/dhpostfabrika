@@ -152,9 +152,9 @@ async function hledejYouTube(dotaz, jazyk = "en", pocet = 8) {
       jazyk: x.snippet.defaultAudioLanguage || x.snippet.defaultLanguage || jazyk,
       rok: (x.snippet.publishedAt || "").slice(0, 4),
       licence: cc
-        ? { stav: "cc-yt", nazev: "Creative Commons (YouTube) – stažení jen se svolením / ručně", autor: x.snippet.channelTitle, odkaz: `https://www.youtube.com/watch?v=${x.id}` }
-        : { stav: "chranena", nazev: "Standardní licence YouTube – bez svolení nelze použít", autor: x.snippet.channelTitle, odkaz: `https://www.youtube.com/watch?v=${x.id}` },
-      lze: { sledovat: x.status?.embeddable !== false, stahnout: false, pouzit: false },
+        ? { stav: "cc-yt", nazev: "Creative Commons BY (YouTube) – lze použít, v popisku uveď autora. U záznamů z TV ověř, že kanál je opravdu vlastník.", autor: x.snippet.channelTitle, odkaz: `https://www.youtube.com/watch?v=${x.id}` }
+        : { stav: "chranena", nazev: "Standardní licence YouTube – použít jen se svolením autora", autor: x.snippet.channelTitle, odkaz: `https://www.youtube.com/watch?v=${x.id}` },
+      lze: { sledovat: x.status?.embeddable !== false, stahnout: "rucne", pouzit: cc },
       casy: casyZPopisu(x.snippet.description),
     };
   });
@@ -164,8 +164,12 @@ async function hledejYouTube(dotaz, jazyk = "en", pocet = 8) {
 async function hledejYouTubeBezKlice(dotaz, jazyk = "en", pocet = 8, kontext = "") {
   const H = window.DHHledani;
   if (!H) return null;
-  const nalez = await H.hledejYouTube(dotaz, { pocet, kontext, jazyk });
-  return nalez.map((x) => ({
+  // nejdřív videa s licencí Creative Commons (ta se smí použít s uvedením autora), pak ostatní jen k náhledu
+  let cc = [];
+  try { cc = await H.hledejYouTube(dotaz, { pocet: 4, kontext, jazyk, cc: true }); } catch (e) { console.warn("YouTube CC:", e?.message); }
+  const bezne = await H.hledejYouTube(dotaz, { pocet, kontext, jazyk });
+  const videne = new Set();
+  return [...cc, ...bezne].filter((x) => !videne.has(x.id) && videne.add(x.id)).slice(0, pocet + 2).map((x) => ({
     zdroj: "youtube", platforma: `YouTube · ${x.kanal}`,
     id: `youtube:${x.id}`,
     nazev: x.titulek,
@@ -174,8 +178,10 @@ async function hledejYouTubeBezKlice(dotaz, jazyk = "en", pocet = 8, kontext = "
     delka: x.delka, jazyk,
     rok: (`${x.titulek} ${x.popis}`.match(/\b(19[2-9]\d|20[0-2]\d)\b/) || [""])[0],
     tema: x.tema,
-    licence: { stav: "chranena", nazev: "YouTube – licence neověřena, bez svolení nelze použít (jen náhled/odkaz)", autor: x.kanal, odkaz: x.url },
-    lze: { sledovat: true, stahnout: false, pouzit: false },
+    licence: x.cc
+      ? { stav: "cc-yt", nazev: "Creative Commons BY (YouTube) – lze použít, v popisku uveď autora. Licenci nastavil kanál: u záznamů z TV (ČT, NHL…) ověř, že kanál je opravdu vlastník.", autor: x.kanal, odkaz: x.url }
+      : { stav: "chranena", nazev: "Standardní licence YouTube – použít jen se svolením autora (ověřený/neověřený kanál na tom nic nemění)", autor: x.kanal, odkaz: x.url },
+    lze: { sledovat: true, stahnout: "rucne", pouzit: !!x.cc },
     casy: casyZPopisu(x.popis),
   }));
 }
@@ -387,6 +393,19 @@ async function importujSoubor(projekt, soubor) {
   return projekt.klipy[id];
 }
 
+// Stažený soubor k výsledku (např. CC video z YouTube) → klip v knihovně s licencí a autorem z výsledku.
+async function importujKVysledku(projekt, soubor, v, { svoleni = false } = {}) {
+  const k = await importujSoubor(projekt, soubor);
+  k.nazev = v.nazev || k.nazev;
+  k.vysledekId = v.id;
+  k.puvod = v.stranka || "";
+  k.licence = v.licence?.stav === "cc-yt"
+    ? { stav: "cc-yt", nazev: "CC BY (YouTube)", autor: v.licence.autor || "", odkaz: v.stranka }
+    : svoleni ? { stav: "prava", nazev: "svolení autora potvrzeno", autor: v.licence?.autor || "", odkaz: v.stranka }
+    : { ...v.licence, odkaz: v.stranka };
+  return k;
+}
+
 // Výsledek z Commons → klip v knihovně (ověří, že jde načíst do střihu).
 async function pridejZVysledku(projekt, v) {
   const existuje = Object.values(projekt.klipy).find((k) => k.vysledekId === v.id);
@@ -414,5 +433,5 @@ async function pridejZVysledku(projekt, v) {
   return projekt.klipy[id];
 }
 
-window.DHReelsZabery = { hledejYouTubeBezKlice, hledejWebBezKlice, hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
+window.DHReelsZabery = { importujKVysledku, hledejYouTubeBezKlice, hledejWebBezKlice, hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
 })();

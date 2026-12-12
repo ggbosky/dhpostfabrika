@@ -36,6 +36,11 @@ function ctecka(url, { html = false, limit = 20000 } = {}) {
       }
       clearTimeout(t);
       if (r.status === 429 && !pokus) { await pauza(8000); continue; }
+      if (r.status === 401 || r.status === 403 || r.status === 451) {
+        const t = await r.text().catch(() => "");
+        if (/anonymous|reputation|Authenticat/i.test(t)) throw new Error("čtečka teď dočasně blokuje dotazy z této sítě – zkus to za pár minut (nebo přes jinou wifi/data)");
+        if (/AbuseAlleviation|blocked/i.test(t)) throw new Error("tenhle web anonymní čtení blokuje");
+      }
       if (!r.ok) throw new Error(`čtečka odpověděla ${r.status}`);
       const text = await r.text();
       cache.set(k, { cas: Date.now(), text });
@@ -76,19 +81,19 @@ function sedi(k, slova) {
   if (/[^aeiouy]e[klcnr]$/.test(k) && k.length >= 5) kmeny.push(k.slice(0, -2) + k.slice(-1)); // Hašek → Hašk-a, Holeček → Holečk-a
   return slova.some((w) => w === k || kmeny.some((z) => w.length >= z.length && w.startsWith(z) && Math.abs(w.length - k.length) <= 3 && (w.length > 3 || w === k)));
 }
-const slovaZ = (t) => norm(t).replace(/'(\d{2})\b/g, " 19$1 ").split(/[^a-z0-9]+/).filter(Boolean);
+const slovaZ = (t) => norm(t).replace(/'(\d{2})\b/g, " 19$1 ").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 // Podstatná slova dotazu: jména (velké písmeno), roky a čísla jsou „silná“, ostatní „slabá“.
 function kotvy(dotaz) {
   const silne = [], slabe = [], osoby = [];
   const surove = String(dotaz || "").replace(/["„“”()[\],.:;!?–—-]/g, " ").split(/\s+/).filter(Boolean);
   surove.forEach((s, i) => {
-    const k = norm(s).replace(/[^a-z0-9]/g, "");
+    const k = norm(s).replace(/[^\p{L}\p{N}]/gu, "");
     if (k.length < 3 && !/^\d{2,}$/.test(k)) return;
     if (STOP.has(k)) return;
     const jmeno = /^\p{Lu}/u.test(s) && !(i === 0 && STOP.has(k));
     const dalsi = surove[i + 1];
-    if (jmeno && KRESTNI.has(k) && dalsi && /^\p{Lu}/u.test(dalsi)) osoby.push(norm(dalsi).replace(/[^a-z0-9]/g, ""));
+    if (jmeno && KRESTNI.has(k) && dalsi && /^\p{Lu}/u.test(dalsi)) osoby.push(norm(dalsi).replace(/[^\p{L}\p{N}]/gu, ""));
     if (/^\d{2,4}$/.test(k) || (jmeno && !OBECNE.test(k))) { if (!silne.includes(k)) silne.push(k); }
     else if (!OBECNE.test(k) && !slabe.includes(k)) slabe.push(k);
   });
@@ -233,11 +238,12 @@ function parseYouTube(html) {
   return out;
 }
 
-async function hledejYouTube(dotaz, { pocet = 8, kontext = "", prah = PRAH, jazyk = "" } = {}) {
-  const p = new URLSearchParams({ search_query: String(dotaz).trim(), sp: "EgIQAQ==" }); // jen videa
+// cc: true = jen videa, u kterých kanál nastavil licenci Creative Commons BY (filtr YouTube „Creative Commons“)
+async function hledejYouTube(dotaz, { pocet = 8, kontext = "", prah = PRAH, jazyk = "", cc = false } = {}) {
+  const p = new URLSearchParams({ search_query: String(dotaz).trim(), sp: cc ? "EgQQATAB" : "EgIQAQ==" }); // jen videa (+ CC)
   if (jazyk) p.set("hl", jazyk);
   const html = await ctecka(`https://www.youtube.com/results?${p}`, { html: true, limit: 25000 });
-  const vse = parseYouTube(html).filter((v) => !v.zive && (!v.delka || v.delka >= 15));
+  const vse = parseYouTube(html).filter((v) => !v.zive && (!v.delka || v.delka >= 15)).map((v) => ({ ...v, cc }));
   return seradPodleTematu(vse, dotaz, { kontext, prah, text: (v) => `${v.titulek} ${v.popis} ${v.kanal}` }).slice(0, pocet);
 }
 

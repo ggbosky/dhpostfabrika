@@ -881,7 +881,7 @@ async function kontrola(p) {
   else if (pouziti.length) pridej("ok", "Žádný úsek videa se neopakuje.");
 
   // 3) práva
-  const bezPrav = [...new Set(pouziti.map((u) => u.klip))].map((id) => p.klipy[id]).filter((k) => k && !["volna", "prava"].includes(k.licence?.stav));
+  const bezPrav = [...new Set(pouziti.map((u) => u.klip))].map((id) => p.klipy[id]).filter((k) => k && !["volna", "prava", "cc-yt"].includes(k.licence?.stav));
   if (bezPrav.length) pridej("chyba", `Chybí potvrzení práv u ${bezPrav.length} záběrů: ${bezPrav.map((k) => `„${k.nazev}“`).join(", ")}. Potvrď je v knihovně záběrů (nebo tlačítkem níže), jinak je jejich použití na tvou odpovědnost.`, false, { prava: bezPrav.map((k) => k.id) });
   else if (pouziti.length) pridej("ok", "Všechny záběry mají volnou licenci nebo potvrzená práva.");
 
