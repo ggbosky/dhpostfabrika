@@ -1333,7 +1333,7 @@ document.addEventListener("click", (e) => {
   obnovKontrolu();
 });
 
-async function obnovKontrolu() {
+async function obnovKontrolu({ bezZpravy = false } = {}) {
   if (!p) return null;
   const k = await R.kontrola(p);
   const ikona = { ok: "✅", varovani: "⚠️", chyba: "⛔" };
@@ -1342,7 +1342,7 @@ async function obnovKontrolu() {
   const tl = $("#rRender");
   tl.disabled = tvrde.length > 0;
   tl.textContent = k.ok ? "🎬 Vyrenderovat MP4" : "⚠️ Vyrenderovat i tak";
-  zprava("#rRenderZprava", k.ok ? "Kontrola prošla – můžeš renderovat."
+  if (!bezZpravy) zprava("#rRenderZprava", k.ok ? "Kontrola prošla – můžeš renderovat."
     : tvrde.length ? "Export teď nejde: body označené ⛔ výše (práva k záběrům / chybějící scény / formát) se musí vyřešit."
       : "Kontrola našla problémy (⛔). Můžeš je opravit, nebo kliknout na <b>⚠️ Vyrenderovat i tak</b> – video se vytvoří i s nimi.", k.ok ? "ok" : tvrde.length ? "chyba" : "varovani");
   $("#rQcSouhrn").innerHTML = k.body.filter((b) => b.stav !== "ok").length ? `${k.body.filter((b) => b.stav === "chyba").length} ⛔ · ${k.body.filter((b) => b.stav === "varovani").length} ⚠️` : "✅ připraveno";
@@ -1383,8 +1383,12 @@ async function vyrenderuj() {
     zprava("#rRenderZprava", `Hotovo za ${Math.round((Date.now() - start) / 1000)} s. Reel je uložený i v historii.`, "ok");
     $("#rObalka")?.addEventListener("click", stahniObalku);
     vykresliHistorii();
-  } catch (e) { zprava("#rRenderZprava", esc(e.message), "chyba"); }
-  finally { $("#rZrusit").hidden = true; $("#rPrubeh").hidden = true; await obnovKontrolu(); }
+  } catch (e) {
+    console.error("Render selhal:", e);
+    zprava("#rRenderZprava", `⛔ Render se nepovedl: ${esc(e?.message || String(e))}`, "chyba");
+    $("#rRenderZprava").scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  finally { $("#rZrusit").hidden = true; $("#rPrubeh").hidden = true; await obnovKontrolu({ bezZpravy: true }).catch(() => {}); }
 }
 
 async function stahniObalku() {

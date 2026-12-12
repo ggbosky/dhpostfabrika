@@ -7,7 +7,7 @@ const W = 1080, H = 1920, FPS = 30;
 const U = () => window.DHReelsUloziste;
 const A = () => window.DHReelsHlas;
 const G = () => window.DHG;
-const MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js";
+const MUXER_URLS = ["https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js", "https://unpkg.com/mp4-muxer@5.2.2/build/mp4-muxer.js"];
 const SLOV_ZA_SEKUNDU = 1.75; // naměřené tempo hlasu Piper (Jirka) včetně pauz – odhad, než je hlas vygenerovaný
 const MIN_SEGMENTU = { 20: 4, 30: 5, 45: 6, 60: 7, 90: 9 };
 const OUTRO_S = 1.6; // závěrečná výzva: krátký pruh přes běžící video (ne černá karta – lidi u ní odcházejí a rozbije smyčku)
@@ -716,16 +716,24 @@ class Nahled {
 // ---------------------------------------------------------------- formát --
 
 let muxerSlib = null;
+function nactiSkript(url) {
+  return new Promise((ok, chyba) => {
+    const sc = document.createElement("script");
+    sc.src = url;
+    sc.onload = () => ok(); sc.onerror = () => { sc.remove(); chyba(new Error(url)); };
+    document.head.appendChild(sc);
+  });
+}
 function nactiMuxer() {
   if (window.Mp4Muxer) return Promise.resolve(window.Mp4Muxer);
   if (!muxerSlib) {
-    muxerSlib = new Promise((ok, chyba) => {
-      const sc = document.createElement("script");
-      sc.src = MUXER_URL;
-      sc.onload = () => ok(window.Mp4Muxer);
-      sc.onerror = () => { muxerSlib = null; chyba(new Error("Nepodařilo se načíst knihovnu pro MP4 (jsi online?).")); };
-      document.head.appendChild(sc);
-    });
+    muxerSlib = (async () => {
+      for (const url of MUXER_URLS) {
+        try { await nactiSkript(url); if (window.Mp4Muxer) return window.Mp4Muxer; } catch { /* další zdroj */ }
+      }
+      muxerSlib = null;
+      throw new Error("Nepodařilo se načíst knihovnu pro MP4 (jsdelivr i unpkg nedostupné – jsi online? Nebrání tomu blokátor reklam?).");
+    })();
   }
   return muxerSlib;
 }
@@ -765,14 +773,22 @@ async function render(p, { pokrok = () => {}, zruseno = () => false } = {}) {
   const osa = casovaOsa(p);
 
   pokrok(0, "Míchám zvuk…");
-  const mix = await smichejProjekt(p, osa);
+  let mix;
+  try { mix = await smichejProjekt(p, osa); }
+  catch (e) { throw new Error(`Nepodařilo se smíchat zvuk (hlas nebo hudba): ${e?.message || e}. Zkus znovu vygenerovat hlas, případně vypnout hudbu.`); }
 
   pokrok(0.02, "Načítám záběry…");
   const el = new Map();
-  for (const s of p.sceny) {
+  for (const [i, s] of p.sceny.entries()) {
     for (const z of zaberySceny(s)) {
       const k = p.klipy[z.klipId];
-      if (k && !el.has(k.id)) el.set(k.id, (await pripravMedium(k)).el);
+      if (!k || el.has(k.id)) continue;
+      let posledni = null;
+      for (let pokus = 0; pokus < 3 && !el.has(k.id); pokus++) {
+        try { el.set(k.id, (await pripravMedium(k)).el); }
+        catch (e) { posledni = e; zapomenMedium(k.id); await new Promise((ok) => setTimeout(ok, 1500 * (pokus + 1))); } // Wikimedia občas vrátí 429 → chvíli počkat
+      }
+      if (!el.has(k.id)) throw new Error(`Scéna ${i + 1}: ${posledni?.message || "záběr se nepodařilo načíst"} Vyměň záběr v kroku Záběry (nebo dej 🔍 Najít jiný) a zkus render znovu.`);
     }
   }
 
@@ -810,10 +826,13 @@ async function render(p, { pokrok = () => {}, zruseno = () => false } = {}) {
     if (zruseno()) throw new Error("Render zrušen.");
     if (chyba) throw chyba;
     const t = n / FPS;
-    const { a } = zaberVCase(osa, t);
+    const { seg: segR, a } = zaberVCase(osa, t);
     if (a) await nastavVideo(el.get(a.zaber.klipId), a);
-    await kresliSnimek(ctx, p, osa, t, el);
-    const frame = new VideoFrame(platno, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / FPS) });
+    try { await kresliSnimek(ctx, p, osa, t, el); }
+    catch (e) { throw new Error(`Snímek v čase ${t.toFixed(1)} s (scéna ${(segR?.i ?? 0) + 1}) se nepodařilo vykreslit: ${e?.message || e}`); }
+    let frame;
+    try { frame = new VideoFrame(platno, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / FPS) }); }
+    catch (e) { throw new Error(`Scéna ${(segR?.i ?? 0) + 1}: záběr z cizího webu nejde použít do videa (${e?.message || e}). Vyměň ho za jiný nebo vlastní soubor.`); }
     venc.encode(frame, { keyFrame: n % (FPS * 2) === 0 });
     frame.close();
     while (venc.encodeQueueSize > 6) await new Promise((ok) => setTimeout(ok, 5));
