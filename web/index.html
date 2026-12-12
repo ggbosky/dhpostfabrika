@@ -1587,6 +1587,24 @@
             <div class="zprava" id="rYtZprava" hidden></div>
             <details class="muted" style="margin-top:8px"><summary>Jak získat YouTube klíč zdarma</summary>
               <ol><li>console.cloud.google.com → nový projekt.</li><li>APIs &amp; Services → Library → <b>YouTube Data API v3</b> → Enable.</li><li>Credentials → Create credentials → API key. Doporučeno omezit na web ggbosky.github.io.</li></ol></details>
+            <h3 style="margin-top:18px">☁️ Videa z YouTube rovnou do scény (licence ⓒ CC BY)</h3>
+            <p class="muted">Video stáhne tvůj počítač z domácího internetu (servery GitHubu YouTube blokuje) a aplikace si ho sama vloží do scény – i když jsi zrovna na mobilu. Funguje jen u videí s licencí Creative Commons; jiná počítač odmítne.</p>
+            <label>GitHub token<span class="radek"><input id="rGhToken" type="password" autocomplete="off" placeholder="github_pat_…" style="flex:1"><button type="button" class="btn small" id="rGhUlozit">Uložit</button></span></label>
+            <div class="zprava" id="rGhZprava" hidden></div>
+            <details class="muted" style="margin-top:8px"><summary>Nastavení – jednou, asi 10 minut</summary>
+              <p><b>1. Token (do aplikace)</b></p>
+              <ol><li>Na GitHubu: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
+                <li>Repository access: <b>Only select repositories</b> → <b>dhpostfabrika</b>.</li>
+                <li>Permissions → Repository: <b>Actions: Read and write</b>, <b>Contents: Read-only</b>, <b>Administration: Read-only</b> (jen aby aplikace poznala, jestli počítač běží). Nic dalšího.</li>
+                <li>Token vlož sem a dej Uložit. Nikam jinam ho neposílej (ani do chatu).</li></ol>
+              <p><b>2. Počítač (Windows)</b></p>
+              <ol><li>Nainstaluj <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python</a> (zaškrtni „Add python.exe to PATH“).</li>
+                <li>V PowerShellu: <code>winget install Gyan.FFmpeg</code> a <code>winget install DenoLand.Deno</code> (spojení obrazu se zvukem a výřez úseku; Deno potřebuje YouTube).</li>
+                <li>Na GitHubu v repozitáři: <a href="https://github.com/ggbosky/dhpostfabrika/settings/actions/runners/new" target="_blank" rel="noopener">Settings → Actions → Runners → New self-hosted runner</a> → Windows → zkopíruj a spusť příkazy ze stránky do PowerShellu.</li>
+                <li>Při <code>config.cmd</code> se zeptá na štítky (labels): napiš <b>yt-dlp</b>. Ostatní otázky odklikni Enterem.</li>
+                <li>Spusť <code>run.cmd</code> (nebo při konfiguraci zvol „run as service“, pak běží sám po každém zapnutí PC).</li></ol>
+              <p>Na Macu je to stejné: <code>brew install python ffmpeg deno</code> a v kroku 3 zvol macOS.</p>
+              <p><b>3. Bezpečnost (důležité, repozitář je veřejný)</b>: na GitHubu v <a href="https://github.com/ggbosky/dhpostfabrika/settings/actions" target="_blank" rel="noopener">Settings → Actions → General</a> u „Approval for running fork pull request workflows“ zvol <b>Require approval for all external contributors</b>. Jinak by cizí pull request mohl spustit kód na tvém počítači.</p></details>
           </div>
         </div>
 
@@ -1940,8 +1958,8 @@
 <script src="reels-ulozeni.js?v=20261125c"></script>
 <script src="reels-hlas.js?v=20261206b"></script>
 <script src="reels-render.js?v=20261212b"></script>
-<script src="reels-zabery.js?v=20261212c"></script>
-<script src="reels.js?v=20261212c"></script>
+<script src="reels-zabery.js?v=20261212d"></script>
+<script src="reels.js?v=20261212d"></script>
 <script src="plan.js?v=20261126i"></script>
 <script src="stats.js?v=20261129a"></script>
 <script src="prehled.js?v=20261125c"></script>

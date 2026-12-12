@@ -486,7 +486,7 @@ function kartaVysledku(v, i) {
         ${v.url || v.embed ? `<button type="button" class="btn small ghost" data-r-nahled="${i}">▶ Náhled</button>` : ""}
         <a class="btn small ghost" href="${esc(v.stranka)}" target="_blank" rel="noopener">Zdroj ↗</a>
         ${v.lze.pouzit && v.lze.stahnout === true ? `<button type="button" class="btn small" data-r-pouzit="${i}">Použít</button><button type="button" class="btn small ghost" data-r-dalsi="${i}" title="Přidat jako další rychlý střih ve scéně">➕ Střih</button>` : ""}
-        ${v.zdroj === "youtube" && v.licence?.stav === "cc-yt" ? `<button type="button" class="btn small ghost" data-r-ytdlp="${i}" title="Příkaz pro yt-dlp na počítači">📋 Příkaz ke stažení</button>` : ""}
+        ${v.zdroj === "youtube" && v.licence?.stav === "cc-yt" ? `<button type="button" class="btn small" data-r-ytcc="${i}" title="Stáhne ho tvůj počítač (runner) a vloží se do scény – nic nevybíráš">☁️ Načíst z YouTube</button><button type="button" class="btn small ghost" data-r-ytdlp="${i}" title="Příkaz pro yt-dlp na počítači">📋 Příkaz</button>` : ""}
         ${v.lze.stahnout === "rucne" ? `<button type="button" class="btn small${v.lze.pouzit ? "" : " ghost"}" data-r-soubor="${i}" title="Máš video stažené? Nahraj ho sem a vloží se do scény i s kreditem.">📥 ${v.lze.pouzit ? "Vložit stažený soubor" : "Použít (mám svolení)"}</button>` : ""}
       </span>
     </div></div>`;
@@ -631,6 +631,39 @@ function vlozStazeny(idx) {
     } catch (e) { zprava("#rZaberyZprava", esc(e.message), "chyba"); }
   };
   vstup.click();
+}
+
+const naSekundy = (t) => String(t || "").trim().split(":").reduce((a, x) => a * 60 + (Number(x) || 0), 0);
+
+// CC video rovnou z YouTube: stáhne ho tvůj počítač (GitHub runner) a vloží se do scény.
+let ytccBezi = false;
+async function nactiZYouTube(idx, tlacitko) {
+  const { scena, v } = vysledkyIndex[idx];
+  if (ytccBezi) { zprava("#rZaberyZprava", "Už se načítá jiné video – počkej, až doběhne.", "varovani"); return; }
+  if (!Z.ghToken()) {
+    zprava("#rZaberyZprava", "Pro načítání z YouTube je potřeba jednorázové nastavení (GitHub token + runner na počítači) – návod je v kroku <b>Zdroje záběrů a klíče</b>.", "varovani");
+    return;
+  }
+  if (!confirm(`„${v.nazev}“\nKanál: ${v.licence?.autor || "?"}\n\nPotvrzuješ, že video použiješ podle licence CC BY, v popisku uvedeš autora a za použití odpovídáš ty?`)) return;
+  let od = 0, delka = 0;
+  if (!v.delka || v.delka > 600) {
+    const navrh = v.casy?.[0]?.cas || "0:00";
+    const odText = prompt(`Video je dlouhé${v.delka ? ` (${delkaText(v.delka)})` : ""} – stáhne se jen úsek.\nOd kdy? (minuty:sekundy)`, navrh);
+    if (odText === null) return;
+    const dText = prompt("Kolik sekund? (10–180)", "60");
+    if (dText === null) return;
+    od = naSekundy(odText);
+    delka = Math.max(10, Math.min(180, Math.round(Number(dText) || 60)));
+  }
+  ytccBezi = true;
+  if (tlacitko) tlacitko.disabled = true;
+  try {
+    const k = await Z.nactiCCzYouTube(p, v, { od, delka, onStav: (t) => zprava("#rZaberyZprava", `☁️ ${esc(t)}`) });
+    if (!p.sceny[scena].klip) priradKlip(scena, k.id); else if (!pridejStrih(scena, k.id)) priradKlip(scena, k.id);
+    vykresliZabery(); vykresliStrih(); ulozPozdeji(); obnovNahled();
+    zprava("#rZaberyZprava", `Video „${esc(k.nazev)}“ je ve scéně ${scena + 1}. Kredit (${esc(k.licence.autor || "autor")}, ${esc(k.licence.nazev)}) se přidá do popisku.`, "ok");
+  } catch (e) { zprava("#rZaberyZprava", esc(e.message), "chyba"); }
+  finally { ytccBezi = false; if (tlacitko) tlacitko.disabled = false; }
 }
 
 async function prikazYtdlp(idx) {
@@ -1378,6 +1411,7 @@ function init() {
   if (!$("#zalozkaReels")) return;
   nahled = new R.Nahled($("#rPlatno"));
   $("#rYtKlic").value = Z.ytKlic() ? "••••••••" : "";
+  if ($("#rGhToken")) $("#rGhToken").value = Z.ghToken() ? "••••••••" : "";
   vykresliVse();
   vykresliProjekty();
   vykresliHistorii();
@@ -1424,6 +1458,7 @@ function init() {
     if (d.rNahled !== undefined) return nahledVysledku(+d.rNahled);
     if (d.rSoubor !== undefined) return vlozStazeny(+d.rSoubor);
     if (d.rYtdlp !== undefined) return prikazYtdlp(+d.rYtdlp);
+    if (d.rYtcc !== undefined) return nactiZYouTube(+d.rYtcc, t);
     if (d.rSmazklip) {
       if (pouziteKlipy().has(d.rSmazklip) && !confirm("Záběr je použitý ve scéně. Odebrat?")) return;
       p.sceny.forEach((s) => {
@@ -1499,6 +1534,12 @@ function init() {
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drop"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("drop"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("drop"); if (p) importuj([...e.dataTransfer.files]); });
+  $("#rGhUlozit")?.addEventListener("click", () => {
+    const v = $("#rGhToken").value.trim();
+    try { if (v && !v.startsWith("••")) localStorage.setItem(Z.GH_KLIC, v); if (!v) localStorage.removeItem(Z.GH_KLIC); } catch { /* nic */ }
+    $("#rGhToken").value = Z.ghToken() ? "••••••••" : "";
+    zprava("#rGhZprava", Z.ghToken() ? "GitHub token uložen (jen v tomhle prohlížeči). U videí s ⓒ CC BY teď půjde „☁️ Načíst z YouTube“ (když běží runner na počítači)." : "GitHub token odebrán.", "ok");
+  });
   $("#rYtUlozit").addEventListener("click", () => {
     const v = $("#rYtKlic").value.trim();
     try { if (v && !v.startsWith("••")) localStorage.setItem("dhpf_youtube_klic", v); if (!v) localStorage.removeItem("dhpf_youtube_klic"); } catch { /* nic */ }

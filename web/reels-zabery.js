@@ -406,6 +406,112 @@ async function importujKVysledku(projekt, soubor, v, { svoleni = false } = {}) {
   return k;
 }
 
+// ------------------------------------------------ CC video z YouTube přes tvůj počítač --
+// Aplikace spustí workflow „yt-cc.yml“ v repozitáři. Ten běží na TVÉM počítači (GitHub runner),
+// ověří licenci Creative Commons, stáhne video (nebo jeho úsek) přes yt-dlp a uloží ho do větve
+// yt-cc-videa. Odtud si ho aplikace načte – ty nic nestahuješ ani nevybíráš.
+const GH_KLIC = "dhpf_github_token";
+const ghToken = () => { try { return (localStorage.getItem(GH_KLIC) || "").trim(); } catch { return ""; } };
+function ghRepo() {
+  const m = location.hostname.match(/^([\w-]+)\.github\.io$/);
+  const cesta = location.pathname.split("/").filter(Boolean)[0];
+  return m && cesta ? `${m[1]}/${cesta}` : "ggbosky/dhpostfabrika";
+}
+async function gh(cesta, nastaveni = {}) {
+  const r = await fetch(`https://api.github.com/repos/${ghRepo()}${cesta}`, {
+    ...nastaveni,
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${ghToken()}`, "X-GitHub-Api-Version": "2022-11-28", ...(nastaveni.headers || {}) },
+  });
+  if (r.status === 401) throw new Error("GitHub token je neplatný nebo vypršel – vlož nový v Reels → Zdroje záběrů a klíče.");
+  if (r.status === 403 && /rate limit/i.test(await r.clone().text())) throw new Error("GitHub teď omezil počet dotazů – zkus to za pár minut.");
+  return r;
+}
+const ytIdZ = (url) => (String(url || "").match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/) || [])[1];
+
+async function souborZVetve(nazev, json = false) {
+  const r = await gh(`/contents/videa/${nazev}?ref=yt-cc-videa`, { headers: { Accept: "application/vnd.github.raw" } });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`GitHub vrátil ${r.status} při načítání videa.`);
+  return json ? r.json() : r.blob();
+}
+
+// Je počítač s runnerem připojený? (null = nejde zjistit, token nemá právo na seznam runnerů)
+async function runnerOnline() {
+  try {
+    const r = await gh("/actions/runners");
+    if (!r.ok) return null;
+    const j = await r.json();
+    return (j.runners || []).some((x) => x.status === "online" && (x.labels || []).some((l) => l.name === "yt-dlp"));
+  } catch { return null; }
+}
+
+// onStav(text) průběžně hlásí, co se děje. Vrací klip v knihovně.
+async function nactiCCzYouTube(projekt, v, { od = 0, delka = 0, onStav = () => {} } = {}) {
+  if (!ghToken()) throw new Error("Pro načtení z YouTube vlož jednou GitHub token (Reels → Zdroje záběrů a klíče).");
+  if (v.licence?.stav !== "cc-yt") throw new Error("Přímo z YouTube jde načíst jen video s licencí ⓒ CC BY.");
+  const id = ytIdZ(v.stranka || v.embed);
+  if (!id) throw new Error("Z odkazu nejde poznat ID videa.");
+  // už stažené (stejné video a úsek) se nestahuje znovu
+  let info = await souborZVetve(`${id}.json`, true).catch(() => null);
+  const sedi = info && Number(info.od || 0) === Number(od) && Number(info.delka || 0) === Number(delka);
+  if (!sedi) {
+    const zadost = `z${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const vetev = (await (await gh("")).json()).default_branch || "main";
+    onStav("Posílám žádost na GitHub…");
+    const d = await gh("/actions/workflows/yt-cc.yml/dispatches", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: vetev, inputs: { video: id, od: String(Math.round(od)), delka: String(Math.round(delka)), zadost } }),
+    });
+    if (d.status === 404) throw new Error("Na GitHubu chybí workflow yt-cc.yml, nebo token nemá přístup k repozitáři.");
+    if (d.status === 403) throw new Error("Token nemá oprávnění spouštět Actions (Actions: Read and write).");
+    if (d.status !== 204) throw new Error(`GitHub žádost odmítl (${d.status}).`);
+    const start = Date.now();
+    let beh = null, upozorneno = false;
+    while (Date.now() - start < 10 * 60000) {
+      await pockej(beh ? 5000 : 3500);
+      if (!beh) {
+        const r = await (await gh("/actions/workflows/yt-cc.yml/runs?event=workflow_dispatch&per_page=15")).json();
+        beh = (r.workflow_runs || []).find((x) => (x.display_title || "").includes(zadost));
+        onStav(beh ? "Žádost přijata…" : "Čekám, až GitHub žádost převezme…");
+        continue;
+      }
+      const b = await (await gh(`/actions/runs/${beh.id}`)).json();
+      const s = Math.round((Date.now() - start) / 1000);
+      if (b.status !== "completed") {
+        if (b.status === "queued" && s > 20 && !upozorneno) {
+          upozorneno = true;
+          if (await runnerOnline() === false) onStav("Tvůj počítač s runnerem není připojený – zapni ho (nebo spusť run.cmd). Žádost počká.");
+        }
+        onStav(b.status === "queued" ? `Čekám na tvůj počítač… (${s} s)${upozorneno ? " – musí běžet runner" : ""}` : `Tvůj počítač stahuje video z YouTube… (${s} s)`);
+        continue;
+      }
+      if (b.conclusion === "success") break;
+      // důvod z poznámek (::error::) ve výsledku úlohy
+      let duvod = "";
+      try {
+        const j = await (await gh(`/actions/runs/${beh.id}/jobs`)).json();
+        const job = j.jobs?.[0];
+        if (job) {
+          const a = await (await gh(`/check-runs/${job.id}/annotations`)).json();
+          duvod = (Array.isArray(a) ? a : []).map((x) => x.message).find((m) => m && !/exit code/i.test(m)) || "";
+        }
+      } catch { /* nic */ }
+      if (b.conclusion === "cancelled") throw new Error("Stahování bylo zrušeno (počítač se nepřipojil včas?).");
+      throw new Error(duvod ? `Nevyšlo to: ${duvod.slice(0, 300)}` : `Stažení nevyšlo. Detail: ${b.html_url}`);
+    }
+    if (!beh) throw new Error("GitHub žádost nepřevzal – zkontroluj, že jsou v repozitáři zapnuté Actions.");
+    if (Date.now() - start >= 10 * 60000) throw new Error("Počítač se do 10 minut nepřipojil. Zapni ho a spusť runner – žádost na GitHubu počká a pak to zkus znovu.");
+    info = await souborZVetve(`${id}.json`, true).catch(() => null);
+  }
+  onStav("Načítám video do aplikace…");
+  const blob = await souborZVetve(`${id}.mp4`);
+  if (!blob) throw new Error("Video se na GitHubu nenašlo – zkus to znovu.");
+  const soubor = new File([blob], `${id}.mp4`, { type: "video/mp4" });
+  const k = await importujKVysledku(projekt, soubor, { ...v, licence: { ...v.licence, autor: info?.kanal || v.licence?.autor } });
+  if (info?.licence) k.licence.nazev = `${info.licence.replace(/\s*\(reuse allowed\)/i, "")} (YouTube)`;
+  return k;
+}
+
 // Výsledek z Commons → klip v knihovně (ověří, že jde načíst do střihu).
 async function pridejZVysledku(projekt, v) {
   const existuje = Object.values(projekt.klipy).find((k) => k.vysledekId === v.id);
@@ -433,5 +539,5 @@ async function pridejZVysledku(projekt, v) {
   return projekt.klipy[id];
 }
 
-window.DHReelsZabery = { importujKVysledku, hledejYouTubeBezKlice, hledejWebBezKlice, hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
+window.DHReelsZabery = { nactiCCzYouTube, ghToken, GH_KLIC, importujKVysledku, hledejYouTubeBezKlice, hledejWebBezKlice, hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
 })();

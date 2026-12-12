@@ -1,0 +1,60 @@
+name: YouTube CC video do aplikace
+run-name: "YT CC ${{ inputs.video }} ${{ inputs.zadost }}"
+
+# Spouští aplikace (Reels → záběr s licencí ⓒ CC BY → „☁️ Načíst z YouTube“).
+# Běží na TVÉM počítači (self-hosted runner se štítkem „yt-dlp“), protože servery GitHubu YouTube blokuje.
+# Stáhne JEN video s licencí Creative Commons (ověří yt-dlp z metadat videa), jiné odmítne.
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: "ID videa na YouTube (11 znaků)"
+        required: true
+      od:
+        description: "Začátek úseku v sekundách"
+        required: false
+        default: "0"
+      delka:
+        description: "Délka úseku v sekundách (0 = celé video do 10 minut)"
+        required: false
+        default: "0"
+      zadost:
+        description: "ID žádosti z aplikace"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yt-cc
+  cancel-in-progress: false
+
+jobs:
+  stahni:
+    runs-on: [self-hosted, yt-dlp]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+          sparse-checkout-cone-mode: true
+
+      - name: Instalace yt-dlp
+        shell: python
+        run: |
+          import subprocess, sys
+          subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "yt-dlp[default]"], check=True)
+
+      - name: Stáhnout a nahrát
+        shell: python
+        env:
+          VIDEO: ${{ inputs.video }}
+          OD: ${{ inputs.od }}
+          DELKA: ${{ inputs.delka }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          import runpy, sys
+          sys.argv = ["yt_cc.py"]
+          runpy.run_path("tools/yt_cc.py", run_name="__main__")
