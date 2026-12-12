@@ -1,6 +1,7 @@
 // Reels Factory – hledání autentických historických záběrů a knihovna klipů.
 // Zdroje: Wikimedia Commons (volné licence, lze použít přímo), Internet Archive (náhled + ruční stažení),
-// YouTube Data API (volitelný bezplatný klíč, jen náhled/odkaz), web přes AI hledání (odkazy k ověření).
+// YouTube (s klíčem přes Data API, bez klíče ze stránky hledání jako yt-dlp – vždy jen náhled/odkaz),
+// web přes AI hledání nebo bez klíče přes DuckDuckGo/Brave (odkazy k ověření, jen k tématu).
 // Nic se neobchází: kde zdroj nepovoluje stažení, aplikace dá odkaz a možnost importovat vlastní soubor.
 (() => {
 "use strict";
@@ -126,7 +127,7 @@ function casyZPopisu(popis) {
 
 async function hledejYouTube(dotaz, jazyk = "en", pocet = 8) {
   const klic = ytKlic();
-  if (!klic) return null; // bez klíče se YouTube neprohledává
+  if (!klic) return hledejYouTubeBezKlice(dotaz, jazyk, pocet); // bez klíče: stránka hledání (jako yt-dlp)
   const s = await fetch("https://www.googleapis.com/youtube/v3/search?" + new URLSearchParams({
     part: "snippet", q: dotaz, type: "video", maxResults: String(pocet), relevanceLanguage: jazyk, safeSearch: "none", key: klic,
   }));
@@ -159,6 +160,54 @@ async function hledejYouTube(dotaz, jazyk = "en", pocet = 8) {
   });
 }
 
+// YouTube bez klíče: výsledky ze stránky hledání (parser podle yt-dlp), jen k tématu dotazu.
+async function hledejYouTubeBezKlice(dotaz, jazyk = "en", pocet = 8, kontext = "") {
+  const H = window.DHHledani;
+  if (!H) return null;
+  const nalez = await H.hledejYouTube(dotaz, { pocet, kontext, jazyk });
+  return nalez.map((x) => ({
+    zdroj: "youtube", platforma: `YouTube · ${x.kanal}`,
+    id: `youtube:${x.id}`,
+    nazev: x.titulek,
+    popis: [x.popis, x.zhlednuti, x.zverejneno].filter(Boolean).join(" · ").slice(0, 220),
+    stranka: x.url, embed: x.embed, nahled: x.nahled,
+    delka: x.delka, jazyk,
+    rok: (`${x.titulek} ${x.popis}`.match(/\b(19[2-9]\d|20[0-2]\d)\b/) || [""])[0],
+    tema: x.tema,
+    licence: { stav: "chranena", nazev: "YouTube – licence neověřena, bez svolení nelze použít (jen náhled/odkaz)", autor: x.kanal, odkaz: x.url },
+    lze: { sledovat: true, stahnout: false, pouzit: false },
+    casy: casyZPopisu(x.popis),
+  }));
+}
+
+// Web bez klíče (DuckDuckGo → Brave): videa ke scénám, jen výsledky k tématu.
+const VIDEO_WEBY = /(youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|nhl\.com|iihf\.com|olympics\.com|ceskatelevize\.cz|ivysilani|stream\.cz|rtvs\.sk|stvr\.sk|archive\.org|svtplay\.se|areena\.yle\.fi|rutube\.ru|vk\.com|tsn\.ca|sportsnet\.ca|espn\.com)/;
+async function hledejWebBezKlice(projekt, jazyky) {
+  const H = window.DHHledani;
+  if (!H) throw new Error("Hledání bez klíče se nenačetlo – obnov stránku.");
+  const out = [];
+  for (let i = 0; i < projekt.sceny.length; i++) {
+    const s = projekt.sceny[i];
+    const q = (jazyky.map((j) => s.dotazy?.[j]).find(Boolean)) || s.zaber || projekt.tema;
+    if (!q) continue;
+    let nalez = [];
+    try { nalez = await H.hledejWeb(`${q} video`, { pocet: 10, kontext: `${s.zaber || ""} ${projekt.tema || ""}` }); } catch { continue; }
+    for (const x of nalez.filter((v) => VIDEO_WEBY.test(v.domena) || /video|záznam|zaznam|sestřih|highlights/i.test(v.titulek)).slice(0, 4)) {
+      const ytId = (x.url.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/) || [])[1];
+      out.push({
+        zdroj: "web", platforma: x.domena, id: `web:${x.url}`, scena: i,
+        nazev: x.titulek, popis: x.uryvek, stranka: x.url,
+        embed: ytId ? `https://www.youtube-nocookie.com/embed/${ytId}` : "",
+        nahled: ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : "",
+        delka: null, jazyk: "", rok: "", tema: x.tema,
+        licence: { stav: "neovereno", nazev: "práva neověřena – jen ke sledování", autor: "", odkaz: x.url },
+        lze: { sledovat: true, stahnout: false, pouzit: false }, casy: [],
+      });
+    }
+  }
+  return { vysledky: out, zdroje: [] };
+}
+
 // YouTube odkaz z AI ověříme přes oEmbed (bez klíče): existuje → název a náhled.
 async function overYouTube(url) {
   try {
@@ -172,7 +221,11 @@ async function overYouTube(url) {
 // Jedno hledání pro celý scénář: AI (Claude nebo Gemini s webem) hledá konkrétní videa ve více jazycích.
 async function hledejWebAI(projekt, jazyky) {
   const AI = window.DHAI;
-  if (!AI?.maKlic()) throw new Error("Hledání na webu přes AI potřebuje AI klíč (Claude nebo Gemini) (Můj styl → AI pomocník).");
+  if (!AI?.maKlic()) return hledejWebBezKlice(projekt, jazyky);
+  try { const r = await hledejWebAIsKlicem(projekt, jazyky, AI); if (r.vysledky.length) return r; } catch (e) { console.warn("Web přes AI nevyšel, hledám bez klíče:", e?.message); }
+  return hledejWebBezKlice(projekt, jazyky);
+}
+async function hledejWebAIsKlicem(projekt, jazyky, AI) {
   const sceny = projekt.sceny.map((s, i) => ({ scena: i + 1, zaber: s.zaber, dotazy: s.dotazy }));
   const r = await AI.hledatNaWebu({
     casovyLimit: 45000,
@@ -262,6 +315,11 @@ async function hledejProScenu(projekt, scena, jazyky, priZdroji = () => {}) {
   ];
   if (ytKlic()) {
     for (const [j, q] of dotazy.slice(0, 3)) ulohy.push([`YouTube (${j})`, hledejYouTube(q, j, 6)]);
+  } else if (window.DHHledani) {
+    // bez klíče: jeden dotaz na scénu (čtečka snese ~20 dotazů za minutu), druhý jazyk jen když první nic nenajde
+    const kontext = `${scena.zaber || ""} ${projekt.tema || ""}`;
+    ulohy.push(["YouTube", hledejYouTubeBezKlice(dotazy[0][1], dotazy[0][0], 6, kontext)
+      .then((a) => (a?.length >= 2 || !dotazy[1] ? a : hledejYouTubeBezKlice(dotazy[1][1], dotazy[1][0], 6, kontext).then((b) => [...(a || []), ...(b || [])])))]);
   }
   const vysledky = [], chyby = [];
   await Promise.all(ulohy.map(async ([nazev, slib]) => {
@@ -274,7 +332,7 @@ async function hledejProScenu(projekt, scena, jazyky, priZdroji = () => {}) {
   const videno = new Set();
   return {
     vysledky: vysledky.filter((v) => !videno.has(v.id) && videno.add(v.id))
-      .map((v) => ({ ...v, relevance: relevance(v, scena, projekt) }))
+      .map((v) => ({ ...v, relevance: v.tema != null ? Math.round((relevance(v, scena, projekt) + v.tema) / 2) : relevance(v, scena, projekt) }))
       .sort((a, b) => b.lze.pouzit - a.lze.pouzit || b.relevance - a.relevance),
     chyby,
   };
@@ -356,5 +414,5 @@ async function pridejZVysledku(projekt, v) {
   return projekt.klipy[id];
 }
 
-window.DHReelsZabery = { hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
+window.DHReelsZabery = { hledejYouTubeBezKlice, hledejWebBezKlice, hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
 })();

@@ -520,7 +520,7 @@ function vykresliZabery() {
       <div class="r-vysledky">${html || '<p class="muted">Zatím bez výsledků.</p>'}</div>
     </div>`;
   }).join("");
-  $("#rYtStav").innerHTML = Z.ytKlic() ? "YouTube: zapnuto (vlastní klíč)" : 'YouTube: vypnuto – <a href="#" data-r-krok-odkaz="zalozit">přidat bezplatný klíč</a>';
+  $("#rYtStav").innerHTML = Z.ytKlic() ? "YouTube: zapnuto (vlastní klíč)" : "YouTube: zapnuto bez klíče (jen videa k tématu)";
 }
 
 async function hledatScenu(si, tiche = false) {
@@ -550,12 +550,12 @@ async function hledatVse() {
 
 async function hledatWeb() {
   const b = $("#rHledatWeb"); b.disabled = true;
-  zprava("#rZaberyZprava", "AI hledá videa na celém webu ve více jazycích…");
+  zprava("#rZaberyZprava", window.DHAI?.maKlic() ? "AI hledá videa na celém webu ve více jazycích…" : "Hledám videa na webu (bez klíče, jen k tématu scén)…");
   try {
     const { vysledky } = await Z.hledejWebAI(p, p.jazyky);
     p.webVysledky = vysledky.map((v) => ({ ...v, relevance: p.sceny[v.scena] ? Z.relevance(v, p.sceny[v.scena], p) : 50 }));
     vykresliZabery(); ulozPozdeji();
-    zprava("#rZaberyZprava", `Web: ${vysledky.length} odkazů (YouTube odkazy ověřené). Jsou jen ke sledování – kde máš práva, stáhni video a importuj.`, vysledky.length ? "ok" : "varovani");
+    zprava("#rZaberyZprava", vysledky.length ? `Web: ${vysledky.length} odkazů k tématu. Jsou jen ke sledování – kde máš práva, stáhni video a importuj.` : "Na webu jsem k těmhle scénám nenašel nic, co by opravdu sedělo k tématu. Zkus upřesnit dotazy scén (jméno, rok, zápas).", vysledky.length ? "ok" : "varovani");
   } catch (e) { zprava("#rZaberyZprava", esc(e.message), "chyba"); }
   finally { b.disabled = false; }
 }

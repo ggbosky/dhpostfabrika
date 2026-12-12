@@ -276,9 +276,15 @@ async function geminiText({ system, zadani, teplota = 0.3, casovyLimit = 60000 }
 async function prectiOdkaz(url, max = 9000) {
   const wiki = wikiOdkazy(url)[0];
   if (wiki) { const x = await wikiText(wiki.jazyk, wiki.titulek, max); if (x) return x; }
-  const r = await fetch(`https://r.jina.ai/${url}`);
-  if (!r.ok) throw new Error(`Odkaz se nepodařilo načíst (${r.status}).`);
-  const t = (await r.text())
+  let surovy;
+  if (window.DHHledani) {
+    try { surovy = await window.DHHledani.ctecka(url, { limit: 20000 }); } catch (e) { throw new Error(`Odkaz se nepodařilo načíst (${e.message}).`); }
+  } else {
+    const r = await fetch(`https://r.jina.ai/${url}`);
+    if (!r.ok) throw new Error(`Odkaz se nepodařilo načíst (${r.status}).`);
+    surovy = await r.text();
+  }
+  const t = surovy
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")          // obrázky
     .replace(/\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, "$1") // odkazy → jen text
     .replace(/^(URL Source|Markdown Content|Published Time):.*$/gim, "")
@@ -286,7 +292,14 @@ async function prectiOdkaz(url, max = 9000) {
   const titulek = (t.match(/^Title:\s*(.+)$/m) || [])[1] || url;
   return { titulek: titulek.trim(), uri: url, text: t.replace(/^Title:.*$/m, "").trim().slice(0, max) };
 }
-const odkazyZTextu = (t) => [...new Set((String(t || "").match(/https?:\/\/[^\s"'<>)]+/g) || []).map((u) => u.replace(/[.,;!?]+$/, "")))];
+const odkazyZTextu = (t) => [...new Set((String(t || "").match(/https?:\/\/[^\s"'<>)…]+/g) || []).map((u) => u.replace(/[.,;!?]+$/, "")).filter((u) => /^https?:\/\/[^/]+\.[a-z]{2,}/i.test(u)))];
+
+// Téma ze zadání pro vyhledávač, když AI dotazy nedala: první věcný řádek bez odkazů a pokynů, max ~12 slov.
+function temaZadani(zadani) {
+  const radek = String(zadani || "").replace(/https?:\/\/\S+/g, " ").split("\n").map((r) => r.replace(/^[^:]{0,25}:\s*/, "").trim())
+    .find((r) => r.length > 8 && !/^(odpověz|formát|vrať|napiš|pravidla|důležité|json)/i.test(r)) || "";
+  return radek.split(/\s+/).slice(0, 12).join(" ");
+}
 
 async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = null }) {
   // 1) co hledat: odkazy ze zadání + konkrétní články od AI + náhodné hokejové články (pestrost)
@@ -295,13 +308,13 @@ async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = n
   try {
     const t = await geminiText({
       system: "Jsi rešeršista hokejové redakce. Odpovídáš jen JSON polem, nic jiného.",
-      zadani: `Úkol pro rešerši:\n${zadani.slice(0, 2500)}\n\nNavrhni 6 NÁZVŮ KONKRÉTNÍCH ČLÁNKŮ na Wikipedii, ze kterých se dá úkol splnit – jména hráčů, klubů, turnajů, slavných zápasů, rekordů nebo sezón (např. "Wayne Gretzky", "Zázrak na ledě", "Série století 1972", "Seznam rekordů NHL"). Žádné obecné fráze. Polovinu z české Wikipedie, polovinu z anglické. Respektuj upřesnění a vynech témata, která úkol vylučuje.\nFormát: [{"q":"název článku","jazyk":"cs"},{"q":"article title","jazyk":"en"}]`,
+      zadani: `Úkol pro rešerši:\n${zadani.slice(0, 2500)}\n\nNavrhni 6 NÁZVŮ KONKRÉTNÍCH ČLÁNKŮ na Wikipedii, ze kterých se dá úkol splnit – jména hráčů, klubů, turnajů, slavných zápasů, rekordů nebo sezón (např. "Wayne Gretzky", "Zázrak na ledě", "Série století 1972", "Seznam rekordů NHL"). Žádné obecné fráze. Polovinu z české Wikipedie, polovinu z anglické. Respektuj upřesnění a vynech témata, která úkol vylučuje.\nPřidej i 2 KONKRÉTNÍ DOTAZY DO VYHLEDÁVAČE (jméno + rok/klub/událost, např. "Jaromír Jágr Nagano 1998 finále") s "jazyk":"web".\nFormát: [{"q":"název článku","jazyk":"cs"},{"q":"article title","jazyk":"en"},{"q":"dotaz do vyhledávače","jazyk":"web"}]`,
       teplota: 0.9,
     });
     let d = null;
     try { d = jsonZTextu(t); } catch { d = null; }
     if (d && !Array.isArray(d)) d = Object.values(d).find(Array.isArray) || [];
-    dotazy = (d || []).map((x) => (typeof x === "string" ? { q: x, jazyk: /[ěščřžýáíéůú]/i.test(x) ? "cs" : "en" } : x)).filter((x) => x?.q).slice(0, 6);
+    dotazy = (d || []).map((x) => (typeof x === "string" ? { q: x, jazyk: /[ěščřžýáíéůú]/i.test(x) ? "cs" : "en" } : x)).filter((x) => x?.q).slice(0, 8);
     if (!dotazy.length) dotazy = [...t.matchAll(/"([^"]{3,60})"/g)].map((m) => ({ q: m[1], jazyk: /[ěščřžýáíéůú]/i.test(m[1]) ? "cs" : "en" })).filter((x) => !/^(q|jazyk|cs|en)$/.test(x.q)).slice(0, 6);
   } catch (e) { if (e?.limitInfo) throw e; console.warn("Wikipedie – dotazy od AI nevyšly:", e?.message); }
   let wikiChyba = null;
@@ -314,6 +327,9 @@ async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = n
       return (j.query?.search || []).map((x) => ({ jazyk, titulek: x.title }));
     } catch (e) { wikiChyba = "Wikipedie je nedostupná (síť)"; return []; }
   };
+  const webDotazy = dotazy.filter((d) => d.jazyk === "web").map((d) => d.q).slice(0, 2);
+  dotazy = dotazy.filter((d) => d.jazyk !== "web").slice(0, 6);
+  if (!webDotazy.length) { const t = temaZadani(zadani); if (t) webDotazy.push(t); }
   for (const d of dotazy) strany.push(...await hledej(d.q, d.jazyk === "en" ? "en" : "cs", 2));
   // náhodné hokejové články: když AI dotazy nevyšly, nebo pro pestrost u obecného zadání
   if (strany.length < 3 || !wikiOdkazy(zadani).length) {
@@ -328,23 +344,44 @@ async function hledatPresWikipedii({ system, zadani, teplota = 0.3, priTextu = n
   for (const u of odkazyZTextu(zadani).filter((x) => !/wikipedia\.org/.test(x)).slice(0, 3)) {
     try { const x = await prectiOdkaz(u, 7000); if (x?.text?.length > 80) { podklady.push(x); videne.add(u); } } catch { /* další */ }
   }
+  // web bez klíče (DuckDuckGo → Brave): jen stránky k tématu, max 3, a i jejich text musí k tématu sedět
+  let webNalez = 0;
+  const H = window.DHHledani;
+  if (H) {
+    for (const q of webDotazy) {
+      if (webNalez >= 3) break;
+      let nalez = [];
+      try { nalez = await H.hledejWeb(q, { pocet: 6, kontext: zadani.slice(0, 600) }); } catch { continue; }
+      for (const v of nalez.filter((x) => !/youtube\.com|youtu\.be/.test(x.domena))) {
+        const wiki = wikiOdkazy(v.url)[0];
+        if (wiki) { if (!strany.some((st) => st.jazyk === wiki.jazyk && st.titulek === wiki.titulek)) strany.unshift(wiki); continue; } // Wikipedie jde svou cestou níž
+        if (webNalez >= 3 || videne.has(v.url)) continue;
+        videne.add(v.url);
+        try {
+          const x = await prectiOdkaz(v.url, 6000);
+          if (x?.text?.length > 300 && H.shoda(`${x.titulek} ${x.text.slice(0, 5000)}`, q) >= H.PRAH) { podklady.push(x); webNalez++; }
+        } catch { /* další */ }
+      }
+    }
+  }
   for (const st of strany) {
     const k = `${st.jazyk}:${st.titulek}`;
+    if (podklady.some((p) => p.titulek === `${st.titulek} – Wikipedie` && p.uri.includes(`${st.jazyk}.wikipedia`))) continue;
     if (videne.has(k) || podklady.length >= 7 || /rozcestník|disambiguation/i.test(st.titulek)) continue;
     videne.add(k);
     try { const x = await wikiText(st.jazyk, st.titulek, podklady.length ? 4500 : 8000); if (x && x.text.length > 400) podklady.push(x); } catch (e) { wikiChyba = wikiChyba || "Wikipedie je nedostupná (síť)"; }
   }
   if (!podklady.length) throw new AIChyba(wikiChyba
     ? `Hledání Googlem na tvém klíči nejde a ${wikiChyba} – zkus to prosím za chvíli znovu.`
-    : "Hledání Googlem na tvém klíči nejde a na Wikipedii jsem k tomu nic nenašel. Zkus zadání upřesnit (jméno hráče, klub, rok).");
+    : "Hledání Googlem na tvém klíči nejde a na webu ani na Wikipedii jsem k tomu nenašel nic, co by sedělo k tématu. Zkus zadání upřesnit (jméno hráče, klub, rok).");
   // 3) odpověď jen z podkladů
   const text = await geminiText({
-    system: `${system}\n\nDŮLEŽITÉ: Hledání na webu teď nejde, máš jen PODKLADY Z WIKIPEDIE níže. Fakta, čísla a data ber VÝHRADNĚ z nich. Co v nich není, nepiš (nebo to označ jako neověřené). Jako zdroje uváděj tyto články.`,
-    zadani: `${zadani}\n\nPODKLADY Z WIKIPEDIE:\n${podklady.map((p, i) => `[${i + 1}] ${p.titulek} (${p.uri})\n${p.text}`).join("\n\n---\n\n")}`,
+    system: `${system}\n\nDŮLEŽITÉ: Máš jen PODKLADY níže (články z webu a Wikipedie). Fakta, čísla a data ber VÝHRADNĚ z nich. Co v nich není, nepiš (nebo to označ jako neověřené). Jako zdroje uváděj tyto články.`,
+    zadani: `${zadani}\n\nPODKLADY (web a Wikipedie):\n${podklady.map((p, i) => `[${i + 1}] ${p.titulek} (${p.uri})\n${p.text}`).join("\n\n---\n\n")}`,
     teplota,
   });
   priTextu?.(text);
-  return { text, zdroje: podklady.map((p) => ({ titulek: p.titulek, uri: p.uri })), podpory: [], dotazy: dotazy.map((d) => d.q), wikipedie: true };
+  return { text, zdroje: podklady.map((p) => ({ titulek: p.titulek, uri: p.uri })), podpory: [], dotazy: [...webDotazy, ...dotazy.map((d) => d.q)], wikipedie: true, web: webNalez };
 }
 
 async function hledatNaWebuGemini({ system, zadani, teplota = 0.3, casovyLimit = 30000, obrazky = [], odkazy = false }) {
@@ -1523,6 +1560,6 @@ function init() {
   });
 }
 
-window.DHAI = { prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { hledatBezKlice: (o) => hledatPresWikipedii(o), prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();
