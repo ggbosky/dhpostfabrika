@@ -487,7 +487,8 @@ function kartaVysledku(v, i) {
         <a class="btn small ghost" href="${esc(v.stranka)}" target="_blank" rel="noopener">Zdroj ↗</a>
         ${v.lze.pouzit && v.lze.stahnout === true ? `<button type="button" class="btn small" data-r-pouzit="${i}">Použít</button><button type="button" class="btn small ghost" data-r-dalsi="${i}" title="Přidat jako další rychlý střih ve scéně">➕ Střih</button>` : ""}
         ${v.zdroj === "youtube" && v.licence?.stav === "cc-yt" ? `<button type="button" class="btn small" data-r-ytcc="${i}" title="Stáhne ho tvůj počítač (runner) a vloží se do scény – nic nevybíráš">☁️ Načíst z YouTube</button><button type="button" class="btn small ghost" data-r-ytdlp="${i}" title="Příkaz pro yt-dlp na počítači">📋 Příkaz</button>` : ""}
-        ${v.lze.stahnout === "rucne" ? `<button type="button" class="btn small${v.lze.pouzit ? "" : " ghost"}" data-r-soubor="${i}" title="Máš video stažené? Nahraj ho sem a vloží se do scény i s kreditem.">📥 ${v.lze.pouzit ? "Vložit stažený soubor" : "Použít (mám svolení)"}</button>` : ""}
+        ${v.lze.stahnout === "rucne" ? `<button type="button" class="btn small ghost" data-r-soubor="${i}" title="Vybereš soubor z počítače – třeba video, které ti poslal autor. Aplikace ho vloží do scény i s kreditem.">📁 Mám soubor v PC</button>` : ""}
+        ${v.zdroj === "youtube" && v.licence?.stav !== "cc-yt" ? `<small class="muted" style="display:block;margin-top:4px">Do reelu jde jen video s ⓒ CC BY (to se stáhne samo) nebo soubor od autora.</small>` : ""}
       </span>
     </div></div>`;
 }
@@ -615,7 +616,7 @@ function vlozStazeny(idx) {
   const { scena, v } = vysledkyIndex[idx];
   let svoleni = false;
   if (v.licence?.stav !== "cc-yt" && v.licence?.stav !== "volna") {
-    svoleni = confirm(`„${v.nazev}“ má standardní licenci (${v.licence?.autor || "autor"}).\n\nVložit ho smíš, jen když je video tvoje, nebo máš svolení autora (stačí odpověď na e-mail/DM).\n\nMáš svolení?`);
+    svoleni = confirm(`„${v.nazev}“ má standardní licenci (${v.licence?.autor || "autor"}).\n\nTeď se otevře výběr souboru z počítače – aplikace cizí video z YouTube sama nestáhne.\nVložit ho smíš, jen když je video tvoje, nebo máš svolení autora (a soubor od něj).\n\nMáš soubor i svolení?`);
     if (!svoleni) { zprava("#rZaberyZprava", "Bez svolení autora video nevkládám. Napiš autorovi kanálu (kontakt bývá na YouTube v sekci „Informace“) – a rovnou ho popros o původní soubor, bude v lepší kvalitě. Nebo vyber video s ⓒ CC BY.", "varovani"); return; }
   }
   const vstup = Object.assign(document.createElement("input"), { type: "file", accept: "video/*,.mp4,.webm,.mov,.m4v" });
