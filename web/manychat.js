@@ -164,6 +164,9 @@ function vykresliSeznam() {
     : '<p class="muted">Zatím žádná klíčová slova. Vzniknou samy u reelů a carouselů s výzvou „ManyChat“, nebo tlačítkem ⚡ ManyChat pod popiskem.</p>';
 }
 
+// poslední zadaná čísla (výchozí: ~4000 → minimum 6500, cíl 10 000)
+const cisla = () => ({ ted: 4000, min: 6500, cil: 10000, ...nacti("dhpf_rust_cisla", {}) });
+
 function vykresliPanel() {
   const misto = $("#manychatObsah");
   if (!misto || misto.dataset.hotovo) return;
@@ -190,7 +193,7 @@ function vykresliPanel() {
   </div>
   <div class="card">
     <h2>🚀 Plán růstu na 30 dní <span class="muted">podle dat účtu a marketingskills</span></h2>
-    <div class="dva" style="max-width:640px"><label>Teď sledujících<input id="mcTed" type="number" min="0" value="50"></label><label>Cíl za 30 dní<input id="mcCil" type="number" min="1" value="2000"></label></div>
+    <div class="dva" style="max-width:860px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><label>Teď sledujících<input id="mcTed" type="number" min="0" value="${esc(cisla().ted)}"></label><label>Minimum za 30 dní<input id="mcMin" type="number" min="1" value="${esc(cisla().min)}"></label><label>Cíl za 30 dní<input id="mcCil" type="number" min="1" value="${esc(cisla().cil)}"></label></div>
     <div class="tn-radek" style="margin-top:8px"><button type="button" class="btn" id="mcPlan">🚀 Vytvořit plán na 30 dní</button>
       <button type="button" class="btn ghost" id="mcDoPlanu" hidden>📅 Vložit do Plánu publikace</button><span class="muted" id="mcPlanStav"></span></div>
     <div id="mcPlanVysledek" style="margin-top:12px"></div>
@@ -250,7 +253,9 @@ function dataUctu() {
 async function vytvorPlan(b) {
   const stav = $("#mcPlanStav");
   if (!AI()?.maKlic()) { stav.innerHTML = 'Potřebuje AI klíč – <a href="#" data-jdi-na-ai>nastavit</a>.'; return; }
-  const ted = Number($("#mcTed").value) || 0, cil = Number($("#mcCil").value) || 2000;
+  const ted = Number($("#mcTed").value) || 0, cil = Number($("#mcCil").value) || 10000;
+  const min = Math.min(cil, Number($("#mcMin").value) || cil);
+  ulozLS("dhpf_rust_cisla", { ted, min, cil });
   b.disabled = true; stav.textContent = "AI skládá plán… (20–60 s)";
   try {
     const r = await AI().gemini({
@@ -267,12 +272,16 @@ PRAVIDLA PLÁNU (short-form video skill):
 - Spolupráce (co-marketing): Collab posty s českými/slovenskými hokejovými účty a fanouškovskými stránkami klubů – sdílený dosah obou publik.
 - Komunita: 30 minut denně – odpovědět na všechny komentáře do hodiny, 10 hodnotných komentářů pod velkými hokejovými účty (ne „super post“).
 - Žádné nákupy sledujících, žádné follow/unfollow, žádná automatizovaná interakce mimo ManyChat (porušuje pravidla Instagramu).
-- "realita" = upřímné zhodnocení cíle ${ted} → ${cil} sledujících za 30 dní: co je potřeba (kolik zobrazení od nesledujících, jaký převod), co je realistické a na čem to stojí. Bez slibů.`,
-      zadani: `DATA ÚČTU:\n${dataUctu()}\n\nTeď ${ted} sledujících, cíl ${cil} za 30 dní. Napiš plán: pilíře obsahu (s podílem v %), denní rutinu, 8 konkrétních nápadů na spolupráce (typy účtů a co nabídnout), 30 dní (každý den: formát reel/carousel/stories/collab, nadčasové téma, háček, klíčové slovo ManyChat a odměna, proč) a milníky (den 7, 14, 21, 30).`,
+- ÚČET UŽ MÁ ${ted} SLEDUJÍCÍCH – využij je jako startovní motor: obsah, který současní sledující pošlou dál (sdílení do DM a stories),
+  remaky nejlepších starých postů (stejné téma, nový háček a formát reel), připnuté 3 nejlepší posty, stories s anketou a odkazem na nový reel,
+  série na pokračování („díl 1/5“ – lidi sledují, aby jim neutekl další díl), ManyChat DM končí tipem na další slovo (smyčka).
+- "realita" = upřímné zhodnocení: ${ted} → minimum ${min}, cíl ${cil} sledujících za 30 dní. Kolik nových sledujících denně to znamená,
+  kolik zobrazení od nesledujících je potřeba při běžném převodu, co je realistické a na čem to stojí (virální reel, spolupráce). Bez slibů.`,
+      zadani: `DATA ÚČTU:\n${dataUctu()}\n\nTeď ${ted} sledujících, minimum ${min} a cíl ${cil} za 30 dní (to je +${Math.max(0, min - ted)} až +${Math.max(0, cil - ted)}, tj. ${Math.round(Math.max(0, min - ted) / 30)}–${Math.round(Math.max(0, cil - ted) / 30)} nových denně). Napiš plán: pilíře obsahu (s podílem v %), denní rutinu, 8 konkrétních nápadů na spolupráce (typy účtů a co nabídnout), 30 dní (každý den: formát reel/carousel/stories/collab, nadčasové téma, háček, klíčové slovo ManyChat a odměna, proč) a milníky (den 7, 14, 21, 30).`,
       schema: SCHEMA_PLAN,
       teplota: 0.8,
     });
-    ulozLS(KLIC_RUST, { ...r, ted, cil, vytvoreno: new Date().toISOString().slice(0, 10) });
+    ulozLS(KLIC_RUST, { ...r, ted, min, cil, vytvoreno: new Date().toISOString().slice(0, 10) });
     vykresliPlan(nacti(KLIC_RUST, r));
     stav.textContent = "Plán je hotový ✓ Uložený v tomhle prohlížeči.";
   } catch (e) { stav.textContent = e.message; }
