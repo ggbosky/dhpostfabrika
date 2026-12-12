@@ -1054,6 +1054,26 @@ const UA = "DHPostFabrika/1.0 (https://ggbosky.github.io/dhpostfabrika/)";
 const pockej = (ms) => new Promise((r) => setTimeout(r, ms));
 const mezipamet = new Map();
 
+// Wikimedia omezuje počet dotazů (429): všechny dotazy jdou frontou s rozestupem a čekáním podle Retry-After.
+let wmFronta = Promise.resolve(), wmPosledni = 0;
+function wikimediaFetch(url) {
+  const uloha = wmFronta.then(async () => {
+    for (let pokus = 0; pokus < 4; pokus++) {
+      const cekat = wmPosledni + 650 - Date.now();
+      if (cekat > 0) await pockej(cekat);
+      wmPosledni = Date.now();
+      let r;
+      try { r = await fetch(url, { headers: { "Api-User-Agent": UA } }); }
+      catch (e) { if (pokus >= 2) throw e; await pockej(3000 * (pokus + 1)); continue; } // 429 bez CORS hlaviček vypadá jako chyba sítě
+      if (r.status !== 429 && r.status !== 503) return r;
+      if (pokus === 3) return r;
+      await pockej(Math.min(20, Math.max(2, +r.headers.get("Retry-After") || 4 * (pokus + 1))) * 1000);
+    }
+  });
+  wmFronta = uloha.catch(() => {});
+  return uloha;
+}
+
 async function hledejWikimedia(q, pocet) {
   const url = "https://commons.wikimedia.org/w/api.php?" + new URLSearchParams({
     action: "query", format: "json", origin: "*",
@@ -1061,13 +1081,8 @@ async function hledejWikimedia(q, pocet) {
     prop: "imageinfo", iiprop: "url|size|extmetadata|mime", iiurlwidth: "1600",
     iiextmetadatafilter: "Artist|LicenseShortName",
   });
-  let r;
-  for (let pokus = 0; pokus < 2; pokus++) {
-    r = await fetch(url, { headers: { "Api-User-Agent": UA } });
-    if (r.status !== 429) break;
-    await pockej(1500);
-  }
-  if (!r.ok) throw new AIChyba(`Wikimedia ${r.status}`);
+  const r = await wikimediaFetch(url);
+  if (!r.ok) throw new AIChyba(r.status === 429 ? "Wikimedia teď omezuje počet dotazů – zkus to za minutu" : `Wikimedia ${r.status}`);
   const data = await r.json();
   const stranky = Object.values(data.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
   return stranky.map((s) => {
@@ -1560,6 +1575,6 @@ function init() {
   });
 }
 
-window.DHAI = { hledatBezKlice: (o) => hledatPresWikipedii(o), prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { wikimediaFetch, hledatBezKlice: (o) => hledatPresWikipedii(o), prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();

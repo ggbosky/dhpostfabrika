@@ -549,13 +549,15 @@ async function hledatScenu(si, tiche = false) {
   return { vysledky, chyby };
 }
 
+let posledniChybyHledani = new Set();
 async function hledatVse() {
   const b = $("#rHledatVse"); b.disabled = true;
   let celkem = 0;
   const chyby = new Set();
+  posledniChybyHledani = chyby;
   for (let i = 0; i < p.sceny.length; i++) {
     zprava("#rZaberyZprava", `Hledám záběry… scéna ${i + 1} / ${p.sceny.length}`);
-    try { const r = await hledatScenu(i, true); celkem += r.vysledky.length; r.chyby.forEach((c) => chyby.add(c.split(":")[0])); } catch (e) { chyby.add(e.message); }
+    try { const r = await hledatScenu(i, true); celkem += r.vysledky.length; r.chyby.forEach((c) => chyby.add(/omezuje|nefunguje/.test(c) ? c.replace(/^[^:]+:\s*/, "") : c.split(":")[0])); } catch (e) { chyby.add(e.message); }
   }
   vykresliZabery(); ulozPozdeji();
   zprava("#rZaberyZprava", `Hotovo: ${celkem} výsledků.${chyby.size ? ` Nedostupné zdroje: ${esc([...chyby].join(", "))}.` : ""} Přímo použitelné jsou záběry s ✅ a „lze načíst“. Ostatní otevři, a pokud máš práva, stáhni a importuj.`, "ok");
@@ -710,9 +712,32 @@ async function automatickyPriradit() {
       } catch { /* další kandidát */ }
     }
   }
+  // scény bez obrazu: video ⓒ CC BY z YouTube stáhne runner na PC (když je nastavený token a potvrzená odpovědnost)
+  if (Z.ghToken() && nactiVolbu("dhpf_odpovednost")) {
+    for (let i = 0; i < p.sceny.length; i++) {
+      const s = p.sceny[i];
+      if (s.klip) continue;
+      const v = (p.vysledky[s.id] || []).filter((x) => x.zdroj === "youtube" && x.licence?.stav === "cc-yt").sort((a, b) => (b.relevance || 0) - (a.relevance || 0))[0];
+      if (!v) continue;
+      const dlouhe = !v.delka || v.delka > 600;
+      try {
+        const k = await Z.nactiCCzYouTube(p, v, { od: dlouhe ? naSekundy(v.casy?.[0]?.cas || "0") : 0, delka: dlouhe ? 45 : 0,
+          jenKdyzBezi: true, onStav: (t) => zprava("#rZaberyZprava", `☁️ Scéna ${i + 1}: ${esc(t)}`) });
+        priradKlip(i, k.id); pouzite.add(k.id); pridano++;
+      } catch (e) {
+        zprava("#rZaberyZprava", `☁️ Scéna ${i + 1}: ${esc(e.message)}`, "varovani");
+        if (/token|runner|počítač|Actions/i.test(e.message)) break; // bez PC nemá smysl zkoušet další scény
+      }
+    }
+  }
   vykresliZabery(); vykresliStrih(); ulozPozdeji(); obnovNahled();
-  const chybi = p.sceny.filter((s) => !s.klip).length;
-  zprava("#rZaberyZprava", `Přidáno ${pridano} záběrů a fotek.${chybi ? ` ${chybi} scén stále nemá nic – zkus 🔎 Hledat u scény s jiným dotazem, nebo importuj vlastní video/fotku.` : " Všechny scény mají obraz ✓"}`, chybi ? "varovani" : "ok");
+  const bez = p.sceny.filter((s) => !s.klip);
+  const chybi = bez.length;
+  const sCC = bez.filter((s) => (p.vysledky[s.id] || []).some((v) => v.zdroj === "youtube" && v.licence?.stav === "cc-yt")).length;
+  const proc = posledniChybyHledani.size ? ` Nedostupné zdroje: ${esc([...posledniChybyHledani].join("; "))}.` : "";
+  zprava("#rZaberyZprava", `Přidáno ${pridano} záběrů a fotek.${chybi
+    ? ` ${chybi} scén stále nemá nic.${proc}${sCC ? ` U ${sCC} z nich je video ⓒ CC BY z YouTube – dej u něj ☁️ Načíst z YouTube.` : ""} Jinak zkus 🔎 Hledat u scény s jiným dotazem (stačí jméno hráče).`
+    : " Všechny scény mají obraz ✓"}`, chybi ? "varovani" : "ok");
 }
 
 // Jedno tlačítko: najdi záběry i fotky pro všechny scény a rovnou je poskládej.

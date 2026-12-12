@@ -29,13 +29,8 @@ async function hledejCommons(dotaz, pocet = 12) {
     iiextmetadatafilter: "LicenseShortName|Artist|DateTimeOriginal|ImageDescription|UsageTerms",
     viprop: "derivatives",
   });
-  let r;
-  for (let pokus = 0; pokus < 2; pokus++) {
-    r = await fetch(url, { headers: { "Api-User-Agent": UA } });
-    if (r.status !== 429) break;
-    await pockej(1500);
-  }
-  if (!r.ok) throw new Error(`Wikimedia Commons ${r.status}`);
+  const r = window.DHAI?.wikimediaFetch ? await window.DHAI.wikimediaFetch(url) : await fetch(url, { headers: { "Api-User-Agent": UA } });
+  if (!r.ok) throw new Error(r.status === 429 ? "Wikimedia teď omezuje počet dotazů – zkus to za minutu" : `Wikimedia Commons ${r.status}`);
   const data = await r.json();
   return Object.values(data.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map((s) => {
     const ii = s.imageinfo?.[0];
@@ -291,6 +286,29 @@ async function hledejFotkyReels(dotaz, pocet = 8) {
   }));
 }
 
+// Jména z dotazu (2 slova s velkým písmenem za sebou, např. „Dominik Hašek“) – fotky hráčů se najdou spíš podle jména.
+function jmenaZDotazu(text) {
+  const out = [];
+  for (const m of String(text || "").matchAll(/\p{Lu}[\p{L}'’-]+\s+\p{Lu}[\p{L}'’-]+/gu)) {
+    const j = m[0].trim();
+    if (!out.some((x) => norm(x) === norm(j))) out.push(j);
+  }
+  return out.slice(0, 3);
+}
+// Fotky postupně od nejpřesnějšího dotazu, dokud nejsou aspoň 3.
+async function hledejFotkyPostupne(dotazy, pocet = 8) {
+  const out = [], videne = new Set();
+  let chyba = null;
+  for (const q of [...new Set(dotazy.filter(Boolean))]) {
+    try {
+      for (const f of await hledejFotkyReels(q, pocet)) if (!videne.has(f.id)) { videne.add(f.id); out.push(f); }
+    } catch (e) { chyba = e; }
+    if (out.length >= 3) break;
+  }
+  if (!out.length && chyba) throw chyba;
+  return out;
+}
+
 // ---------------------------------------------------------------- skóre --
 
 function relevance(v, scena, projekt) {
@@ -317,7 +335,7 @@ async function hledejProScenu(projekt, scena, jazyky, priZdroji = () => {}) {
   const ulohy = [
     ["Wikimedia Commons", hledejCommons(`${en}`).then((a) => a.length ? a : hledejCommons(`${en.split(" ").slice(0, 3).join(" ")} hockey`))],
     ["Internet Archive", hledejArchiv(`${en} hockey`)],
-    ["Fotky", hledejFotkyReels(en, 8).then((a) => (a.length >= 3 ? a : hledejFotkyReels(kratky, 8).then((b) => [...a, ...b])))],
+    ["Fotky", hledejFotkyPostupne([en, kratky, ...jmenaZDotazu(dotazy.map(([, q]) => q).join(" | "))], 8)],
   ];
   if (ytKlic()) {
     for (const [j, q] of dotazy.slice(0, 3)) ulohy.push([`YouTube (${j})`, hledejYouTube(q, j, 6)]);
@@ -446,7 +464,7 @@ async function runnerOnline() {
 }
 
 // onStav(text) průběžně hlásí, co se děje. Vrací klip v knihovně.
-async function nactiCCzYouTube(projekt, v, { od = 0, delka = 0, onStav = () => {} } = {}) {
+async function nactiCCzYouTube(projekt, v, { od = 0, delka = 0, onStav = () => {}, jenKdyzBezi = false } = {}) {
   if (!ghToken()) throw new Error("Pro načtení z YouTube vlož jednou GitHub token (Reels → Zdroje záběrů a klíče).");
   if (v.licence?.stav !== "cc-yt") throw new Error("Přímo z YouTube jde načíst jen video s licencí ⓒ CC BY.");
   const id = ytIdZ(v.stranka || v.embed);
@@ -455,6 +473,7 @@ async function nactiCCzYouTube(projekt, v, { od = 0, delka = 0, onStav = () => {
   let info = await souborZVetve(`${id}.json`, true).catch(() => null);
   const sedi = info && Number(info.od || 0) === Number(od) && Number(info.delka || 0) === Number(delka);
   if (!sedi) {
+    if (jenKdyzBezi && await runnerOnline() === false) throw new Error("Počítač s runnerem není připojený – CC videa z YouTube se teď nestáhnou (zapni PC a dej ☁️ Načíst z YouTube).");
     const zadost = `z${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     const vetev = (await (await gh("")).json()).default_branch || "main";
     onStav("Posílám žádost na GitHub…");
