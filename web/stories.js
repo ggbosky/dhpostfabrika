@@ -210,6 +210,7 @@ function odstavec(ctx, text, y, { velikost = 42, sirka = W - 140, zarovnani = "l
 }
 function logo(ctx) { G().kresliLogo(ctx, "bila", { x: 70, y: HORNI + 24, sirka: 130 }); }
 function kredit(ctx, s) {
+  if (!st.kreditVObrazku) return;
   const k = [s.foto?.kredit, s.foto2?.kredit].filter(Boolean).join(" · ").replace(/^📸\s*/, "");
   if (!k) return;
   ctx.font = `500 21px Inter, sans-serif`; ctx.fillStyle = "rgba(255,255,255,0.55)";
@@ -835,11 +836,10 @@ function mRozmaz(ctx, s, foto, tma = 0.6) {
 // --- značka a kredit ---
 function mZnacka(ctx) {
   G().kresliLogo(ctx, "bila", { x: M, y: HORNI + 4, sirka: 112 });
-  ctx.save(); ctx.font = FONT_L(24); ctx.fillStyle = "rgba(255,255,255,0.78)"; ctx.textAlign = "right";
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "2px";
-  ctx.fillText("@DENIK_HOKEJE", W - M, HORNI + 46); ctx.restore();
 }
+// kredit fotky do obrázku jen na přání (jinak je v postupu, viz kredityText)
 function mKredit(ctx, s) {
+  if (!st.kreditVObrazku) return;
   const k = [s.foto?.kredit, s.foto2?.kredit, s.pozadi?.kredit].filter(Boolean).join(" · ").replace(/^📸\s*/, "");
   if (!k) return;
   ctx.save(); ctx.translate(W - 26, SPODNI - 20); ctx.rotate(-Math.PI / 2);
@@ -1427,8 +1427,15 @@ async function stahniVse() {
   } catch (e) { toast(esc(e.message), "chyba"); } finally { b.disabled = false; }
 }
 async function sdilet() { const platna = platnaExport(); await G().sdilej(platna, platna.map((_, i) => nazevSouboru(i))); }
+// autoři fotek (licence CC BY / BY-SA vyžadují uvedení autora – když není v obrázku, dej ho do textu story nebo do zvýraznění)
+function kredityText() {
+  const k = new Set();
+  for (const s of st.snimky) for (const f of [s.foto, s.foto2, s.pozadi]) if (f?.kredit) k.add(String(f.kredit).replace(/^📸\s*/, "").replace(/^Foto:\s*/, ""));
+  return [...k];
+}
 function postupText() {
-  return st.snimky.map((s, i) => `Story ${i + 1} (${TYPY[s.typ]?.nazev}): ${s.pokyn || (TYPY[s.typ]?.nalepka ? `přidej nálepku ${TYPY[s.typ].nalepka}${s.nalepka ? `: ${s.nalepka}` : ""}` : "bez nálepky")}${s.typ === "kviz" && s.moznosti?.length ? ` · možnosti: ${s.moznosti.map((m, j) => `${j === s.spravna ? "✔ " : ""}${m}`).join(" / ")}` : ""}`).join("\n");
+  const kr = kredityText();
+  return (kr.length ? `Foto: ${kr.join(", ")}\n\n` : "") + st.snimky.map((s, i) => `Story ${i + 1} (${TYPY[s.typ]?.nazev}): ${s.pokyn || (TYPY[s.typ]?.nalepka ? `přidej nálepku ${TYPY[s.typ].nalepka}${s.nalepka ? `: ${s.nalepka}` : ""}` : "bez nálepky")}${s.typ === "kviz" && s.moznosti?.length ? ` · možnosti: ${s.moznosti.map((m, j) => `${j === s.spravna ? "✔ " : ""}${m}`).join(" / ")}` : ""}`).join("\n");
 }
 
 // ------------------------------------------------------------- UI --
@@ -1483,6 +1490,9 @@ function vykresliSeznam() {
       <canvas data-st-mini="${i}" width="108" height="192"></canvas><span>${i + 1}. ${esc(TYPY[s.typ]?.nazev || "")}</span>
     </button>`).join("") + `<button type="button" class="st-mini st-pridat" data-st-pridat title="Přidat snímek">＋</button>`;
   st.snimky.forEach((s, i) => { const m = $(`[data-st-mini="${i}"]`); const t = document.createElement("canvas"); kresliSnimek(t, s, false); m.getContext("2d").drawImage(t, 0, 0, m.width, m.height); });
+  const kr = kredityText();
+  $("#stKredity").innerHTML = kr.length && !st.kreditVObrazku ? `<b>Autoři fotek:</b> ${esc(kr.join(", "))}<br><small class="muted">U fotek s licencí CC BY / CC BY-SA je potřeba autora uvést. Když není v obrázku, napiš ho malým textem do story v Instagramu (nebo zapni volbu níže). U „Public domain“ to nutné není.</small> <button type="button" class="btn small ghost" data-kopiruj-text="${esc("Foto: " + kr.join(", "))}">📋 Kopírovat</button>` : "";
+  $("#stKredity").hidden = !$("#stKredity").innerHTML;
   $("#stPostup").innerHTML = st.snimky.map((s, i) => {
     if (s.typ === "cta") return `<li><b>Story ${i + 1}</b> · ManyChat výzva – v ManyChatu: Automation → trigger <b>„User replies to your Story“</b> → keyword <b>${esc(s.slovo || "SLOVO")}</b> → zpráva z Růst a ManyChat.</li>`;
     const nal = s.pokyn || (TYPY[s.typ]?.nalepka ? `Přidej nálepku <b>${TYPY[s.typ].nalepka}</b>${s.nalepka ? `: „${esc(s.nalepka)}“` : ""}` : "");
@@ -1613,6 +1623,7 @@ function vykresli() {
       <div id="stEditor" class="st-editor"></div>
       <h3 class="pf-h3">Postup v Instagramu</h3>
       <ol class="st-postup" id="stPostup"></ol>
+      <div class="zprava" id="stKredity" hidden style="font-size:13px"></div>
       <p class="muted" style="font-size:12.5px">Nahraj obrázky jako stories v tomhle pořadí. Nálepky (anketa, kvíz, otázka, odkaz) přidej v Instagramu – jen tak jsou klikací a zvednou dosah.</p>
     </div>
     <div class="card st-nahled-karta">
@@ -1620,6 +1631,7 @@ function vykresli() {
       <div class="st-prvky" id="stPrvky"></div>
       <p class="muted" style="font-size:12px;margin:4px 0 0">Klikni na text, číslo nebo hráče v náhledu a táhni. Velikost: − / + (nebo kolečko myši). Texty a nálepky se vždy udrží v bezpečné zóně.</p>
       <label class="check" style="margin-top:8px"><input type="checkbox" id="stZony" ${st.zony ? "checked" : ""}> Ukázat zóny Instagramu a místa pro nálepky</label>
+      <label class="check"><input type="checkbox" id="stKreditObr" ${st.kreditVObrazku ? "checked" : ""}> Autora fotky napsat do obrázku (drobně u okraje)</label>
       <div class="akce">
         <button type="button" class="btn" id="stStahni">⬇️ Stáhnout vše</button>
         ${G().lzeSdilet() ? '<button type="button" class="btn ghost" id="stSdilet">📤 Uložit do telefonu</button>' : ""}
@@ -1637,6 +1649,8 @@ function vykresli() {
   $("#stZony").addEventListener("change", (e) => { st.zony = e.target.checked; uloz(); prekresli(); });
   $("#stStyl").addEventListener("change", (e) => { st.styl = e.target.value; priprava = null; uloz(); vykresliVse(); });
   $("#stMc").addEventListener("change", (e) => { st.mc = e.target.checked; uloz(); });
+  $("#stKreditObr").addEventListener("change", (e) => { st.kreditVObrazku = e.target.checked; priprava = null; uloz(); vykresliVse(); });
+  $("#stKredity").addEventListener("click", async (e) => { const b = e.target.closest("[data-kopiruj-text]"); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.kopirujText); toast("Zkopírováno ✓"); } catch { /* nic */ } });
   $("#stStahni").addEventListener("click", stahniVse);
   $("#stSdilet")?.addEventListener("click", sdilet);
   $("#stJeden").addEventListener("click", () => { const c = document.createElement("canvas"); kresliSnimek(c, st.snimky[st.vybrany], false); G().stahniPlatno(c, nazevSouboru(st.vybrany)); });
