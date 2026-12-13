@@ -31,6 +31,7 @@ const TYPY = {
   profil: { nazev: "Poznej hráče", popis: "karta hráče: fotka, jméno, čísla kariéry" },
   uspechy: { nazev: "Úspěchy", popis: "seznam trofejí a rekordů po letech" },
   info: { nazev: "Info / zajímavost", popis: "nadpis a krátký čtivý text" },
+  cta: { nazev: "ManyChat výzva", popis: "„Odpověz slovem JAGR“ → ManyChat pošle bonus do zpráv" },
 };
 // Co za stories chceš – nejen promo: obsah pro aktivitu a interakce.
 const DRUHY = {
@@ -52,7 +53,7 @@ const CILE = {
 };
 
 const novySnimek = (typ = "hook", x = {}) => ({ id: Math.random().toString(36).slice(2, 9), typ, nadpis: "", text: "", cislo: "", a: "", b: "", moznosti: [], spravna: 0, statistiky: [], polozky: [], nalepka: "", pokyn: "", fotoDotaz: "", foto: null, foto2: null, ...x });
-let st = Object.assign({ tema: "", cil: "post", druh: "rekord", pocet: 1, slot: "foto", prvek: "", barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
+let st = Object.assign({ tema: "", cil: "post", druh: "rekord", pocet: 3, styl: "magazin", mc: true, slot: "foto", prvek: "", barva: "#e01e26", snimky: [novySnimek("hook", { nadpis: "Napiš *nadpis* otevíráku" })], vybrany: 0, zony: true }, nacti());
 const obrazky = new Map(); // dataURL → Image
 let vykresleno = false;
 
@@ -440,9 +441,11 @@ function fireHrac(ctx, s, { x = W - 40, spodek = H, vyska = 1180, sirka = 900, k
   const { sx, sy, sw, sh } = G().vyrez(img, foto.pohled || { cx: 0.5, cy: 0.4, zoom: 1 }, w, h);
   g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
   g.globalCompositeOperation = "destination-in";
-  const m = g.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.25, w / 2, h * 0.5, Math.max(w, h) * 0.62);
-  m.addColorStop(0, "rgba(0,0,0,1)"); m.addColorStop(1, "rgba(0,0,0,0)");
-  g.fillStyle = m; g.fillRect(0, 0, w, h);
+  // eliptická maska: ke všem okrajům plynule do průhledna (žádný ostrý obdélník)
+  g.save(); g.translate(w / 2, h * 0.46); g.scale(1, h / w);
+  const m = g.createRadialGradient(0, 0, w * 0.16, 0, 0, w * 0.5);
+  m.addColorStop(0, "rgba(0,0,0,1)"); m.addColorStop(0.6, "rgba(0,0,0,0.85)"); m.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = m; g.fillRect(-w / 2, -w, w, 2 * w); g.restore();
   if (silueta) { g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(8,8,12,0.96)"; g.fillRect(0, 0, w, h); }
   ctx.drawImage(c, x0, y0);
   return { x0, y0, w, h };
@@ -728,15 +731,447 @@ const FIRE_KRESLENI = {
   },
 };
 
+
+// =====================================================================================================
+// MAGAZÍN (výchozí styl): ostrá fotka přes celý snímek, filmové barvy, text dole na tmavém přechodu
+// (nikdy přes obličej), jasná hierarchie: štítek → nadpis → text. Jedna typografická soustava pro celou sérii.
+// Podle skillů: social (háček, ukládání/sdílení), better-typography (stupnice, řádkování), better-layout
+// (mřížka, okraje, bezpečné zóny), better-colors (2 barvy značky + barva týmu jako akcent).
+// =====================================================================================================
+const M = 72;                       // boční okraj
+const SPOD = SPODNI - 34;           // spodní hrana textového bloku (nad polem Odpovědět)
+const VRCH = HORNI + 96;            // horní hrana obsahu pod logem
+const CERV_Z = "#e01e26", ZELENA = "#22c55e";
+// písma: Montserrat (nadpisy, čísla, štítky) + Helvetica na text (Windows: Arial)
+const HELV = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+const FONT_N = (v, vaha = 900) => `${vaha >= 850 ? 900 : 800} ${v}px ${PISMO}`;
+const FONT_C = (v) => `900 ${v}px ${PISMO}`;
+const FONT_L = (v) => `800 ${v}px ${PISMO}`;
+const FONT_T = (v, vaha = 500) => `${vaha >= 650 ? 700 : 500} ${v}px ${HELV}`;
+// Bez typických AI prvků: žádné pomlčky (— –), spojovníky mezi slovy, tři tečky ani tečky mezi údaji (·).
+function cisty(t) {
+  return String(t ?? "")
+    .replace(/(\d{4})\s*[–—-]\s*(\d{2,4})/g, "$1 až $2")      // 1990–2018 → 1990 až 2018
+    .replace(/\b(\d{1,2})\s*[–—-]\s*(\d{1,2})\b/g, "$1:$2")     // skóre 6-0 → 6:0
+    .replace(/\s+[–—-]+\s+/g, ", ")                               // slovo – slovo → slovo, slovo
+    .replace(/[–—]/g, ", ")
+    .replace(/\s*·\s*/g, ", ")
+    .replace(/\s*(…|\.\.\.)\s*$/gm, "")
+    .replace(/…|\.\.\./g, " ")
+    .replace(/,\s*,/g, ",").replace(/ {2,}/g, " ")
+    .replace(/,\s*$/gm, "").trim();
+}
+const akcent = (s) => (/^#[0-9a-f]{6}$/i.test(s.barva || "") ? s.barva : CERV_Z);
+
+// --- foto a světlo ---
+function mFoto(ctx, foto, [x, y, w, h]) {
+  const img = obrazek(foto);
+  if (!img) return false;
+  const p = foto.pohled || { cx: 0.5, cy: 0.35, zoom: 1 };
+  const { sx, sy, sw, sh } = G().vyrez(img, p, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  ctx.restore();
+  return true;
+}
+function mPrazdne(ctx, s, [x, y, w, h] = [0, 0, W, H]) {
+  const g = ctx.createRadialGradient(x + w * 0.7, y + h * 0.25, 60, x + w * 0.5, y + h * 0.4, Math.max(w, h));
+  g.addColorStop(0, "#232a3d"); g.addColorStop(0.55, "#0d1018"); g.addColorStop(1, "#040507");
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  // diagonální pruhy značky
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.globalAlpha = 0.07; ctx.fillStyle = akcent(s);
+  for (let i = -4; i < 10; i++) { ctx.beginPath(); ctx.moveTo(x + i * 220, y); ctx.lineTo(x + i * 220 + 90, y); ctx.lineTo(x + i * 220 - 600, y + h); ctx.lineTo(x + i * 220 - 690, y + h); ctx.fill(); }
+  ctx.restore();
+}
+// barevné ladění: lehké ztmavení, tón týmu do stínů, vinětace
+function mLadeni(ctx, s, [x, y, w, h] = [0, 0, W, H], tma = 0.12) {
+  ctx.save();
+  ctx.fillStyle = `rgba(6,8,14,${tma})`; ctx.fillRect(x, y, w, h);
+  ctx.globalCompositeOperation = "soft-light"; ctx.globalAlpha = 0.28; ctx.fillStyle = akcent(s); ctx.fillRect(x, y, w, h);
+  ctx.restore();
+  const v = ctx.createRadialGradient(x + w / 2, y + h * 0.42, Math.min(w, h) * 0.35, x + w / 2, y + h * 0.5, Math.max(w, h) * 0.78);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.5)");
+  ctx.fillStyle = v; ctx.fillRect(x, y, w, h);
+}
+// přechod do černé (plynulý, bez „schodu“) – od `od` průhledně, v `plne` plně, pod tím plná černá
+function mPrechod(ctx, od, plne, max = 0.96, barva = "5,6,9") {
+  const g = ctx.createLinearGradient(0, od, 0, plne);
+  [[0, 0], [0.25, 0.18], [0.5, 0.48], [0.75, 0.8], [1, 1]].forEach(([t, a]) => g.addColorStop(t, `rgba(${barva},${a * max})`));
+  ctx.fillStyle = g; ctx.fillRect(0, od, W, plne - od);
+  ctx.fillStyle = `rgba(${barva},${max})`; ctx.fillRect(0, plne - 1, W, H - plne + 1);
+}
+function mHorniStin(ctx, vyska = 560, max = 0.62) {
+  const g = ctx.createLinearGradient(0, 0, 0, vyska);
+  g.addColorStop(0, `rgba(0,0,0,${max})`); g.addColorStop(0.6, `rgba(0,0,0,${max * 0.35})`); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, vyska);
+}
+let zrnoDlazdice = null;
+function mZrno(ctx) {
+  if (!zrnoDlazdice) {
+    zrnoDlazdice = document.createElement("canvas"); zrnoDlazdice.width = zrnoDlazdice.height = 220;
+    const g = zrnoDlazdice.getContext("2d"), d = g.createImageData(220, 220);
+    for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (Math.random() - 0.5) * 200; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0);
+  }
+  ctx.save(); ctx.globalAlpha = 0.05; ctx.globalCompositeOperation = "overlay";
+  ctx.fillStyle = ctx.createPattern(zrnoDlazdice, "repeat"); ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+function mMozaika(ctx, foto, blok = 60) {
+  const img = obrazek(foto);
+  if (!img) return false;
+  const c = document.createElement("canvas"); c.width = Math.ceil(W / blok); c.height = Math.ceil(H / blok);
+  const g = c.getContext("2d");
+  const p = foto.pohled || { cx: 0.5, cy: 0.35, zoom: 1 };
+  const { sx, sy, sw, sh } = G().vyrez(img, p, W, H);
+  g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(c, 0, 0, W, H); ctx.restore();
+  return true;
+}
+function mRozmaz(ctx, s, foto, tma = 0.6) {
+  if (mFoto(ctx, foto, [0, 0, W, H])) { rozmaz(ctx, 16); ctx.fillStyle = `rgba(4,5,9,${tma})`; ctx.fillRect(0, 0, W, H); }
+  else mPrazdne(ctx, s);
+}
+
+// --- značka a kredit ---
+function mZnacka(ctx) {
+  G().kresliLogo(ctx, "bila", { x: M, y: HORNI + 4, sirka: 112 });
+  ctx.save(); ctx.font = FONT_L(24); ctx.fillStyle = "rgba(255,255,255,0.78)"; ctx.textAlign = "right";
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "2px";
+  ctx.fillText("@DENIK_HOKEJE", W - M, HORNI + 46); ctx.restore();
+}
+function mKredit(ctx, s) {
+  const k = [s.foto?.kredit, s.foto2?.kredit, s.pozadi?.kredit].filter(Boolean).join(" · ").replace(/^📸\s*/, "");
+  if (!k) return;
+  ctx.save(); ctx.translate(W - 26, SPODNI - 20); ctx.rotate(-Math.PI / 2);
+  ctx.font = FONT_T(19, 500); ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.fillText(k.slice(0, 120), 0, 0, 1150); ctx.restore();
+}
+
+// --- typografie ---
+// štítek: krátká barevná linka + text verzálkami s prostrkem
+function mStitek(ctx, text, x, y, { barva = CERV_Z, zarovnani = "left" } = {}) {
+  if (!text) return y;
+  ctx.save(); ctx.font = FONT_L(28); if ("letterSpacing" in ctx) ctx.letterSpacing = "3px";
+  const t = cisty(text).replace(/\*/g, "").toUpperCase(), tw = ctx.measureText(t).width, bw = tw + 34;
+  const x0 = zarovnani === "center" ? W / 2 - bw / 2 : x;
+  ctx.fillStyle = barva; ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = 16;
+  ctx.fillRect(x0, y, bw, 50); ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fff"; ctx.fillText(t, x0 + 17 + 1.5, y + 35);
+  ctx.restore();
+  return y + 50;
+}
+// nadpis: verzálky, jedna velikost pro celý blok (vejde se do šířky i počtu řádků), *slovo* = žlutě
+function mRozvrh(ctx, text, { sirka = W - 2 * M, max = 130, min = 56, radku = 4, font = FONT_N, verzalky = true } = {}) {
+  const t = verzalky ? cisty(text).toUpperCase() : cisty(text);
+  let v = max, r = [];
+  for (; v >= min; v -= 3) {
+    ctx.font = font(v); r = G().zalomBohaty(ctx, t, sirka);
+    if (r.length <= radku && r.every((x) => G().sirkaRadku(ctx, x) <= sirka + 1)) break;
+  }
+  v = Math.max(min, v); ctx.font = font(v); r = G().zalomBohaty(ctx, t, sirka).slice(0, radku);
+  // vyvážené řádky (bez osamělého slova na konci): nejužší šířka se stejným počtem řádků
+  if (r.length > 1 && !t.includes("\n")) {
+    let lo = sirka * 0.5, hi = sirka;
+    for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (G().zalomBohaty(ctx, t, mid).length <= r.length) hi = mid; else lo = mid; }
+    const rv = G().zalomBohaty(ctx, t, hi + 1);
+    if (rv.length === r.length) r = rv;
+  }
+  const lh = v * 1.06;
+  const txt = (x) => (x || []).map((sl) => sl.map((u) => u.t).join("")).join(" ");
+  const m0 = ctx.measureText(txt(r[0])), m1 = ctx.measureText(txt(r[r.length - 1]));
+  const hore = Math.max(v * 0.72, m0.actualBoundingBoxAscent || v * 0.8), dole = Math.max(v * 0.02, m1.actualBoundingBoxDescent || 0);
+  return { r, v, lh, hore, font: font(v), vyska: r.length ? hore + (r.length - 1) * lh + dole : 0 };
+}
+function mKresliRozvrh(ctx, R, x, y, { barvaZv = ZLUTA, zaklad = "#fff", zarovnani = "left", stin = true } = {}) {
+  ctx.save(); ctx.font = R.font;
+  if (stin) { ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 4; }
+  R.r.forEach((radek, i) => {
+    const w = G().sirkaRadku(ctx, radek);
+    const xx = zarovnani === "center" ? W / 2 - w / 2 : zarovnani === "right" ? x - w : x;
+    G().kresliBohatyRadek(ctx, radek, xx, y + R.hore + i * R.lh, barvaZv, zaklad);
+  });
+  ctx.restore();
+  return y + R.vyska;
+}
+function mTextRozvrh(ctx, text, { sirka = W - 2 * M, v = 40, radku = 4, vaha = 600, font = null } = {}) {
+  const f = font ? font(v) : FONT_T(v, vaha);
+  ctx.font = f;
+  const r = G().zalomBohaty(ctx, cisty(text), sirka).slice(0, radku);
+  const lh = v * 1.34;
+  return { r, v, lh, font: f, hore: v * 0.95, vyska: r.length ? v * 0.95 + (r.length - 1) * lh + v * 0.3 : 0 };
+}
+function mKresliText(ctx, R, x, y, { barva = "rgba(255,255,255,0.9)", barvaZv = ZLUTA, zarovnani = "left" } = {}) {
+  ctx.save(); ctx.font = R.font; ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 14;
+  R.r.forEach((radek, i) => {
+    const w = G().sirkaRadku(ctx, radek);
+    G().kresliBohatyRadek(ctx, radek, zarovnani === "center" ? W / 2 - w / 2 : x, y + R.hore + i * R.lh, barvaZv, barva);
+  });
+  ctx.restore();
+  return y + R.vyska;
+}
+// obří číslo (Anton) – výška ≈ 0,74 velikosti
+function mCisloRozvrh(ctx, cislo, { sirka = W - 2 * M, max = 330, min = 120 } = {}) {
+  const t = String(cislo || "");
+  ctx.font = FONT_C(100);
+  const v = Math.max(min, Math.min(max, (100 * sirka) / (ctx.measureText(t).width || 1)));
+  ctx.font = FONT_C(v);
+  const m = ctx.measureText(t);
+  const hore = m.actualBoundingBoxAscent || v * 0.86, dole = m.actualBoundingBoxDescent || 0;
+  return { t, v, hore, vyska: t ? hore + dole : 0 };
+}
+function mKresliCislo(ctx, R, x, y, { barva = ZLUTA, zarovnani = "left" } = {}) {
+  if (!R.t) return y;
+  ctx.save(); ctx.font = FONT_C(R.v); ctx.textAlign = zarovnani;
+  ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = 36; ctx.shadowOffsetY = 8;
+  ctx.fillStyle = barva; ctx.fillText(R.t, zarovnani === "center" ? W / 2 : x, y + R.hore);
+  ctx.restore();
+  return y + R.vyska;
+}
+// Skládání bloku odspodu: [{id, vyska, mezera, kresli(c, y)}] → kreslí shora dolů tak, aby končil na `spodek`.
+function mStoh(prvky, spodek = SPOD, { stred = null } = {}) {
+  const p = prvky.filter((x) => x && x.vyska > 0);
+  const celkem = p.reduce((a, x, i) => a + x.vyska + (i ? x.mezera || 0 : 0), 0);
+  let y = stred ? Math.max(stred[0], (stred[0] + stred[1]) / 2 - celkem / 2) : spodek - celkem;
+  const zacatek = y;
+  p.forEach((x, i) => { if (i) y += x.mezera || 0; const yy = y; V(x.id, "text", (c) => x.kresli(c, yy)); y += x.vyska; });
+  return zacatek;
+}
+// prvky bloku
+const pStitek = (ctx, text, o = {}) => text ? { id: "podtitul", vyska: 50, mezera: o.mezera ?? 0, kresli: (c, y) => mStitek(c, text, M, y, o) } : null;
+const pNadpis = (ctx, text, o = {}) => { if (!String(text || "").trim()) return null; const R = mRozvrh(ctx, text, o); return { id: o.id || "nadpis", vyska: R.vyska, mezera: o.mezera ?? 24, kresli: (c, y) => mKresliRozvrh(c, R, o.x ?? M, y, o) }; };
+const pText = (ctx, text, o = {}) => { if (!String(text || "").trim()) return null; const R = mTextRozvrh(ctx, text, o); return { id: o.id || "text", vyska: R.vyska, mezera: o.mezera ?? 22, kresli: (c, y) => mKresliText(c, R, o.x ?? M, y, o) }; };
+const pCislo = (ctx, cislo, o = {}) => { if (!cislo) return null; const R = mCisloRozvrh(ctx, cislo, o); return { id: o.id || "cislo", vyska: R.vyska, mezera: o.mezera ?? 14, kresli: (c, y) => mKresliCislo(c, R, M, y, o) }; };
+
+// nálepka (jen náhled) – samo si najde volné místo
+function mNalepka(nahled, s, x, y, w, h, popis) { if (nahled) V("nalepka", "text", (c) => misto(c, s, x, y, w, h, popis)); }
+// pozadí s fotkou přes celý snímek + přechod dole
+function mCelaFotka(ctx, s, od = 760, plne = 1380, max = 0.95) {
+  if (mFoto(ctx, s.foto, [0, 0, W, H])) mLadeni(ctx, s); else mPrazdne(ctx, s);
+  mHorniStin(ctx);
+  mPrechod(ctx, od, plne, max);
+}
+// fotka jen nahoře (do výšky `vyska`), pod ní tma
+function mHorniFotka(ctx, s, vyska, od) {
+  ctx.fillStyle = "#050609"; ctx.fillRect(0, 0, W, H);
+  if (mFoto(ctx, s.foto, [0, 0, W, vyska])) mLadeni(ctx, s, [0, 0, W, vyska]); else mPrazdne(ctx, s, [0, 0, W, vyska]);
+  mHorniStin(ctx);
+  mPrechod(ctx, od, vyska, 1, "5,6,9");
+}
+
+const MAG_KRESLENI = {
+  hook(ctx, s) {
+    mCelaFotka(ctx, s, 720, 1360);
+    mStoh([
+      pStitek(ctx, s.stitek),
+      pNadpis(ctx, s.nadpis, { max: 150, min: 64, radku: 4, mezera: 22 }),
+      pText(ctx, s.text, { v: 42, radku: 3, mezera: 26 }),
+    ]);
+  },
+  fakt(ctx, s) {
+    mHorniFotka(ctx, s, 1240, 600);
+    const meta = String(s.text || "").split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 2).join(", ");
+    mStoh([
+      pStitek(ctx, s.stitek || "Rekord"),
+      pCislo(ctx, s.cislo, { max: 300, mezera: 18 }),
+      pNadpis(ctx, s.nadpis, { max: 88, min: 50, radku: 3, mezera: 10 }),
+      s.jmeno ? { id: "jmeno", vyska: 46, mezera: 26, kresli: (c, y) => { c.save(); c.font = FONT_L(40); if ("letterSpacing" in c) c.letterSpacing = "1px"; c.fillStyle = ZLUTA; c.fillText(cisty(s.jmeno).toUpperCase(), M, y + 40, W - 2 * M); c.restore(); } } : null,
+      pText(ctx, meta, { v: 34, radku: 1, font: (v) => FONT_T(v, 500), id: "datum", mezera: 10, barva: "rgba(255,255,255,0.72)" }),
+    ]);
+  },
+  profil(ctx, s) {
+    mCelaFotka(ctx, s, 620, 1180);
+    const slova = String(s.nadpis || "").replace(/\*/g, "").trim().split(/\s+/).filter(Boolean);
+    const krestni = slova.length > 1 ? slova.slice(0, -1).join(" ") : "", prijmeni = slova[slova.length - 1] || "";
+    const st4 = (s.statistiky || []).filter((x) => x?.cislo).slice(0, 3);
+    const n = st4.length, mez = 28, sw = n ? (W - 2 * M - mez * (n - 1)) / n : 0;
+    ctx.font = FONT_C(100);
+    const vC = n ? Math.min(100, ...st4.map((x) => (100 * (sw - 8)) / (ctx.measureText(String(x.cislo)).width || 1))) : 0;
+    const statistiky = n ? { id: "statistiky", vyska: 20 + vC * 0.76 + 16 + 70, mezera: 40, kresli: (c, y) => {
+      st4.forEach((x, i) => {
+        const bx = M + i * (sw + mez);
+        c.fillStyle = i ? "rgba(255,255,255,0.35)" : akcent(s); c.fillRect(bx, y, 56, 6);
+        c.save(); c.font = FONT_C(vC); c.fillStyle = i ? "#fff" : ZLUTA; c.shadowColor = "rgba(0,0,0,0.5)"; c.shadowBlur = 20;
+        c.fillText(String(x.cislo), bx, y + 20 + vC * 0.76); c.restore();
+        c.font = FONT_T(30, 500); c.fillStyle = "rgba(255,255,255,0.8)";
+        G().zalomBohaty(c, cisty(x.popis).toUpperCase(), sw - 6).slice(0, 2).forEach((r, j) => G().kresliBohatyRadek(c, r, bx, y + 20 + vC * 0.76 + 44 + j * 34, ZLUTA, "rgba(255,255,255,0.78)"));
+      });
+    } } : null;
+    mStoh([
+      pStitek(ctx, s.stitek || "Poznej hráče"),
+      krestni ? pNadpis(ctx, krestni, { id: "jmeno", max: 70, min: 44, radku: 1, mezera: 18, font: (v) => FONT_N(v, 800) }) : null,
+      pNadpis(ctx, `*${prijmeni}*`, { max: 210, min: 80, radku: 1, mezera: krestni ? 6 : 18 }),
+      pText(ctx, cisty(s.text).replace(/\*/g, "").toUpperCase(), { v: 30, radku: 1, font: (v) => FONT_L(v), mezera: 16, barva: "rgba(255,255,255,0.75)" }),
+      statistiky,
+    ]);
+  },
+  uspechy(ctx, s) {
+    mHorniFotka(ctx, s, 960, 380);
+    let pol = (s.polozky || []).filter((x) => x?.text).slice(0, 6);
+    const radek = (c, x) => { c.font = FONT_T(40, 700); return Math.min(2, G().zalomBohaty(c, cisty(x.text), W - 2 * M - 200).length); };
+    const vyskaRadku = (x) => 30 + radek(ctx, x) * 48 + 4;
+    const N = pNadpis(ctx, s.nadpis, { max: 108, min: 56, radku: 2, mezera: 20 });
+    const volno = SPOD - VRCH - 42 - (N?.vyska || 0) - 60;
+    while (pol.length > 2 && pol.reduce((a, x) => a + vyskaRadku(x), 0) > volno) pol = pol.slice(0, -1);
+    const seznam = pol.length ? { id: "polozky", vyska: pol.reduce((a, x) => a + vyskaRadku(x), 0), mezera: 40, kresli: (c, y) => {
+      let yy = y;
+      pol.forEach((x, i) => {
+        const h = vyskaRadku(x);
+        if (i) { c.fillStyle = "rgba(255,255,255,0.12)"; c.fillRect(M, yy - 2, W - 2 * M, 2); }
+        c.save(); c.font = FONT_C(54); c.fillStyle = ZLUTA; c.fillText(String(x.rok || ""), M, yy + 22 + 42, 180); c.restore();
+        c.font = FONT_T(40, 700); c.save(); c.shadowColor = "rgba(0,0,0,0.5)"; c.shadowBlur = 10;
+        G().zalomBohaty(c, cisty(x.text), W - 2 * M - 200).slice(0, 2).forEach((r, j) => G().kresliBohatyRadek(c, r, M + 200, yy + 22 + 40 + j * 48, ZLUTA));
+        c.restore();
+        yy += h;
+      });
+    } } : null;
+    mStoh([pStitek(ctx, s.stitek || "Úspěchy"), N, seznam]);
+  },
+  info(ctx, s, nahled) {
+    mHorniFotka(ctx, s, 1150, 520);
+    const T = s.text ? mTextRozvrh(ctx, s.text, { v: 42, radku: 7, sirka: W - 2 * M - 34 }) : null;
+    mStoh([
+      pStitek(ctx, s.stitek || "Víš, že"),
+      pNadpis(ctx, s.nadpis, { max: 116, min: 56, radku: 3, mezera: 22 }),
+      T ? { id: "text", vyska: T.vyska + 8, mezera: 34, kresli: (c, y) => { c.fillStyle = akcent(s); c.fillRect(M, y + 6, 8, T.vyska - 6); mKresliText(c, T, M + 34, y); } } : null,
+    ], nahled && s.nalepka ? SPOD - 170 : SPOD);
+    if (s.nalepka) mNalepka(nahled, s, 240, SPOD - 140, 600, 120, "nálepka");
+  },
+  kviz(ctx, s, nahled) {
+    const v = vyrezImg(s.foto);
+    if (v) {
+      mRozmaz(ctx, s, s.pozadi || s.foto, 0.7);
+      V("hracA", "obraz", (c) => fireHrac(c, s, { x: W / 2, kotva: "stred", spodek: H, vyska: 1150, sirka: 1000, silueta: true }));
+    } else if (mMozaika(ctx, s.foto, 54)) { mLadeni(ctx, s, undefined, 0.3); }
+    else mPrazdne(ctx, s);
+    mHorniStin(ctx, 900, 0.8);
+    mPrechod(ctx, 1300, SPODNI + 120, 0.7);
+    const yN = mStoh([
+      pStitek(ctx, s.stitek || "Hádanka"),
+      pNadpis(ctx, s.nadpis || "Kdo je *to*?", { max: 160, min: 70, radku: 3, mezera: 22 }),
+    ], 0, { stred: [VRCH, VRCH] });
+    mNalepka(nahled, s, 120, Math.max(980, yN + 560), 840, 400, "nálepka Kvíz");
+  },
+  odhaleni(ctx, s) {
+    mCelaFotka(ctx, s, 760, 1360);
+    mStoh([
+      pStitek(ctx, s.stitek || "Správná odpověď", { barva: ZELENA }),
+      pNadpis(ctx, s.nadpis, { max: 156, min: 64, radku: 3, mezera: 22 }),
+      pText(ctx, String(s.text || "").replace(/\n/g, ", "), { v: 40, radku: 3, mezera: 24 }),
+    ]);
+  },
+  anketa(ctx, s, nahled) {
+    const pul = (W - 8) / 2;
+    ctx.fillStyle = "#050609"; ctx.fillRect(0, 0, W, H);
+    [[s.foto, 0], [s.foto2, pul + 8]].forEach(([f, x]) => { if (mFoto(ctx, f, [x, 0, pul, H])) mLadeni(ctx, s, [x, 0, pul, H]); else mPrazdne(ctx, s, [x, 0, pul, H]); });
+    mHorniStin(ctx, 980, 0.86);
+    mPrechod(ctx, 1180, SPODNI + 40, 0.92);
+    ctx.fillStyle = "#050609"; ctx.fillRect(pul, 0, 8, H);
+    const yN = mStoh([pNadpis(ctx, s.nadpis, { max: 126, min: 60, radku: 3, zarovnani: "center", mezera: 0 })], 0, { stred: [VRCH + 10, VRCH + 10] });
+    const N = mRozvrh(ctx, s.nadpis, { max: 126, min: 60, radku: 3 });
+    const yVs = yN + N.vyska + 150;
+    V("vs", "text", (c) => {
+      c.save(); c.fillStyle = CERV_Z; c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = 30;
+      c.beginPath(); c.arc(W / 2, yVs, 82, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
+      c.lineWidth = 6; c.strokeStyle = "#fff"; c.stroke();
+      c.font = FONT_C(70); c.fillStyle = "#fff"; c.textAlign = "center"; c.fillText("VS", W / 2, yVs + 25); c.restore();
+    });
+    [["a", s.a, pul / 2], ["b", s.b, pul + 8 + pul / 2]].forEach(([id, t, cx]) => V(id, "text", (c) => {
+      if (!t) return;
+      const R = mRozvrh(c, t, { sirka: pul - 70, max: 76, min: 40, radku: 2 });
+      c.save(); c.font = R.font; c.textAlign = "center"; c.fillStyle = "#fff"; c.shadowColor = "rgba(0,0,0,0.7)"; c.shadowBlur = 20;
+      R.r.forEach((r, i) => c.fillText(r.map((sl) => sl.map((u) => u.t).join("")).join(" "), cx, SPOD - (R.r.length - 1 - i) * R.lh));
+      c.restore();
+      c.fillStyle = id === "a" ? ZLUTA : CERV_Z; c.fillRect(cx - 40, SPOD + 18, 80, 7);
+    }));
+    mNalepka(nahled, s, 190, Math.min(SPOD - 380, yVs + 130), 700, 200, "nálepka Anketa");
+  },
+  otazka(ctx, s, nahled) {
+    mHorniFotka(ctx, s, 1100, 440);
+    const kon = 1010;
+    mStoh([
+      pStitek(ctx, s.stitek || "Napiš nám"),
+      pNadpis(ctx, s.nadpis, { max: 124, min: 60, radku: 3, mezera: 22 }),
+    ], kon);
+    mNalepka(nahled, s, 140, 1060, 800, 330, "nálepka Otázky");
+    if (s.text) V("text", "text", (c) => mKresliText(c, mTextRozvrh(c, s.text, { v: 36, radku: 2 }), M, 1420, { zarovnani: "center", barva: "rgba(255,255,255,0.7)" }));
+  },
+  vyroci(ctx, s) {
+    mCelaFotka(ctx, s, 640, 1260);
+    const rok = (String(s.datum || "").match(/(\d{4})/) || [])[1];
+    const let_ = (s.cislo && +s.cislo < 200 ? String(s.cislo) : "") || (rok ? String(new Date().getFullYear() - +rok) : "");
+    const slovo = +let_ === 1 ? "rokem" : "lety";
+    const C = mCisloRozvrh(ctx, let_, { max: 300, sirka: 560 });
+    mStoh([
+      pStitek(ctx, "Dnes před"),
+      let_ ? { id: "let", vyska: C.vyska, mezera: 16, kresli: (c, y) => {
+        mKresliCislo(c, C, M, y);
+        c.font = FONT_C(100); const wc = c.measureText(C.t).width * (C.v / 100);
+        c.save(); c.font = FONT_N(Math.min(120, C.v * 0.4)); c.fillStyle = "#fff"; c.shadowColor = "rgba(0,0,0,0.5)"; c.shadowBlur = 20;
+        c.fillText(slovo.toUpperCase(), M + wc + 26, y + C.hore); c.restore();
+      } } : null,
+      s.datum ? { id: "datum", vyska: 46, mezera: 22, kresli: (c, y) => { c.save(); c.font = FONT_L(40); if ("letterSpacing" in c) c.letterSpacing = "1px"; c.fillStyle = ZLUTA; c.fillText(cisty(s.datum).toUpperCase(), M, y + 40, W - 2 * M); c.restore(); } } : null,
+      pText(ctx, s.text, { v: 42, radku: 4, mezera: 22 }),
+    ]);
+  },
+  odkaz(ctx, s, nahled) {
+    mRozmaz(ctx, s, s.pozadi || s.foto, 0.62);
+    mHorniStin(ctx);
+    V("podtitul", "text", (c) => mStitek(c, s.stitek || "Nový příspěvek", M, VRCH + 10, { zarovnani: "center" }));
+    const kw = 620, kh = 776, kx = (W - kw) / 2, ky = VRCH + 90;
+    ctx.save(); ctx.translate(W / 2, ky + kh / 2); ctx.rotate(-0.03); ctx.translate(-W / 2, -(ky + kh / 2));
+    ctx.shadowColor = "rgba(0,0,0,0.7)"; ctx.shadowBlur = 60; ctx.shadowOffsetY = 20; ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.roundRect(kx - 14, ky - 14, kw + 28, kh + 28, 30); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.beginPath(); ctx.roundRect(kx, ky, kw, kh, 18); ctx.clip();
+    if (!mFoto(ctx, s.foto, [kx, ky, kw, kh])) mPrazdne(ctx, s, [kx, ky, kw, kh]);
+    ctx.restore();
+    mStoh([pNadpis(ctx, s.nadpis, { max: 86, min: 48, radku: 2, zarovnani: "center", mezera: 0 })], 0, { stred: [ky + kh + 70, ky + kh + 70] });
+    mNalepka(nahled, s, 270, SPOD - 120, 540, 110, "nálepka Odkaz");
+  },
+  // ManyChat: „Odpověz na story slovem …“ – ManyChat (trigger Story Reply) pošle bonus do zpráv
+  cta(ctx, s) {
+    mRozmaz(ctx, s, s.pozadi || s.foto, 0.7);
+    mHorniStin(ctx);
+    const slovo = (window.DHManyChat?.cisteSlovo?.(s.slovo) || String(s.slovo || "").toUpperCase()) || "SLOVO";
+    ctx.font = FONT_N(100);
+    const vS = Math.min(170, (100 * (W - 2 * M - 140)) / (ctx.measureText(slovo).width || 1));
+    const box = { id: "cislo", vyska: vS * 0.74 + 110, mezera: 46, kresli: (c, y) => {
+      c.save(); c.font = FONT_N(vS); const tw = c.measureText(slovo).width, bw = tw + 120, bh = vS * 0.74 + 110;
+      c.translate(W / 2, y + bh / 2); c.rotate(-0.025);
+      c.shadowColor = "rgba(0,0,0,0.6)"; c.shadowBlur = 50; c.shadowOffsetY = 16; c.fillStyle = ZLUTA;
+      c.beginPath(); c.roundRect(-bw / 2, -bh / 2, bw, bh, 30); c.fill(); c.shadowBlur = 0; c.shadowOffsetY = 0;
+      c.fillStyle = "#0b0b0d"; c.textAlign = "center"; c.fillText(slovo, 0, vS * 0.37); c.restore();
+    } };
+    mStoh([
+      pStitek(ctx, s.stitek || "Bonus do zpráv", { zarovnani: "center" }),
+      pNadpis(ctx, s.nadpis || "Odpověz na story slovem", { max: 100, min: 54, radku: 3, zarovnani: "center", mezera: 26 }),
+      box,
+      pText(ctx, "a pošlu ti do zpráv", { v: 38, radku: 1, zarovnani: "center", id: "datum", mezera: 34, barva: "rgba(255,255,255,0.7)" }),
+      pNadpis(ctx, s.odmena || s.text || "", { id: "text", max: 64, min: 40, radku: 3, zarovnani: "center", mezera: 10, font: (v) => FONT_N(v, 800) }),
+    ], 0, { stred: [VRCH + 40, SPOD - 200] });
+    V("let", "text", (c) => {
+      c.save(); c.font = FONT_L(30); if ("letterSpacing" in c) c.letterSpacing = "4px"; c.fillStyle = ZLUTA; c.textAlign = "center";
+      c.fillText("ODPOVĚZ TADY DOLE", W / 2, SPOD - 40);
+      c.strokeStyle = ZLUTA; c.lineWidth = 8; c.lineCap = "round"; c.lineJoin = "round";
+      c.beginPath(); c.moveTo(W / 2 - 30, SPOD - 4); c.lineTo(W / 2, SPOD + 24); c.lineTo(W / 2 + 30, SPOD - 4); c.stroke(); c.restore();
+    });
+  },
+};
+// společné: značka nahoře, kredit a zrno navrch
+function magazin(typ) {
+  const fn = MAG_KRESLENI[typ] || MAG_KRESLENI.hook;
+  return (ctx, s, nahled) => { fn(ctx, s, nahled); mZnacka(ctx); mKredit(ctx, s); mZrno(ctx); };
+}
+
 // 1) příprava: pozadí + vrstvy prvků (dražší; při tažení se znovu nepočítá)
 function pripravSnimek(s, nahled) {
   const bg = document.createElement("canvas"); bg.width = W; bg.height = H;
   const ctx = bg.getContext("2d");
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-  const fn = FIRE_KRESLENI[s.typ];
+  const fire = st.styl === "fire";
+  const fn = fire ? (FIRE_KRESLENI[s.typ] || (s.typ === "cta" ? magazin("cta") : null)) : magazin(s.typ);
   PR = fn ? { vrstvy: [] } : null; PR_ctx = ctx;
   try { (fn || KRESLENI[s.typ] || FIRE_KRESLENI.hook)(ctx, s, nahled); }
-  finally { const pr = PR; PR = null; kredit(ctx, s); return { bg, vrstvy: pr ? pr.vrstvy : [] }; }
+  catch (e) { console.warn("Story se nepodařilo vykreslit:", e); }
+  finally { const pr = PR; PR = null; if (fire && s.typ !== "cta") kredit(ctx, s); return { bg, vrstvy: pr ? pr.vrstvy : [] }; }
 }
 // 2) složení: pozadí + vrstvy s posunem/měřítkem (rychlé)
 let posledniBoxy = [];
@@ -845,8 +1280,9 @@ const SCHEMA = {
     }, required: ["typ", "nadpis", "text", "cislo", "a", "b", "moznosti", "spravna", "statistiky", "polozky", "stitek", "jmeno", "datum", "barva", "nalepka", "pokyn", "foto_dotaz", "foto_dotaz_b"] } },
     hrac: { type: "string" },
     k_overeni: { type: "array", items: { type: "string" } },
+    manychat: { type: "object", properties: { slovo: { type: "string" }, odmena: { type: "string" }, dm: { type: "string" }, verejne: { type: "array", items: { type: "string" } } }, required: ["slovo", "odmena", "dm", "verejne"] },
   },
-  required: ["snimky", "hrac", "k_overeni"],
+  required: ["snimky", "hrac", "k_overeni", "manychat"],
 };
 
 const STAVBA = {
@@ -906,7 +1342,16 @@ GRAFIKA (fire styl účtu): obří VERZÁLKY přes celou šířku, každý řád
 "vyroci": "datum" = „26. dubna 2012“, "text" = co se stalo, 1–2 věty, "cislo" = kolik let zpět (nebo prázdné, dopočítá se).
 "barva" = hlavní barva týmu hráče v hex (Rangers #0038a8, Pittsburgh #fcb514, Florida #c8102e, Edmonton #ff4c00, Česko #11457e…), čitelná na tmavém pozadí.
 "foto_dotaz" = fotka JEDNOHO hráče (nejlépe akční záběr nebo portrét v dresu), z ní se vyřízne.
-PRAVIDLA TEXTU: česky, krátce, žádné AI fráze (nejen… ale, legendární, ikonický, zapsal se do historie, neuvěřitelný), žádné pomlčky, žádné emoji.
+PRAVIDLA TEXTU: česky, krátce, žádné AI fráze (nejen… ale, legendární, ikonický, zapsal se do historie, neuvěřitelný), žádné emoji.
+ZAKÁZANÉ ZNAKY (vypadají jako text od AI): pomlčky – a —, spojovník mezi slovy, tři tečky …, tečka uprostřed ·, středníky.
+Místo nich čárka, tečka nebo nová věta. Rozsah let piš „1990 až 2018“, skóre „6:0“.
+${AI().MARKETING || ""}
+STORIES, KTERÉ ROSTOU (social skill): 1. snímek je háček (otevřená smyčka, kontrast, konkrétní jméno), ať lidi ťukají dál.
+Každý další snímek přinese jednu novou informaci. V sérii od 3 snímků aspoň jedna interakce (anketa, kvíz, posuvník, otázka),
+protože odpovědi zvedají dosah stories. Obsah musí být nadčasový (žádné „tento týden“, „letos“).
+${st.mc && st.pocet >= 2 && !["post", "reel"].includes(st.druh) ? `POSLEDNÍ SNÍMEK je typ "cta" (ManyChat, odpověď na story): "nadpis" = „Odpověz na story slovem“, "stitek" = „Bonus do zpráv“,
+"text" = odměna (co přijde do zpráv, 3 až 8 slov). Slovo a odměnu dej i do pole "manychat" (slovo z tématu, verzálky bez diakritiky).` : ""}
+"manychat" = klíčové slovo k tématu (verzálky bez diakritiky), odměna, text zprávy do DM s celou odměnou (max 850 znaků, na konci prosba o sledování) a 3 krátké veřejné odpovědi. ${window.DHManyChat?.PRAVIDLA_MC ? "" : ""}
 FAKTA: ${podklady ? "používej JEN fakta z PODKLADŮ níže; co v nich není, nepiš." : "jen fakta, kterými si jsi jistý; čísla a data, kde jistý nejsi, dej do k_overeni."}
 "hrac" = jméno hlavního hráče (nebo krátký název tématu). "pokyn" = co přesně udělat v Instagramu u snímku (nálepka a její text), jinak prázdné.
 "foto_dotaz" = co hledat na Wikimedia Commons (celé jméno hráče, případně klub/rok); u ankety "foto_dotaz_b" = možnost B.
@@ -916,12 +1361,16 @@ Nevyužitá pole vyplň prázdným řetězcem / prázdným polem.`,
       teplota: 0.7,
     });
     clearInterval(tik);
+    const c = (t) => cisty(t || "");
+    const MC = window.DHManyChat, mc = r.manychat?.slovo ? { ...r.manychat, slovo: MC?.cisteSlovo?.(r.manychat.slovo) || r.manychat.slovo } : null;
     const nove = (r.snimky || []).slice(0, Math.max(1, st.pocet)).map((x) => novySnimek(TYPY[x.typ] ? x.typ : "hook", {
-      nadpis: x.nadpis || "", text: x.text || "", cislo: x.cislo || "", a: x.a || "", b: x.b || "",
-      moznosti: x.moznosti || [], spravna: x.spravna || 0, statistiky: x.statistiky || [], polozky: x.polozky || [],
-      stitek: x.stitek || "", nalepka: x.nalepka || "", pokyn: x.pokyn || "", jmeno: x.jmeno || "", datum: x.datum || "", barva: x.barva || "",
+      nadpis: c(x.nadpis), text: c(x.text), cislo: x.cislo || "", a: c(x.a), b: c(x.b),
+      moznosti: (x.moznosti || []).map(c), spravna: x.spravna || 0, statistiky: (x.statistiky || []).map((y) => ({ cislo: y.cislo, popis: c(y.popis) })), polozky: (x.polozky || []).map((y) => ({ rok: y.rok, text: c(y.text) })),
+      stitek: c(x.stitek), nalepka: c(x.nalepka), pokyn: x.pokyn || "", jmeno: c(x.jmeno), datum: c(x.datum), barva: x.barva || "",
       fotoDotaz: x.foto_dotaz || r.hrac || "", fotoDotazB: x.foto_dotaz_b || "",
+      ...(x.typ === "cta" ? { slovo: mc?.slovo || "", odmena: c(mc?.odmena || x.text) } : {}),
     }));
+    if (mc && MC?.uloz) MC.uloz({ ...mc, tema: r.hrac || st.tema }, "stories");
     if (!nove.length) throw new Error("AI nevrátila žádné snímky, zkus to znovu.");
     st.snimky = nove; st.vybrany = 0;
     if (r.hrac) { try { localStorage.setItem(KLIC_HRACI, JSON.stringify([r.hrac, ...hist.filter((h) => h !== r.hrac)].slice(0, 80))); } catch { /* nic */ } }
@@ -1035,6 +1484,7 @@ function vykresliSeznam() {
     </button>`).join("") + `<button type="button" class="st-mini st-pridat" data-st-pridat title="Přidat snímek">＋</button>`;
   st.snimky.forEach((s, i) => { const m = $(`[data-st-mini="${i}"]`); const t = document.createElement("canvas"); kresliSnimek(t, s, false); m.getContext("2d").drawImage(t, 0, 0, m.width, m.height); });
   $("#stPostup").innerHTML = st.snimky.map((s, i) => {
+    if (s.typ === "cta") return `<li><b>Story ${i + 1}</b> · ManyChat výzva – v ManyChatu: Automation → trigger <b>„User replies to your Story“</b> → keyword <b>${esc(s.slovo || "SLOVO")}</b> → zpráva z Růst a ManyChat.</li>`;
     const nal = s.pokyn || (TYPY[s.typ]?.nalepka ? `Přidej nálepku <b>${TYPY[s.typ].nalepka}</b>${s.nalepka ? `: „${esc(s.nalepka)}“` : ""}` : "");
     return `<li><b>Story ${i + 1}</b> · ${esc(TYPY[s.typ]?.nazev)}${nal ? ` – ${s.pokyn ? esc(s.pokyn) : nal}` : " – bez nálepky"}${s.typ === "kviz" && s.moznosti?.length ? `<br><small class="muted">Možnosti kvízu: ${s.moznosti.map((m, j) => `${j === s.spravna ? "✔ " : ""}${esc(m)}`).join(" / ")}</small>` : ""}</li>`;
   }).join("");
@@ -1048,8 +1498,9 @@ function vykresliEditor() {
   $("#stEditor").innerHTML = `
     <label>Typ snímku<select data-st-pole="typ">${Object.entries(TYPY).map(([k, t]) => `<option value="${k}" ${k === s.typ ? "selected" : ""}>${t.nazev} – ${t.popis}</option>`).join("")}</select></label>
     ${pole("nadpis", "Nadpis (*slovo* = žlutě)", s.nadpis, "textarea")}
-    ${["hook", "fakt", "otazka", "odhaleni", "info", "profil"].includes(s.typ) ? pole("text", s.typ === "profil" ? "Pod jménem (pozice · země · roky)" : "Text pod nadpisem", s.text, "textarea") : ""}
-    ${["profil", "uspechy", "info", "hook", "odkaz", "kviz"].includes(s.typ) ? pole("stitek", "Štítek (červený)", s.stitek || "") : ""}
+    ${["hook", "fakt", "otazka", "odhaleni", "info", "profil", "vyroci"].includes(s.typ) ? pole("text", s.typ === "profil" ? "Pod jménem (pozice, země, roky)" : "Text pod nadpisem", s.text, "textarea") : ""}
+    ${["profil", "uspechy", "info", "hook", "odkaz", "kviz", "fakt", "odhaleni", "otazka", "cta"].includes(s.typ) ? pole("stitek", "Štítek (červený)", s.stitek || "") : ""}
+    ${s.typ === "cta" ? `<div class="dva">${pole("slovo", "Klíčové slovo (ManyChat)", s.slovo || "")}${pole("odmena", "Co pošleš do zpráv", s.odmena || "")}</div>` : ""}
     ${s.typ === "profil" ? pole("statistikyText", "Čísla kariéry (každé na řádek: číslo | popis)", (s.statistiky || []).map((x) => `${x.cislo} | ${x.popis}`).join("\n"), "textarea", 'rows="4"') : ""}
     ${s.typ === "uspechy" ? pole("polozkyText", "Úspěchy (každý na řádek: rok | úspěch)", (s.polozky || []).map((x) => `${x.rok} | ${x.text}`).join("\n"), "textarea", 'rows="6"') : ""}
     ${["profil", "uspechy", "info"].includes(s.typ) ? pole("nalepka", "Nálepka navíc (např. Posuvník: Jak moc ho máš rád? 🏒) – nepovinné", s.nalepka) : ""}
@@ -1150,7 +1601,9 @@ function vykresli() {
       <h2>✨ Série stories od AI</h2>
       <label>Co chceš<select id="stDruh">${Object.entries(DRUHY).map(([k, d]) => `<option value="${k}" ${k === st.druh ? "selected" : ""}>${d.nazev} – ${d.popis}</option>`).join("")}</select></label>
       <label>Téma <small class="muted" id="stTemaPozn">${st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa", "rekord", "vyroci"].includes(st.druh) ? "(prázdné = AI vybere sama)" : ""}</small><textarea id="stTema" rows="2" placeholder="např. Jaromír Jágr · brankáři 90. let · Nagano 1998 · nový post o Haškovi">${esc(st.tema)}</textarea></label>
-      <label style="max-width:220px">Počet snímků<select id="stPocet">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option ${n === st.pocet ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="dva"><label>Počet snímků<select id="stPocet">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option ${n === st.pocet ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label>Vzhled<select id="stStyl"><option value="magazin" ${st.styl !== "fire" ? "selected" : ""}>Magazín (ostrá fotka, sportovní písmo)</option><option value="fire" ${st.styl === "fire" ? "selected" : ""}>Fire (vyříznutý hráč, záře)</option></select></label></div>
+      <label class="check"><input type="checkbox" id="stMc" ${st.mc !== false ? "checked" : ""}> Poslední story = výzva ManyChat („Odpověz slovem JAGR“ → bonus do zpráv)</label>
       <div class="akce"><button type="button" class="btn" id="stNavrhni">✨ Vytvořit stories</button><button type="button" class="btn ghost" id="stPrazdna">Začít prázdné</button></div>
       <div class="zprava" id="stZprava" hidden></div>
       <div class="zprava" id="stVyrezStav" hidden></div>
@@ -1182,6 +1635,8 @@ function vykresli() {
     $("#stTemaPozn").textContent = st.druh === "poznej" ? "(prázdné = AI vybere náhodného hokejistu)" : ["info", "kviz", "anketa", "rekord", "vyroci"].includes(st.druh) ? "(prázdné = AI vybere sama)" : "";
   }));
   $("#stZony").addEventListener("change", (e) => { st.zony = e.target.checked; uloz(); prekresli(); });
+  $("#stStyl").addEventListener("change", (e) => { st.styl = e.target.value; priprava = null; uloz(); vykresliVse(); });
+  $("#stMc").addEventListener("change", (e) => { st.mc = e.target.checked; uloz(); });
   $("#stStahni").addEventListener("click", stahniVse);
   $("#stSdilet")?.addEventListener("click", sdilet);
   $("#stJeden").addEventListener("click", () => { const c = document.createElement("canvas"); kresliSnimek(c, st.snimky[st.vybrany], false); G().stahniPlatno(c, nazevSouboru(st.vybrany)); });
@@ -1257,7 +1712,7 @@ function vykresli() {
       s.posun[tah.prvek] = { dx: tah.dx + (p.x - tah.x), dy: tah.dy + (p.y - tah.y), k: tah.k };
       prekresli(true);
     } else {
-      const { meritko, iw, ih } = G().vyrez(tah.img, { ...tah.foto.pohled, zoom: (tah.foto.pohled.zoom || 1) * 1.12 }, W, H);
+      const { meritko, iw, ih } = G().vyrez(tah.img, { ...tah.foto.pohled, zoom: (tah.foto.pohled.zoom || 1) * (st.styl === "fire" ? 1.12 : 1) }, W, H);
       tah.foto.pohled.cx = Math.min(1, Math.max(0, tah.cx - (p.x - tah.x) / meritko / iw));
       tah.foto.pohled.cy = Math.min(1, Math.max(0, tah.cy - (p.y - tah.y) / meritko / ih));
       prekresli();
