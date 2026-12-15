@@ -332,6 +332,145 @@ function kresliTitulky(ctx, kus, lokal, zvyraznit, pop = 1) {
   ctx.restore();
 }
 
+// TITULKY „MAJSTRŠTYK“: slovo po slovu, jak to dělají top tvůrci reels.
+// Tučný grotesk s utaženými mezerami (Inter Tight), bez obrysu, jen měkký stín. Běžná slova menší bílá,
+// *klíčová slova* a čísla velká žlutá. Každé slovo naskočí z rozmazání ve chvíli, kdy zazní,
+// čísla se „protočí“ od nuly a krátké číslo (rok, číslo dresu) se navíc objeví obří v pozadí.
+const PISMO_M = '"Inter Tight", "Helvetica Neue", Arial, sans-serif';
+const MJ_ZLUTA = "#ffd60a";
+let pismaM = null;
+function nactiPismaMajstr() {
+  if (!pismaM && typeof document !== "undefined" && document.fonts?.load) {
+    pismaM = Promise.all(["700 64px", "800 64px", "900 128px"].map((f) => document.fonts.load(`${f} "Inter Tight"`, "Ěščřžýáíéúů 0123456789"))).catch(() => null);
+  }
+  return pismaM || Promise.resolve();
+}
+nactiPismaMajstr();
+const mjEase = (k) => 1 - (1 - k) ** 3;
+const mjBack = (k) => { const c = 1.9; return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2; };
+const mjOrez = (x) => Math.max(0, Math.min(1, x));
+const MJ_CISLO = /^([^\d]*?)(\d{1,3}(?:[  .]\d{3})+|\d+)(.*)$/;
+function mjCislo(t) {
+  const m = MJ_CISLO.exec(t);
+  if (!m) return null;
+  const hodnota = +m[2].replace(/[  .]/g, "");
+  return Number.isFinite(hodnota) ? { pred: m[1], hodnota, za: m[3], tisice: /[  .]\d{3}/.test(m[2]) || hodnota >= 10000 } : null;
+}
+function mjFormat(c, hodnota) {
+  const s = c.tisice ? Math.round(hodnota).toLocaleString("cs-CZ").replace(/\s/g, " ") : String(Math.round(hodnota));
+  return `${c.pred}${s}${c.za}`;
+}
+function mjRozvrh(ctx, slova, max) {
+  // slova: [{t, klic}] → řádky; klíčové slovo začne nový řádek, když už na řádku jsou 2 slova, a delší klíčové slovo řádek uzavře
+  const zakl = 96, velke = 166;
+  let meritko = 1, radky;
+  for (let pokus = 0; pokus < 8; pokus++) {
+    radky = [];
+    let r = [], sirka = 0;
+    const mez = (v) => v * 0.26;
+    for (const w of slova) {
+      const v = (w.klic ? velke : zakl) * meritko;
+      ctx.font = `${w.klic ? 900 : 800} ${v}px ${PISMO_M}`;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = `${(-0.035 * v).toFixed(1)}px`;
+      const sw = ctx.measureText(w.t).width;
+      const novy = r.length && ((w.klic && r.length >= 2) || sirka + mez(v) + sw > max || r[r.length - 1].konci);
+      if (novy) { radky.push(r); r = []; sirka = 0; }
+      r.push({ ...w, v, sw, konci: w.klic && w.t.replace(/[^\p{L}\p{N}]/gu, "").length > 4 });
+      sirka += (r.length > 1 ? mez(v) : 0) + sw;
+    }
+    if (r.length) radky.push(r);
+    const nejsirsi = Math.max(...radky.map((x) => x.reduce((a, w, i) => a + w.sw + (i ? w.v * 0.26 : 0), 0)));
+    if (nejsirsi <= max && radky.length <= 4) break;
+    meritko *= 0.9;
+  }
+  return radky;
+}
+function kresliTitulkyMajstr(ctx, kus, lokal, zvyraznit, velkaCisla = true) {
+  const surova = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean); // nezlomitelná mezera (18\u00a0000) drží číslo pohromadě
+  if (!surova.length) return;
+  const slova = surova.map((w) => {
+    const t = w.replace(/\*/g, "");
+    return { t, klic: zvyraznit && (/\*/.test(w) || /\d/.test(t)) };
+  });
+  // kdy které slovo zazní: přesné časy slov, jinak podle počtu znaků v rámci kusu
+  let starty;
+  if (kus.slova?.length === slova.length) starty = kus.slova.map((w) => w.od);
+  else {
+    const zn = slova.map((w) => w.t.length + 2), celk = zn.reduce((a, b) => a + b, 0);
+    const rozsah = Math.max(0.2, (kus.do - kus.od) * 0.85);
+    let kum = 0;
+    starty = zn.map((z) => { const s = kus.od + (kum / celk) * rozsah; kum += z; return s; });
+  }
+  ctx.save();
+  ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  const radky = mjRozvrh(ctx, slova.map((w, i) => ({ ...w, i })), 940);
+  const vysky = radky.map((r) => Math.max(...r.map((w) => w.v)) * 1.0);
+  const celkem = vysky.reduce((a, b) => a + b, 0);
+  const stred = 1210;
+  let y = stred - celkem / 2;
+  const odchod = mjOrez((kus.do - lokal) / 0.12);
+  // obří číslo v pozadí (rok, číslo dresu, skóre) – za titulky, nad nimi je místo
+  if (velkaCisla) {
+    const w = slova.find((x, i) => x.klic && lokal >= starty[i] && /^\d{1,4}[.,!?:;]*$/.test(x.t));
+    if (w) {
+      const d = lokal - starty[slova.indexOf(w)];
+      const k = mjEase(mjOrez(d / 0.32));
+      const cele = w.t.replace(/[^\d]/g, "");
+      // stejné protočení jako u malého čísla (roky se neprotáčí)
+      const cislo = +cele >= 100 && cele.length < 4 && d < 0.7 ? String(Math.round(+cele * mjEase(mjOrez(d / 0.7)))) : cele;
+      ctx.save();
+      ctx.font = `900 ${cele.length >= 4 ? 330 : 440}px ${PISMO_M}`;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = `${cele.length >= 4 ? -18 : -26}px`;
+      ctx.textAlign = "center";
+      const sk = 1.18 - 0.18 * k;
+      ctx.translate(W / 2, 1010); ctx.scale(sk, sk);
+      ctx.globalAlpha = 0.88 * k * odchod;
+      if (k < 1) ctx.filter = `blur(${((1 - k) * 14).toFixed(1)}px)`;
+      ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10;
+      ctx.fillStyle = MJ_ZLUTA;
+      ctx.fillText(cislo, 0, 0);
+      ctx.restore();
+    }
+  }
+  for (const [ri, r] of radky.entries()) {
+    const vRadku = vysky[ri];
+    const sirka = r.reduce((a, w, i) => a + w.sw + (i ? w.v * 0.26 : 0), 0);
+    let x = W / 2 - sirka / 2;
+    y += vRadku;
+    const base = y - vRadku * 0.16;
+    for (const [j, w] of r.entries()) {
+      if (j) x += w.v * 0.26;
+      const d = lokal - starty[w.i];
+      if (d >= 0) {
+        const k = mjOrez(d / (w.klic ? 0.22 : 0.16));
+        const e = mjEase(k);
+        ctx.save();
+        ctx.font = `${w.klic ? 900 : 800} ${w.v}px ${PISMO_M}`;
+        if ("letterSpacing" in ctx) ctx.letterSpacing = `${(-0.035 * w.v).toFixed(1)}px`;
+        const sk = w.klic ? 0.78 + 0.22 * mjBack(k) : 0.94 + 0.06 * e;
+        const cx = x + w.sw / 2, cy = base - w.v * 0.35;
+        ctx.translate(cx, cy + (1 - e) * 22 - (1 - odchod) * 12); ctx.scale(sk, sk); ctx.translate(-cx, -cy);
+        ctx.globalAlpha = e * odchod;
+        const rozmaz = (1 - e) * 9 + (1 - odchod) * 8;
+        if (rozmaz > 0.3) ctx.filter = `blur(${rozmaz.toFixed(1)}px)`;
+        // měkký tmavý stín ve dvou vrstvách: čitelné i na bílém dresu a ledu, bez obrysu
+        ctx.fillStyle = w.klic ? MJ_ZLUTA : "#ffffff";
+        // čísla se protočí od nuly (0,7 s)
+        let text = w.t;
+        const c = w.klic ? mjCislo(w.t) : null;
+        if (c && c.hodnota >= 100 && !(!c.tisice && /^\d{4}$/.test(String(c.hodnota))) && d < 0.7) text = mjFormat(c, c.hodnota * mjEase(mjOrez(d / 0.7)));
+        ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = w.v * 0.45; ctx.shadowOffsetY = w.v * 0.04;
+        ctx.fillText(text, x, base);
+        ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = w.v * 0.12; ctx.shadowOffsetY = w.v * 0.03;
+        ctx.fillText(text, x, base);
+        ctx.restore();
+      }
+      x += w.sw;
+    }
+  }
+  ctx.restore();
+}
+
 function kresliNadpisSceny(ctx, text, alfa) {
   if (!text || alfa <= 0) return;
   ctx.save();
@@ -585,7 +724,8 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
   }
   if (vz.titulky !== false && !hacek && !outroBezi) {
     const kus = (s.titulky || []).find((k) => lokal >= k.od && lokal < k.do);
-    if (kus) kresliTitulky(ctx, kus, lokal, vz.zvyrazneni !== false, 1 + 0.06 * Math.max(0, 1 - (lokal - kus.od) / 0.12));
+    if (kus && (vz.titulkyStyl || "majstrstyk") === "majstrstyk") kresliTitulkyMajstr(ctx, kus, lokal, vz.zvyrazneni !== false, vz.velkaCisla !== false);
+    else if (kus) kresliTitulky(ctx, kus, lokal, vz.zvyrazneni !== false, 1 + 0.06 * Math.max(0, 1 - (lokal - kus.od) / 0.12));
   }
   if (fire) {
     // viněta + filmové zrno (realistický, ne „AI“ vzhled); záblesk jen jemný a jen na přechodu z háčku
@@ -656,6 +796,7 @@ class Nahled {
   }
   async nacti(p, priStavu = () => {}) {
     this.p = p;
+    await nactiPismaMajstr();
     this.osa = casovaOsa(p);
     this.el = new Map();
     for (const s of p.sceny) {
@@ -770,6 +911,7 @@ async function render(p, { pokrok = () => {}, zruseno = () => false } = {}) {
   const format = await zjistiFormat();
   if (!format.video || !format.audio) throw new Error(format.poznamka);
   const Mp4Muxer = await nactiMuxer();
+  await nactiPismaMajstr();
   const osa = casovaOsa(p);
 
   pokrok(0, "Míchám zvuk…");
@@ -968,6 +1110,7 @@ function hashTextu(t) {
 
 // Obálka reelu = snímek s háčkem (0,3 s) jako PNG 1080×1920 – nahraj ji v Instagramu jako „Obálku“.
 async function obalka(p, t = 0.3) {
+  await nactiPismaMajstr();
   const osa = casovaOsa(p);
   const el = new Map();
   for (const z of zaberySceny(p.sceny[0] || {})) {
@@ -981,5 +1124,5 @@ async function obalka(p, t = 0.3) {
   return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
 }
 
-window.DHReelsRender = { obalka, textHacku, kresliHacek, OUTRO_S, nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
+window.DHReelsRender = { obalka, kresliTitulkyMajstr, nactiPismaMajstr, textHacku, kresliHacek, OUTRO_S, nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
 })();

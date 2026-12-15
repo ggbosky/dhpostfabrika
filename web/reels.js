@@ -65,7 +65,7 @@ function novyProjekt({ tema, delka, ton, jazyky, format = "dokument", varianta =
     sceny: [], klipy: {}, vysledky: {}, webVysledky: [],
     hlas: { hlasId: A.maGeminiHlas() ? "gemini" : A.maEleven() ? "eleven" : "cs_CZ-jirka-medium", rychlost: 1 },
     hudba: null,
-    vzhled: { titulky: true, zvyrazneni: true, prolnuti: true, barvy: "prirozene", logo: false, logoVolba: true, outro: true, strih: "fire" },
+    vzhled: { titulky: true, zvyrazneni: true, prolnuti: true, barvy: "prirozene", logo: false, logoVolba: true, outro: true, strih: "fire", titulkyStyl: "majstrstyk", velkaCisla: true },
   };
 }
 
@@ -1173,6 +1173,8 @@ function vykresliStrih() {
   const vz = p.vzhled;
   $("#rStrihStyl").value = vz.strih || "fire";
   $("#rBarvy").value = vz.barvy; $("#rProlnuti").checked = vz.prolnuti; $("#rTitulkyZap").checked = vz.titulky;
+  if ($("#rTitulkyStyl")) $("#rTitulkyStyl").value = vz.titulkyStyl || "majstrstyk";
+  if ($("#rVelkaCisla")) $("#rVelkaCisla").checked = vz.velkaCisla !== false;
   $("#rZvyrazneni").checked = vz.zvyrazneni; $("#rLogoZap").checked = vz.logo; $("#rOutro").checked = vz.outro; if ($("#rHacek")) $("#rHacek").checked = vz.hacek !== false;
   const zpresnit = p.bezHlasu ? `<div class="r-strih-scena" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button type="button" class="btn small" data-r-zpresnit>🎯 Zpřesnit titulky podle zvuku</button>
     <span class="muted" style="font-size:13px">Znovu poslechne každý úsek a titulky srovná přesně se slovy, která v něm zazní (poprvé stáhne model ~220 MB).</span></div>` : "";
@@ -2023,8 +2025,8 @@ function init() {
     zprava("#rYtZprava", Z.ytKlic() ? "YouTube klíč uložen (jen v tomhle prohlížeči)." : "YouTube klíč odebrán.", "ok");
     if (p) vykresliZabery();
   });
-  for (const [id, klic] of [["#rStrihStyl", "strih"], ["#rBarvy", "barvy"], ["#rProlnuti", "prolnuti"], ["#rTitulkyZap", "titulky"], ["#rZvyrazneni", "zvyrazneni"], ["#rLogoZap", "logo"], ["#rOutro", "outro"], ["#rHacek", "hacek"]]) {
-    $(id).addEventListener("change", (e) => { if (!p) return; p.vzhled[klic] = e.target.type === "checkbox" ? e.target.checked : e.target.value; ulozPozdeji(); obnovNahled(+$("#rPosuv").value); });
+  for (const [id, klic] of [["#rStrihStyl", "strih"], ["#rBarvy", "barvy"], ["#rProlnuti", "prolnuti"], ["#rTitulkyZap", "titulky"], ["#rZvyrazneni", "zvyrazneni"], ["#rLogoZap", "logo"], ["#rOutro", "outro"], ["#rHacek", "hacek"], ["#rTitulkyStyl", "titulkyStyl"], ["#rVelkaCisla", "velkaCisla"]]) {
+    $(id)?.addEventListener("change", (e) => { if (!p) return; p.vzhled[klic] = e.target.type === "checkbox" ? e.target.checked : e.target.value; ulozPozdeji(); obnovNahled(+$("#rPosuv").value); });
   }
   $("#rHlasId").addEventListener("change", (e) => { p.hlas.hlasId = e.target.value; p.hlas.gemVolba = true; ulozPozdeji(); vykresliHlas(); });
   $("#rHlasInfo").addEventListener("change", (e) => { if (e.target.id === "rGemHlas") A.gemUlozHlas(e.target.value); });
