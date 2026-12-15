@@ -881,6 +881,12 @@
   .r-nahled-panel { position: sticky; top: var(--lepkave); }
   .r-telefon { border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 0 0 6px #050505, 0 0 0 7px #2a2a2a, 0 24px 60px rgba(0,0,0,.6); }
   .r-telefon canvas { display: block; width: 100%; height: auto; }
+  .r-vystup-formatu { border: 1px solid var(--line, #333); border-radius: 12px; padding: 12px 14px; margin-top: 6px; }
+  .r-vystup-formatu dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 8px 0; }
+  .r-vystup-formatu dt { font-weight: 700; color: var(--muted); font-size: 13px; }
+  .r-vystup-formatu dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .r-vystup-formatu ol { margin: 0; padding-left: 18px; }
+  @media (max-width: 560px) { .r-vystup-formatu dl { grid-template-columns: 1fr; } }
   .r-h3 { font: 800 14px var(--uzke); letter-spacing: .08em; text-transform: uppercase; margin: 18px 0 8px; color: var(--muted); }
   .r-navrhy { display: grid; gap: 8px; margin-top: 12px; }
   .r-navrh { text-align: left; background: #101010; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--text); cursor: pointer; display: grid; gap: 3px; }
@@ -1576,10 +1582,14 @@
                 <label class="check"><input type="checkbox" value="fi">fi</label><label class="check"><input type="checkbox" value="de">de</label>
                 <label class="check"><input type="checkbox" value="fr">fr</label></span></label>
             </div>
+            <div class="dva" style="margin-top:12px"><label>Formát reelu<select id="rFormatReelu" data-r-format></select></label>
+              <label data-r-varianta-obal hidden>Varianta „Kdo tě napadne?“<select id="rVariantaReelu" data-r-varianta></select></label></div>
+            <p class="muted" id="rFormatPopis" style="font-size:13px;margin:6px 0 0"></p>
             <div class="akce"><button type="button" class="btn" id="rZalozit">Založit projekt</button>
               <button type="button" class="btn ghost" id="rNavrhniTemata">✨ Navrhni témata (AI)</button></div>
             <div class="zprava" id="rTemataZprava" hidden></div>
             <div id="rTemataNavrhy" class="r-navrhy"></div>
+            <details style="margin-top:12px"><summary class="muted">🗂️ Historie reels (hlídání duplicit) <span id="rHistorieReelsPocet"></span></summary><div id="rHistorieReels" class="r-navrhy"></div></details>
           </div>
           <div class="card"><h2>Rozpracované projekty</h2><div class="r-projekty" id="rProjekty"></div></div>
           <div class="card">
@@ -1633,6 +1643,9 @@
             <label style="max-width:420px;display:block;margin-bottom:10px">Výzva na konci reelu (jen jedna)<select id="rCilCta">
               <option value="manychat">⚡ ManyChat: napiš SLOVO do komentářů → bonus do zpráv (nejvíc komentářů)</option><option value="sledovat">Sledovat Deník hokeje</option><option value="ulozit">Uložit si reel</option>
               <option value="komentovat">Napsat názor do komentářů</option><option value="sdilet">Poslat kamarádovi</option></select></label>
+            <div class="dva" style="max-width:620px;margin-bottom:10px"><label>Formát reelu<select id="rFormatScenar" data-r-format></select></label>
+              <label data-r-varianta-obal hidden>Varianta „Kdo tě napadne?“<select id="rVariantaScenar" data-r-varianta></select></label></div>
+            <label data-r-yt-obal hidden style="max-width:620px;display:block;margin-bottom:10px">Odkaz na YouTube (nepovinné, přidá se jednou větou na konec popisku)<input id="rYtOdkaz" type="url" placeholder="https://youtu.be/…"></label>
             <div class="dva" style="max-width:620px;margin-bottom:10px"><label>Závěrečná karta – výzva<input id="rOutro1" placeholder="Sleduj Deník hokeje"></label><label>…a důvod<input id="rOutro2" placeholder="každý den příběh z historie"></label></div>
             <div class="akce" style="margin-top:0"><button type="button" class="btn" id="rNapsat">✍️ Napsat scénář</button>
               <button type="button" class="btn ghost" id="rPridatScenu">＋ Přidat scénu</button></div>
@@ -1642,6 +1655,7 @@
             <label style="margin-top:14px">Popisek pod reel a hashtagy (první řádek = druhý háček)<textarea id="rPopisekReel" rows="6"></textarea></label>
             <label style="margin-top:10px">První komentář od účtu (otázka, která rozjede diskusi)<textarea id="rPrvniKomentar" rows="2"></textarea></label>
             <div id="rManyChat" style="margin-top:10px"></div>
+            <div id="rVystupFormatu" style="margin-top:10px"></div>
             <div class="akce" style="margin-top:6px"><button type="button" class="btn btn-sekundarni" data-kopiruj="#rPopisekReel">📋 Kopírovat popisek</button><button type="button" class="btn btn-sekundarni" data-kopiruj="#rPrvniKomentar">📋 Kopírovat komentář</button></div>
           </div>
         </div>
@@ -1972,7 +1986,7 @@
 <script src="reels-hlas.js?v=20261206b"></script>
 <script src="reels-render.js?v=20261212d"></script>
 <script src="reels-zabery.js?v=20261212e"></script>
-<script src="reels.js?v=20261212i"></script>
+<script src="reels.js?v=20261215a"></script>
 <script src="plan.js?v=20261126i"></script>
 <script src="stats.js?v=20261129a"></script>
 <script src="prehled.js?v=20261125c"></script>

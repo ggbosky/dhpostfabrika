@@ -57,9 +57,9 @@ const slug = (t) => window.DHG.slug(t || "reel");
 
 // ------------------------------------------------------------------- projekt --
 
-function novyProjekt({ tema, delka, ton, jazyky }) {
+function novyProjekt({ tema, delka, ton, jazyky, format = "dokument", varianta = "" }) {
   return {
-    id: U.noveId("reel"), nazev: tema.slice(0, 70), tema, delka, ton, jazyky,
+    id: U.noveId("reel"), nazev: tema.slice(0, 70), tema, delka, ton, jazyky, format, varianta,
     vytvoreno: Date.now(), upraveno: Date.now(),
     vyzkum: { fakta: [] }, scenar: { hooky: [], hook: 0, cta: "", popisek: "", hashtagy: [], nejiste: [] },
     sceny: [], klipy: {}, vysledky: {}, webVysledky: [],
@@ -112,6 +112,7 @@ function prepniKrok(k) {
 function vykresliVse() {
   $("#rNazevProjektu").textContent = p ? `${p.nazev} · ${p.delka} s` : "Žádný otevřený projekt";
   if (p && $("#rCilCta")) $("#rCilCta").value = p.cilCta || "manychat";
+  if (p) { ukazFormat(p.format, p.varianta, $('[data-rkrok="scenar"]')); if ($("#rYtOdkaz")) $("#rYtOdkaz").value = p.ytOdkaz || ""; }
   if (p && $("#rOutro1")) { const o = p.vzhled?.outroText || []; $("#rOutro1").value = o[0] || ""; $("#rOutro2").value = o[1] || ""; }
   $$(".r-uloz-pozdeji").forEach((b) => { b.hidden = !p; });
   $$(".r-krok").forEach((b) => { if (b.dataset.krok !== "zalozit") b.disabled = !p; });
@@ -146,7 +147,9 @@ async function navrhniTemata() {
       casovyLimit: 30000,
       system: `Jsi dramaturg Instagramu Deník hokeje (historie hokeje). Navrhuješ témata na krátké dokumentární reels.
 Témata musí mít příběh, ověřitelná fakta a hlavně EXISTUJÍCÍ autentické video záběry (zápasy, góly, oslavy, rozhovory). Piš česky.`,
-      zadani: `Navrhni 6 témat na reel. Mix: české legendy, NHL historie, rekordy, zapomenuté příběhy, slavné zápasy.
+      zadani: `Navrhni 6 témat na reel. Mix: české legendy, NHL historie, rekordy, zapomenuté příběhy, slavné zápasy.${jeNovyFormat($("#rFormatReelu")?.value) ? `
+FORMÁT REELU: ${FORMATY[$("#rFormatReelu").value].nazev} (${FORMATY[$("#rFormatReelu").value].popis}). Témata musí pro tenhle formát fungovat.${$("#rFormatReelu").value === "napadne" ? ` Varianta: ${FORMATY.napadne.varianty[$("#rVariantaReelu")?.value || "pismeno"]}.` : ""}` : ""}${historieReels().length ? `
+UŽ BYLO (nenavrhuj stejná ani hodně podobná témata): ${historieReels().slice(0, 25).map((h) => h.tema).join(" | ")}` : ""}
 Odpověz POUZE JSON Lines: {"tema": "název tématu česky", "proc": "1 věta proč to zaujme", "zabery": "jaké skutečné záběry existují"}`,
     });
     const t = AI().objektyZTextu(r.text).filter((x) => x.tema);
@@ -159,12 +162,15 @@ async function zalozProjekt() {
   const tema = $("#rTema").value.trim();
   if (!tema) { zprava("#rTemataZprava", "Napiš téma reelu.", "chyba"); $("#rTema").focus(); return; }
   const jazyky = $$("#rJazyky input:checked").map((i) => i.value);
-  p = novyProjekt({ tema, delka: +$("#rDelka").value, ton: $("#rTon").value, jazyky: jazyky.length ? jazyky : ["cs", "en"] });
+  const format = $("#rFormatReelu")?.value || "dokument";
+  p = novyProjekt({ tema, delka: +$("#rDelka").value, ton: $("#rTon").value, jazyky: jazyky.length ? jazyky : ["cs", "en"], format, varianta: format === "napadne" ? $("#rVariantaReelu")?.value || "pismeno" : "" });
+  const dup = najdiDuplicity({ id: p.id, tema });
   await U.pozadejTrvaleUloziste();
   ulozPozdeji();
   vykresliVse();
   prepniKrok("vyzkum");
   obnovNahled();
+  if (dup.length) window.DHToast?.(`⚠️ Podobné téma už bylo: ${duplicityText(dup)}`, "varovani");
 }
 
 // --------------------------------------------------------------- 2. rešerše --
@@ -253,6 +259,343 @@ Odpověz POUZE JSON Lines: {"id": 0, "stav": "overeno" | "rozpor" | "nejiste", "
 
 // ---------------------------------------------------------------- 3. scénář --
 
+// --------------------------------------------------------- formáty reelů --
+// Nové typy reels jedou přes stejný systém jako dokument (rešerše → scénář → scény → záběry → render).
+// Mění se jen stavba scénáře, háček a popisek; render, střih, hlas i vzhled zůstávají stejné.
+const FORMATY = {
+  dokument: { nazev: "Klasický dokument (jako dosud)", popis: "Příběh z autentických záběrů s voiceoverem. Stávající postup beze změn." },
+  kviz: {
+    nazev: "Kvíz „Tak schválně!“",
+    popis: "Otázka na obrazovce, divák tipuje v komentářích, odpověď až na konci.",
+    hook: "kvízová otázka, např. „Kolik hráčů s číslem 88 se ti vybaví?“",
+    stavba: `1. HÁČEK (scéna 1): kvízová otázka (mluveně může začít „Tak schválně!“). Na obrazovce jen otázka. Odpověď NEPROZRAĎ.
+2. NÁPOVĚDY (střední scény): každá scéna jedna nápověda nebo jeden kandidát, od těžší po lehčí, s konkrétním faktem (rok, klub, číslo).
+   Divák musí mít čas tipovat. Nápis na obrazovce = krátká nápověda, ne odpověď.
+3. ODPOVĚĎ (předposlední scéna): teprve tady zazní a objeví se správná odpověď a jeden fakt navíc, který divák nečekal.`,
+    pole: "\"odpoved\" = správná odpověď kvízu jednou větou. \"moznosti\" = prázdné pole.",
+    otazka: "kolik jich divák uhodl nebo koho by přidal, např. „Kolik jsi jich dal bez nápovědy?“",
+    komentar: "vyzvi diváky, ať napíšou svůj tip nebo skóre, a odpověď neprozrazuj (např. „Kolik z nich jsi dal? Já napoprvé tři.“)",
+  },
+  napadne: {
+    nazev: "„Kdo tě napadne?“",
+    popis: "Otázka na první jméno, které divákovi naskočí: písmeno, číslo dresu, klub nebo rok.",
+    varianty: { pismeno: "písmeno (např. Z)", cislo: "číslo dresu (např. 68)", klub: "klub (např. Kometa Brno)", rok: "rok (např. 1998)" },
+    hook: "„Když se řekne [písmeno / číslo / klub / rok], který hokejista tě napadne jako první?“ Na obrazovce zkráceně, např. „Písmeno Z. Kdo tě napadne první?“",
+    stavba: `1. HÁČEK (scéna 1): otázka „Když se řekne …, který hokejista tě napadne jako první?“ s KONKRÉTNÍ hodnotou podle varianty a tématu.
+   Mluveně celá věta, na obrazovce zkrácená verze do 8 slov.
+2. KANDIDÁTI (střední scény): 3 až 5 hráčů, kteří k zadání sedí. Každá scéna jeden hráč a jeden konkrétní fakt (rekord, rok, klub), od nejznámějšího po nečekaného.
+   Nápis na obrazovce = jméno hráče a krátký fakt.
+3. POINTA (předposlední scéna): hráč, na kterého skoro nikdo nevzpomene, nebo překvapivý fakt. Přiznej, že seznam není úplný.`,
+    pole: "\"odpoved\" = jména kandidátů ze scénáře oddělená čárkou. \"moznosti\" = prázdné pole.",
+    otazka: "koho divák napsal jako prvního, např. „Koho jsi napsal jako prvního?“",
+    komentar: "vyzvi diváky, ať napíšou svého prvního hráče, a přidej vlastní tip účtu",
+  },
+  poznavacka: {
+    nazev: "Poznávačka",
+    popis: "Záběr nebo fotka a otázka „Z jakého je to roku a proti komu?“. Odpověď na konci.",
+    hook: "„Z jakého je to roku a proti komu?“ nebo „Poznáš, který je to zápas?“",
+    stavba: `1. HÁČEK (scéna 1): ukaž záběr nebo fotku momentu a zeptej se „Z jakého je to roku a proti komu?“. Záběr scény 1 NESMÍ ukazovat tabuli se skóre ani popisek s rokem.
+2. NÁPOVĚDY (střední scény): detaily, podle kterých se dá moment poznat (dres, brankář, hala, střelec, situace). Pořád bez odpovědi.
+3. ODPOVĚĎ (předposlední scéna): rok, soupeř, skóre a proč je moment slavný.
+   "zaber" scény 1 a nápověd = KONKRÉTNÍ fotka nebo záběr právě toho momentu (jiné úhly, detaily), ne obecné hokejové obrázky.`,
+    pole: "\"odpoved\" = rok, soupeř a skóre jednou větou. \"moznosti\" = prázdné pole.",
+    otazka: "jestli to divák poznal, např. „Poznal jsi to dřív, než padla odpověď?“",
+    komentar: "vyzvi diváky, ať napíšou, v které vteřině to poznali, nebo podobný moment na další poznávačku",
+  },
+  debata: {
+    nazev: "Debata",
+    popis: "Moment a otázka se dvěma odpověďmi: „Faul, nebo ne?“, „Kdo byl lepší: A, nebo B?“",
+    hook: "otázka se dvěma odpověďmi, např. „Faul, nebo ne?“ nebo „Kdo byl lepší: Hašek, nebo Roy?“",
+    stavba: `1. HÁČEK (scéna 1): moment a otázka se DVĚMA odpověďmi („Faul, nebo ne?“, „Kdo byl lepší: A, nebo B?“).
+2. STRANA A (1–2 scény): nejsilnější argument pro první odpověď s konkrétním faktem (číslo, rok, pravidlo, výrok rozhodčího).
+3. STRANA B (1–2 scény): nejsilnější argument pro druhou odpověď, stejně férově a stejně konkrétně.
+4. VERDIKT NECH NA DIVÁKOVI (předposlední scéna): vrať otázku divákovi, sám nerozhoduj.`,
+    pole: "\"moznosti\" = přesně 2 krátké odpovědi (např. [\"Faul\", \"Čistý zákrok\"] nebo [\"Hašek\", \"Roy\"]). \"odpoved\" = prázdný text.",
+    otazka: "volba mezi dvěma odpověďmi, např. „Faul, nebo ne? Napiš svůj verdikt.“",
+    komentar: "shrň obě strany jednou větou a vyzvi, ať hlasují jedním slovem (např. „Napiš FAUL, nebo ČISTÝ.“)",
+  },
+  highlight: {
+    nazev: "Highlight / nostalgie",
+    popis: "Legendární moment, ale vždy s vlastním textem a kontextem („Věděl jsi, že…“). Nikdy holý sestřih.",
+    hook: "konkrétní moment s kontextem, např. „Věděl jsi, že tenhle gól dal se zlomeným prstem?“",
+    vedel: true,
+    stavba: `1. HÁČEK (scéna 1): moment a jeho nečekaný kontext. Smí začít „Věděl jsi, že…“.
+2. SÁZKA (scéna 2): co bylo v sázce (zápas, rok, skóre, minuta).
+3. MOMENT (střední scény): jak se to stalo, krok po kroku, s konkrétními jmény a čísly.
+4. DETAIL NAVÍC (předposlední scéna): co většina lidí o momentu neví.
+NIKDY HOLÝ SESTŘIH: každá scéna má vlastní mluvený text i nápis na obrazovce. Záběry jsou jen podklad pro příběh.`,
+    pole: "\"odpoved\" = prázdný text. \"moznosti\" = prázdné pole.",
+    otazka: "osobní vzpomínka diváka, např. „Kde jsi tenhle gól viděl ty?“",
+    komentar: "přidej jeden další detail k momentu a zeptej se na vzpomínky diváků",
+  },
+  sranda: {
+    nazev: "Sranda a hlášky",
+    popis: "Vtipné momenty a legendární hlášky z hokeje.",
+    hook: "hláška nebo absurdní situace, např. „Tohle řekl rozhodčímu a nedostal trest“",
+    stavba: `1. HÁČEK (scéna 1): hláška nebo absurdní situace, rovnou bez úvodu.
+2. SITUACE (střední scény): kdo, kdy, kde a proč to bylo vtipné. Krátce, s rytmem pointy.
+3. POINTA (předposlední scéna): rozuzlení nebo nejlepší hláška na konec.
+Citace JEN přesně podle faktů ze seznamu (jinak do "nejiste"). Humor bez zesměšňování zranění, tragédií a bez urážek.`,
+    pole: "\"odpoved\" = prázdný text. \"moznosti\" = prázdné pole.",
+    otazka: "nejlepší hláška nebo moment podle diváka, např. „Kterou hlášku z kabiny si pamatuješ ty?“",
+    komentar: "přidej další krátkou hlášku nebo vtipný detail a vyzvi diváky, ať napíšou svou oblíbenou",
+  },
+  vedel: {
+    nazev: "„Věděl jsi?“",
+    popis: "Jeden překvapivý fakt s pointou.",
+    hook: "„Věděl jsi, že …?“ s tou nečekanou částí na obrazovce",
+    vedel: true,
+    stavba: `1. HÁČEK (scéna 1): jeden překvapivý fakt („Věděl jsi, že …?“). Na obrazovce ta nečekaná část.
+2. KONTEXT (scéna 2): proč je to překvapivé (co by člověk čekal).
+3. DŮKAZ (střední scény): konkrétní čísla, data, jména, které fakt potvrzují. Jen JEDEN fakt, žádný výčet.
+4. POINTA (předposlední scéna): nečekaný důsledek nebo souvislost, která fakt uzavře.`,
+    pole: "\"odpoved\" = prázdný text. \"moznosti\" = prázdné pole.",
+    otazka: "jestli to divák věděl nebo zná podobný fakt, např. „Věděl jsi to, nebo jsi slyšel poprvé?“",
+    komentar: "přidej jeden související fakt navíc a zeptej se, jestli o tom diváci věděli",
+  },
+};
+const jeNovyFormat = (f) => !!f && f !== "dokument" && !!FORMATY[f];
+const formatProjektu = () => (jeNovyFormat(p?.format) ? FORMATY[p.format] : null);
+const nazevFormatu = (proj) => {
+  const f = FORMATY[proj?.format] || FORMATY.dokument;
+  return `${f.nazev}${proj?.format === "napadne" && f.varianty?.[proj.varianta] ? ` · ${f.varianty[proj.varianta].replace(/ \(.*\)/, "")}` : ""}`;
+};
+
+const ZAKAZANE_TAGY = /^#?(fyp|fy|fypage|foryou|foryoupage|forupage|viral|viralvideo|viralreels|reels|reel|reelsinstagram|instareels|explore|explorepage|trending|trend|tiktok|xyzbca|instagood|followme|like4like)$/i;
+const UPOUTAVKY = [
+  /už\s+brzy/i, /\bnov[éeý]\w*\s+vide/i, /tohle\s+bude\s+jízda/i, /\bvideo\s+o\b/i, /\bcel[éeá]\s+video/i,
+  /sleduj(te)?\s+až\s+do\s+konce/i, /na\s+konci\s+(tě|vás)/i, /nepřeskakuj/i, /čekej\s+na\s+konec/i, /\bdíl\s+\d+\s+už/i,
+  /připrav(te)?\s+se/i, /youtube|youtu\.be/i,
+];
+const slovaBez = (t) => String(t || "").replace(/\*/g, "").split(/\s+/).filter(Boolean);
+
+// Upravené hashtagy pro nové formáty: 3–5 konkrétních, #hokej vždy, žádné #fyp #foryou #viral.
+function hashtagyFormatu(seznam) {
+  const out = [];
+  for (const t of AI().cisteHashtagy(seznam || [])) {
+    const tag = `#${t.replace(/^#+/, "").toLowerCase()}`;
+    if (ZAKAZANE_TAGY.test(tag) || out.includes(tag)) continue;
+    out.push(tag);
+  }
+  if (!out.includes("#hokej")) out.unshift("#hokej");
+  return out.slice(0, 5);
+}
+
+// Odkaz na YouTube: nejvýš jedna věta, na konci popisku (před závěrečnou otázkou a hashtagy).
+const RE_YT_VETA = /^\s*(▶️?\s*)?(Celé video|Celý příběh|Video)[^\n]*(youtube|youtu\.be)[^\n]*$/im;
+function vlozYtOdkaz(text, url) {
+  const casti = String(text || "").split(/\n\s*\n/).map((x) => x.trim()).filter((x) => x && !RE_YT_VETA.test(x));
+  const u = String(url || "").trim();
+  if (!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(u)) return casti.join("\n\n");
+  const veta = `Celé video najdeš na YouTube: ${u}`;
+  const jeTagy = (c) => /^(#[\p{L}\p{N}_]+\s*)+$/u.test(c) || /^ℹ️/.test(c);
+  let i = casti.length;
+  while (i > 0 && jeTagy(casti[i - 1])) i--;
+  if (i > 0 && /\?\s*$/.test(casti[i - 1])) i--; // závěrečná otázka zůstane poslední
+  casti.splice(i, 0, veta);
+  return casti.join("\n\n");
+}
+
+function slozPopisekFormatu(sc) {
+  const telo = String(sc.teloPopisku || "").replace(/https?:\/\/\S+/g, "").replace(/(^|\s)#[\p{L}\p{N}_]+/gu, "").replace(/[ \t]+\n/g, "\n").trim();
+  const casti = [telo];
+  if (sc.manychat?.slovo && MC().vetaVyzvy) casti.push(MC().vetaVyzvy(sc.manychat));
+  if (sc.otazka) casti.push(sc.otazka);
+  return vlozYtOdkaz(casti.filter(Boolean).join("\n\n"), p.ytOdkaz);
+}
+
+// ------------------------------------------------- historie a duplicity --
+const KLIC_HIST = "dhpf_reels_historie";
+function historieReels() { try { return JSON.parse(localStorage.getItem(KLIC_HIST)) || []; } catch { return []; } }
+function ulozHistoriiReels(h) { try { localStorage.setItem(KLIC_HIST, JSON.stringify(h.slice(0, 300))); } catch { /* nic */ } }
+function zaznamProjektu(proj) {
+  const sc = proj.scenar || {};
+  return {
+    id: proj.id, format: proj.format || "dokument", varianta: proj.varianta || "", tema: proj.tema || proj.nazev || "",
+    hook: String(proj.sceny?.[0]?.titulek || sc.hooky?.[sc.hook]?.obrazovka || "").replace(/\*/g, ""),
+    popisek: String(sc.teloPopisku || sc.popisek || "").split("\n")[0].slice(0, 200),
+    otazka: sc.otazka || "", datum: proj.vytvoreno || Date.now(),
+  };
+}
+function zapisDoHistorie(proj) {
+  if (!proj?.id || proj.upoutavka) return;
+  const h = historieReels().filter((x) => x.id !== proj.id);
+  h.unshift(zaznamProjektu(proj));
+  ulozHistoriiReels(h);
+}
+const normal = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ");
+const STOP = new Set(["ktery", "ktera", "ktere", "jako", "prvni", "kdyz", "jaky", "jake", "jakeho", "proti", "nebo", "tenhle", "tohle", "jsou", "jsem", "jsi", "byl", "byla", "bylo", "the", "and", "pro", "jak", "kdo", "napadne", "rekne", "vedel"]);
+const klicova = (t) => new Set(normal(t).split(/\s+/).filter((w) => (w.length >= 3 || /^\d+$/.test(w)) && !STOP.has(w)));
+function podobnost(a, b) {
+  const A = klicova(a), B = klicova(b);
+  if (!A.size || !B.size) return 0;
+  let spol = 0;
+  for (const w of A) if (B.has(w)) spol++;
+  return spol / Math.min(A.size, B.size);
+}
+// Vrátí záznamy z historie, které se tématem, háčkem nebo popiskem moc podobají (nad 0,7 shody klíčových slov).
+function najdiDuplicity(z, prah = 0.7) {
+  const out = [];
+  for (const h of historieReels()) {
+    if (h.id === z.id) continue;
+    const shody = [];
+    if (z.tema && h.tema && podobnost(z.tema, h.tema) >= prah) shody.push("téma");
+    if (z.hook && h.hook && podobnost(z.hook, h.hook) >= prah) shody.push("háček");
+    if (z.popisek && h.popisek && podobnost(z.popisek, h.popisek) >= prah) shody.push("popisek");
+    if (z.otazka && h.otazka && normal(z.otazka).trim() === normal(h.otazka).trim()) shody.push("otázka do komentářů");
+    if (shody.length) out.push({ h, shody });
+  }
+  return out;
+}
+const datumH = (d) => new Date(d).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric" });
+function duplicityText(d) {
+  const t = d.slice(0, 3).map(({ h, shody }) => `„${h.tema.slice(0, 60)}“ (${(FORMATY[h.format] || FORMATY.dokument).nazev}, ${datumH(h.datum)}): stejné ${shody.join(", ")}`).join("; ");
+  return d.length > 3 ? `${t} a další ${d.length - 3}` : t;
+}
+
+// starší projekty se do historie doplní jednou při startu
+async function doplnHistoriiZProjektu() {
+  try {
+    const h = historieReels();
+    const ids = new Set(h.map((x) => x.id));
+    const vse = (await U.vsechny("projekty")).filter((x) => !ids.has(x.id) && !x.upoutavka && x.sceny?.length);
+    if (!vse.length) return;
+    ulozHistoriiReels([...h, ...vse.map(zaznamProjektu)].sort((a, b) => b.datum - a.datum));
+    vykresliHistoriiReels();
+  } catch { /* nic */ }
+}
+function vykresliHistoriiReels() {
+  const el = $("#rHistorieReels");
+  if (!el) return;
+  const h = historieReels();
+  if ($("#rHistorieReelsPocet")) $("#rHistorieReelsPocet").textContent = h.length ? `(${h.length})` : "";
+  el.innerHTML = h.length ? h.slice(0, 60).map((x) => `<div class="r-projekt"><div><b>${esc(x.tema.slice(0, 80))}</b><br><small class="muted">${esc((FORMATY[x.format] || FORMATY.dokument).nazev)} · ${datumH(x.datum)}${x.hook ? ` · 📺 ${esc(x.hook)}` : ""}</small></div>
+      <span class="radek"><button type="button" class="btn small ghost" data-r-histsmaz="${esc(x.id)}" title="Odebrat z historie">✕</button></span></div>`).join("")
+    : '<p class="muted">Zatím žádné reels. Každý napsaný scénář se sem uloží a aplikace upozorní, když se téma nebo text opakuje.</p>';
+}
+
+// --------------------------------------------- kontrola pravidel formátu --
+function kontrolaFormatu(proj = p) {
+  const sc = proj.scenar || {};
+  const body = [];
+  const pridej = (stav, text) => body.push({ stav, text });
+  const hk = String(proj.sceny?.[0]?.titulek || "").replace(/\*/g, "").trim();
+  const n = slovaBez(hk).length;
+  if (!hk) pridej("chyba", "Háček na obrazovce chybí (nápis u scény 1).");
+  else if (n > 8) pridej("chyba", `Háček má ${n} slov, limit je 8: „${hk}“. Zkrať nápis u scény 1.`);
+  else pridej("ok", `Háček na obrazovce má ${n} slov (max 8) a ukáže se hned od první vteřiny.`);
+  if (proj.vzhled?.hacek === false) pridej("varovani", "Háček na obálce je ve Střihu vypnutý, velký text na začátku se nezobrazí.");
+  const vadne = [];
+  (proj.sceny || []).forEach((s, i) => {
+    const t = `${s.text} ${s.titulek}`;
+    const nalez = UPOUTAVKY.filter((re) => re.test(t));
+    if (nalez.length) vadne.push(i + 1);
+  });
+  if (vadne.length) pridej("chyba", `Upoutávka nebo zmínka o jiném videu ve scénách ${vadne.join(", ")}. Reel musí bavit sám o sobě, přepiš je.`);
+  else pridej("ok", "Žádné upoutávky typu „Už brzy nové video“, reel stojí sám o sobě.");
+  if (proj.format === "highlight" || proj.format === "sranda") {
+    const holy = (proj.sceny || []).map((s, i) => (!slovaBez(s.text).length || !String(s.titulek || "").trim() ? i + 1 : 0)).filter(Boolean);
+    if (holy.length) pridej("chyba", `Scény ${holy.join(", ")} nemají vlastní text nebo nápis. Žádný holý sestřih, každá scéna potřebuje kontext.`);
+    else pridej("ok", "Každá scéna má vlastní text i nápis, není to holý sestřih.");
+  }
+  const popisek = String(sc.popisek || "");
+  const casti = popisek.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  const tagyVPopisku = casti.filter((c) => /^(#[\p{L}\p{N}_]+\s*)+$/u.test(c));
+  const text = casti.filter((c) => !tagyVPopisku.includes(c) && !/^ℹ️/.test(c));
+  if (/\?\s*$/.test(text[text.length - 1] || "")) pridej("ok", `Popisek končí otázkou: „${text[text.length - 1]}“`);
+  else pridej("chyba", "Popisek nekončí otázkou do komentářů. Dej otázku na úplný konec textu (před hashtagy).");
+  const yt = (popisek.match(/youtube\.com|youtu\.be|YouTube/g) || []).length;
+  const ytVety = popisek.split(/\n+/).filter((r) => /youtube|youtu\.be/i.test(r));
+  if (ytVety.length > 1 || yt > 2) pridej("chyba", "YouTube je v popisku víc než jednou. Nech jen jednu větu s odkazem na konci.");
+  else if (ytVety.length) pridej("ok", "Odkaz na YouTube je v popisku jednou větou na konci.");
+  const tagy = [...new Set([...(sc.hashtagy || []), ...tagyVPopisku.join(" ").split(/\s+/)].map((t) => t.toLowerCase()).filter((t) => t.startsWith("#")))];
+  const zakazane = tagy.filter((t) => ZAKAZANE_TAGY.test(t));
+  if (zakazane.length) pridej("chyba", `Zakázané obecné hashtagy: ${zakazane.join(" ")}. Nahraď je hráčem, klubem nebo turnajem.`);
+  else if (tagy.length < 3 || tagy.length > 5) pridej("varovani", `Hashtagů je ${tagy.length}, doporučeno 3 až 5 konkrétních (#hokej + hráč nebo turnaj).`);
+  else if (!tagy.includes("#hokej")) pridej("varovani", "Chybí #hokej.");
+  else pridej("ok", `${tagy.length} konkrétních hashtagů: ${tagy.join(" ")}`);
+  if (String(sc.prvniKomentar || "").trim()) pridej("ok", "Připnutý komentář je připravený.");
+  else pridej("varovani", "Chybí připnutý komentář.");
+  if (proj.format === "debata" && (sc.moznosti || []).length !== 2) pridej("varovani", "Debata potřebuje přesně dvě odpovědi.");
+  if (["kviz", "poznavacka"].includes(proj.format)) {
+    const odp = String(sc.odpoved || "").trim();
+    if (!odp) pridej("varovani", "Chybí odpověď, která má zaznít na konci.");
+    else {
+      const prvni = `${proj.sceny?.[0]?.text || ""} ${hk}`;
+      const k = [...klicova(odp)].filter((w) => w.length >= 4 || /^\d{4}$/.test(w));
+      if (k.length && k.filter((w) => klicova(prvni).has(w)).length >= Math.max(2, Math.ceil(k.length / 2))) pridej("varovani", "Háček možná prozrazuje odpověď. Ta má zaznít až na konci.");
+    }
+  }
+  const dup = najdiDuplicity(zaznamProjektu(proj));
+  if (dup.length) pridej("varovani", `Možná duplicita: ${duplicityText(dup)}.`);
+  else pridej("ok", "Téma ani háček se s historií reels neopakují.");
+  return body;
+}
+
+function vystupText() {
+  const sc = p.scenar, osa = R.casovaOsa(p);
+  const hk = String(p.sceny[0]?.titulek || "").replace(/\*/g, "");
+  return [`FORMÁT: ${nazevFormatu(p)}`, `TÉMA: ${p.tema}`, `HOOK NA OBRAZOVCE: ${hk}`, "",
+    "SCÉNÁŘ PO VTEŘINÁCH",
+    ...osa.segmenty.map((seg) => `${cas(seg.od)}–${cas(seg.do)}  ${seg.scena.titulek ? `[${seg.scena.titulek.replace(/\*/g, "")}] ` : ""}${seg.scena.text.replace(/\*/g, "")}`),
+    sc.odpoved ? `\nODPOVĚĎ: ${sc.odpoved}` : "", (sc.moznosti || []).length ? `MOŽNOSTI: ${sc.moznosti.join(" / ")}` : "",
+    "", "POTŘEBNÉ ZÁBĚRY A FOTKY", ...p.sceny.map((s, i) => `${i + 1}. ${s.zaber}`), "",
+    "POPISEK", sc.popisek || "", "", `HASHTAGY: ${(sc.hashtagy || []).join(" ")}`, "", "PŘIPNUTÝ KOMENTÁŘ", sc.prvniKomentar || ""].filter((x) => x !== null).join("\n");
+}
+
+function vykresliVystupFormatu() {
+  const el = $("#rVystupFormatu");
+  if (!el || !p) return;
+  const F = jeNovyFormat(p.scenar?.format) ? FORMATY[p.scenar.format] : null;
+  if (!F || !p.sceny.length) {
+    const dup = p.sceny.length ? najdiDuplicity(zaznamProjektu(p)) : [];
+    el.innerHTML = dup.length ? `<ul class="overeni"><li class="r-qc varovani"><span>⚠️</span><div>Možná duplicita: ${esc(duplicityText(dup))}.</div></li></ul>` : "";
+    return;
+  }
+  const sc = p.scenar, osa = R.casovaOsa(p);
+  const ikona = { ok: "✅", varovani: "⚠️", chyba: "⛔" };
+  const hk = String(p.sceny[0]?.titulek || "").replace(/\*/g, "");
+  el.innerHTML = `<div class="r-vystup-formatu">
+    <h3 class="r-h3" style="margin-top:0">Výstup reelu</h3>
+    <dl>
+      <dt>Formát</dt><dd>${esc(nazevFormatu(p))}</dd>
+      <dt>Hook na obrazovce</dt><dd><b>${esc(hk)}</b> <small class="muted">(${slovaBez(hk).length} slov, 0:00–${cas(osa.segmenty[0]?.do || 0)})</small></dd>
+      <dt>Scénář po vteřinách</dt><dd><ol>${osa.segmenty.map((seg) => `<li><b>${cas(seg.od)}–${cas(seg.do)}</b> ${seg.scena.titulek ? `<span class="r-hook-obr" style="margin:0">📺 ${esc(seg.scena.titulek.replace(/\*/g, ""))}</span> ` : ""}${esc(seg.scena.text.replace(/\*/g, ""))}</li>`).join("")}</ol></dd>
+      ${sc.odpoved ? `<dt>Odpověď (na konci)</dt><dd>${esc(sc.odpoved)}</dd>` : ""}
+      ${(sc.moznosti || []).length ? `<dt>Dvě odpovědi</dt><dd>${sc.moznosti.map(esc).join(" / ")}</dd>` : ""}
+      <dt>Potřebné záběry a fotky</dt><dd><ol>${p.sceny.map((s) => `<li>${esc(s.zaber || "?")}</li>`).join("")}</ol></dd>
+      <dt>Popisek</dt><dd>${esc(sc.popisek || "")}</dd>
+      <dt>Hashtagy</dt><dd>${esc((sc.hashtagy || []).join(" "))}</dd>
+      <dt>Připnutý komentář</dt><dd>${esc(sc.prvniKomentar || "")}</dd>
+    </dl>
+    <h3 class="r-h3">Kontrola pravidel</h3>
+    <ul class="overeni">${kontrolaFormatu().map((b) => `<li class="r-qc ${b.stav}"><span>${ikona[b.stav]}</span><div>${esc(b.text)}</div></li>`).join("")}</ul>
+    <textarea id="rVystupText" hidden>${esc(vystupText())}</textarea>
+    <div class="akce" style="margin-top:6px"><button type="button" class="btn btn-sekundarni" data-kopiruj="#rVystupText">📋 Kopírovat celý výstup</button></div>
+  </div>`;
+}
+
+// výběr formátu (krok 1 i krok 3 – stejné hodnoty)
+function naplnFormaty() {
+  $$("[data-r-format]").forEach((sel) => {
+    if (!sel.options.length) sel.innerHTML = Object.entries(FORMATY).map(([k, f]) => `<option value="${k}">${esc(f.nazev)}</option>`).join("");
+  });
+  $$("[data-r-varianta]").forEach((sel) => {
+    if (!sel.options.length) sel.innerHTML = Object.entries(FORMATY.napadne.varianty).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  });
+}
+// koren = krok 1 (nový reel) nebo krok 3 (otevřený projekt) – každý má vlastní přepínač
+function ukazFormat(format, varianta, koren = document) {
+  if (!koren) return;
+  const f = FORMATY[format] ? format : "dokument";
+  $$("[data-r-format]", koren).forEach((s) => { s.value = f; });
+  $$("[data-r-varianta]", koren).forEach((s) => { s.value = varianta || "pismeno"; });
+  $$("[data-r-varianta-obal]", koren).forEach((el) => { el.hidden = f !== "napadne"; });
+  $$("[data-r-yt-obal]", koren).forEach((el) => { el.hidden = !jeNovyFormat(f); });
+  const pop = $("#rFormatPopis", koren);
+  if (pop) pop.textContent = FORMATY[f].popis;
+}
+
 const SCHEMA_SCENAR = {
   type: "object",
   properties: {
@@ -338,39 +681,49 @@ async function napisScenar() {
   const nSc = SCEN[p.delka] || 10;
   const slov = Math.round(p.delka * 1.6); // hlas Piper mluví ~1,7 slova/s včetně pauz mezi scénami
   p.cilCta = $("#rCilCta")?.value || p.cilCta || "manychat";
+  const F = formatProjektu();
+  const uzBylo = historieReels().filter((h) => h.id !== p.id).slice(0, 20);
   const b = $("#rNapsat"); b.disabled = true;
   zprava("#rScenarZprava", "AI píše český scénář… (obvykle 5–20 s)");
   try {
     const r = await AI().gemini({
-      system: `Jsi hokejový historik a scenárista Deníku hokeje. Píšeš voiceover krátkého DOKUMENTÁRNÍHO reelu z autentických záběrů.
+      system: `Jsi hokejový historik a scenárista Deníku hokeje. ${F ? `Píšeš voiceover krátkého reelu ve formátu ${F.nazev} z autentických záběrů a fotek. ${F.popis}` : "Píšeš voiceover krátkého DOKUMENTÁRNÍHO reelu z autentických záběrů."}
 VŠECHNO piš česky: přirozená, plynulá, profesionální čeština pro české publikum (žádné slovakismy, žádné doslovné překlady, žádné AI fráze
 typu „pojďme se podívat“, žádný clickbait, který text nesplní).
 Pravidla:
 - Používej JEN fakta ze seznamu (čísla, data, skóre, citace přesně). Co ze seznamu nevyplývá, nepiš. Pochybnosti dej do "nejiste".
 - Přesně ${nSc} scén. Voiceover má CELKEM ${slov} slov (±10 %, ≈ ${p.delka} s) – to je tvrdý limit, delší text se do reelu nevejde.
   Jedna scéna = jeden záběr = nejvýš ${Math.ceil(slov / nSc) + 3} slov (jedna krátká věta, výjimečně dvě).
-STAVBA REELU (osvědčená struktura krátkých videí):
+${F ? `STAVBA REELU (formát ${F.nazev}):
+${F.stavba}
+` : `STAVBA REELU (osvědčená struktura krátkých videí):
 1. HÁČEK (scéna 1, 0–3 s): to nejsilnější z celého příběhu hned na začátku – pointa háčku zazní do 1,5 s. Do 10 slov.
    Z prvního slova musí být jasné, že jde o HOKEJ a o KOHO (jméno, klub, NHL, draft…), a proč u toho zůstat.
 2. KONTEXT (scéna 2): o co jde, proč na tom záleží (sázka, napětí).
 3. HODNOTA (střední scény): konkrétní momenty – čísla, jména, okamžiky. Každá scéna JEDNA nová informace, příběh se posouvá dopředu.
 4. POINTA (předposlední scéna): zapamatovatelné vyvrcholení nebo překvapení.
-5. VÝZVA (poslední scéna): věta s DŮVODEM + jedna jasná výzva, mluvená česky, krátce (např. „Takových příběhů má hokej stovky. Sleduj Deník hokeje.“).
+`}${F ? "Poslední scéna = " : "5. "}VÝZVA (poslední scéna): věta s DŮVODEM + jedna jasná výzva, mluvená česky, krátce (např. „Takových příběhů má hokej stovky. Sleduj Deník hokeje.“).
    Jen JEDNA výzva (${CIL_CTA[p.cilCta] || CIL_CTA.manychat}).${p.cilCta === "manychat" ? ` Mluvená výzva: „Napiš do komentářů SLOVO a pošlu ti …“ (SLOVO a odměna z "manychat").
    Na závěrečné kartě (cta_obrazovka): 1. řádek „Napiš SLOVO“, 2. řádek co přijde do zpráv (max 6 slov).` : ` Nikdy neslibuj nic, co účet neposílá (žádné „napiš slovo a pošlu ti…“).`}
 ${MC().PRAVIDLA_MC || ""}
 ${AI().MARKETING || ""}
 - NADČASOVOST: reel musí fungovat i za rok (žádné „dnes“, „letos“, „tento týden“, aktuální tabulky). Konkrétní roky místo „před X lety“.
-HÁČKY: dej 8 variant, každou podle jiného vzorce – příběhová otázka s kontrastem · šokující číslo · pád/vzestup · konkrétní okamžik ·
+${F ? `PRAVIDLA FORMÁTU (platí vždy):
+- Háček je VELKÝ TEXT na obrazovce hned v 1. až 2. vteřině: "obrazovka" má NEJVÝŠ 8 SLOV (tvrdý limit). Každý háček musí odpovídat formátu: ${F.hook}.
+- Video musí bavit samo o sobě, je to hotový obsah, ne reklama na jiné video. ZAKÁZANÉ jsou upoutávky a sliby
+  („Už brzy nové video“, „Tohle bude jízda!“, „Video o…“, „Celé video na YouTube“, „Sleduj až do konce“, „Na konci tě to dostane“).
+  Ve scénách ani v nápisech nezmiňuj YouTube ani jiná videa.
+- ${F.pole}
+` : ""}HÁČKY: dej 8 variant, každou podle jiného vzorce – příběhová otázka s kontrastem · šokující číslo · pád/vzestup · konkrétní okamžik ·
 nedokončená zápletka · odvážné tvrzení · „výsledek napřed“. Každý háček: mluvená verze do 10 slov, "vzorec", síla 1–10.
-"obrazovka" = TITULEK PRVNÍHO SNÍMKU (= obálka reelu, to, co lidi uvidí v mřížce i ve feedu): 5–10 slov, normálním pravopisem
+"obrazovka" = TITULEK PRVNÍHO SNÍMKU (= obálka reelu, to, co lidi uvidí v mřížce i ve feedu): ${F ? "3–8 slov (víc NE)" : "5–10 slov"}, normálním pravopisem
 (ne verzálkami), otázka nebo šokující fakt s kontrastem; tu část, která má bouchnout, dej do *hvězdiček* (zvýrazní se červeně).
 DATA ÚČTU: nejlepší příspěvek měl titulek „Jak jednička draftu 1986 skončila na *úplném dně?*“ – 13× víc zobrazení než obecné
 „Legenda Slovenska na světové úrovni“ a reely začínající štítkem bez napětí („Žena v televizi“, „Hlavní televizní přenos“) skoro nikdo nedokoukal.
 Proto: KONKRÉTNÍ člověk/klub + KONTRAST (nahoře → dole, nikdo → hvězda, rekord → zákaz) + nevyřčená odpověď.
 ZAKÁZANÉ háčky: obecné štítky a tvrzení bez napětí („Legenda na světové úrovni“, „Žena v televizi“, „Příběh, který…“, „Hokejová ikona“).
 Vyber nejlepší (vybrany = index) – vítězí ten, u kterého fanoušek MUSÍ zjistit odpověď.
-Zakázané začátky: „Věděli jste, že“, „Dnes si povíme“, „Pojďme“, „Tohle je příběh“.
+Zakázané začátky: „Věděli jste, že“, „Dnes si povíme“, „Pojďme“, „Tohle je příběh“.${F?.vedel ? " Výjimka pro tento formát: háček smí začít „Věděl jsi, že…“ (tykání)." : ""}
 ŽÁDNÉ AI FRÁZE (text musí znít jako člověk, který o hokeji ví, ne jako chatbot):
 - žádné „nejen… ale i“, „není to jen X, je to Y“, „nebyl to jen zápas“ – řekni rovnou, co se stalo;
 - žádné prázdné závěry, které jen opakují předchozí větu („A to je hokej.“, „Navždy.“, „Zbytek je historie.“);
@@ -394,14 +747,20 @@ navazuj scény spojkami a pointami („Jenže…“, „O rok později…“), a
 - "fakta" = čísla faktů ze seznamu, ze kterých scéna vychází.
 - "cta" = mluvená výzva z poslední scény (stejná slova). "cta_obrazovka" = 2 krátké řádky na závěrečnou kartu
   (1. řádek akce max 4 slova, např. „Sleduj Deník hokeje“; 2. řádek důvod max 6 slov, např. „každý den příběh z historie“).
-- Popisek pod reel česky ve stylu účtu: první řádek je DRUHÝ háček (jinými slovy než ten mluvený) ve tvaru „Podmět. Definující věta.“
+${F ? `- "popisek" = popisek pod reel česky: první řádek je DRUHÝ háček (jinými slovy než ten mluvený), pak 1–2 krátké odstavce souvislostí, max 400 znaků.
+  BEZ hashtagů, BEZ odkazů (odkaz na YouTube případně doplní aplikace sama jednou větou) a BEZ závěrečné otázky (ta jde zvlášť).
+- "otazka_komentare" = otázka, kterou popisek KONČÍ: jedna konkrétní otázka do komentářů, na kterou jde odpovědět jménem, číslem nebo jedním slovem
+  (${F.otazka}). Končí otazníkem.
+- "hashtagy" = 3–5 konkrétních malými písmeny: #hokej + hráč, klub, turnaj nebo rok (např. #jaromirjagr #nagano1998).
+  ZAKÁZANÉ: #fyp #foryou #foryoupage #viral #reels #explore #trending a jiné obecné.
+- "prvni_komentar" = PŘIPNUTÝ komentář od účtu (jiná věta než otázka v popisku): ${F.komentar}.` : `- Popisek pod reel česky ve stylu účtu: první řádek je DRUHÝ háček (jinými slovy než ten mluvený) ve tvaru „Podmět. Definující věta.“
   (např. „IIHF. Organizace, bez které…“ – nikdy nezačínej číslem ani datem), pak 1–2 odstavce souvislostí, bez emoji a bez otázky, max 500 znaků.
   Hashtagy 4–6 malými písmeny (obecný #hokej, druh, konkrétní téma).
-- "prvni_komentar" = první komentář pod reel od účtu: jedna otázka, která rozjede diskusi (názor, ne ano/ne), např. „Kdo byl podle vás větší: Hašek, nebo Roy?“
+- "prvni_komentar" = první komentář pod reel od účtu: jedna otázka, která rozjede diskusi (názor, ne ano/ne), např. „Kdo byl podle vás větší: Hašek, nebo Roy?“`}
 - "alt_text" = popis videa pro nevidomé (1 věta).
 Tón: ${TONY[p.ton] || TONY.dokument}.`,
-      zadani: `TÉMA: ${p.tema}\n\nOVĚŘENÁ FAKTA (číslo: fakt):\n${fakta.map((f) => `${f.i}: ${f.text}${f.rok ? ` (${f.rok})` : ""}${f.jistota === "nejiste" ? " [nejisté]" : ""}`).join("\n") || "(žádná rešerše – piš opatrně jen obecně známá fakta a vše sporné dej do nejiste)"}\n\nNapiš scénář.`,
-      schema: SCHEMA_SCENAR,
+      zadani: `TÉMA: ${p.tema}${F ? `\nFORMÁT: ${nazevFormatu(p)}${p.format === "napadne" ? ` (varianta: ${FORMATY.napadne.varianty[p.varianta || "pismeno"]})` : ""}` : ""}${uzBylo.length ? `\nUŽ JSME DĚLALI (neopakuj stejné háčky, otázky ani úhel pohledu):\n${uzBylo.map((h) => `- ${h.tema}${h.hook ? ` · háček „${h.hook}“` : ""}`).join("\n")}` : ""}\n\nOVĚŘENÁ FAKTA (číslo: fakt):\n${fakta.map((f) => `${f.i}: ${f.text}${f.rok ? ` (${f.rok})` : ""}${f.jistota === "nejiste" ? " [nejisté]" : ""}`).join("\n") || "(žádná rešerše – piš opatrně jen obecně známá fakta a vše sporné dej do nejiste)"}\n\nNapiš scénář.`,
+      schema: F ? { ...SCHEMA_SCENAR, properties: { ...SCHEMA_SCENAR.properties, otazka_komentare: { type: "string" }, odpoved: { type: "string" }, moznosti: { type: "array", items: { type: "string" } } }, required: [...SCHEMA_SCENAR.required, "otazka_komentare", "odpoved", "moznosti"] } : SCHEMA_SCENAR,
       teplota: 0.7,
     });
     const idFaktu = (i) => p.vyzkum.fakta[i]?.id;
@@ -415,6 +774,23 @@ Tón: ${TONY[p.ton] || TONY.dokument}.`,
     if (p.scenar.manychat && MC().uloz) {
       MC().uloz({ ...p.scenar.manychat, tema: p.tema }, "reel");
       p.scenar.popisek = MC().vlozVyzvu(p.scenar.popisek, p.scenar.manychat);
+    }
+    p.scenar.format = p.format || "dokument";
+    if (F) {
+      const sc = p.scenar;
+      sc.teloPopisku = r.popisek || "";
+      let ot = String(r.otazka_komentare || r.prvni_komentar || "").trim();
+      if (ot && !/\?\s*$/.test(ot)) ot = `${ot.replace(/[.!…\s]+$/, "")}?`;
+      sc.otazka = ot;
+      sc.odpoved = ["kviz", "napadne", "poznavacka"].includes(p.format) ? String(r.odpoved || "").trim() : "";
+      sc.moznosti = p.format === "debata" ? (r.moznosti || []).map((x) => String(x).trim()).filter(Boolean).slice(0, 2) : [];
+      sc.hashtagy = hashtagyFormatu(r.hashtagy);
+      sc.popisek = slozPopisekFormatu(sc);
+      // háček na obrazovce max 8 slov: když vybraný delší, vezmi nejsilnější kratší
+      const kratke = sc.hooky.map((h, i) => ({ h, i })).filter(({ h }) => h.obrazovka && slovaBez(h.obrazovka).length <= 8);
+      if (!kratke.some(({ i }) => i === sc.hook) && kratke.length) sc.hook = kratke.sort((a, b) => b.h.sila - a.h.sila)[0].i;
+      p.vzhled = p.vzhled || {};
+      p.vzhled.hacek = true;
     }
     // závěrečná karta podle výzvy ze scénáře (u upoutávky zůstává vlastní)
     if (!p.upoutavka && Array.isArray(r.cta_obrazovka) && r.cta_obrazovka.filter(Boolean).length) {
@@ -436,6 +812,9 @@ Tón: ${TONY[p.ton] || TONY.dokument}.`,
     vykresliVse(); ulozPozdeji(); obnovNahled();
     const opraveno = await odstranAIFraze();
     if (opraveno) { vykresliScenar(); }
+    const dup = najdiDuplicity(zaznamProjektu(p));
+    zapisDoHistorie(p); vykresliHistoriiReels();
+    if (dup.length) window.DHToast?.(`⚠️ Opakuje se: ${duplicityText(dup)}`, "varovani");
     const odhad = R.casovaOsa(p).celkem;
     zprava("#rScenarZprava", odhad > p.delka * 1.2
       ? `Scénář má ${p.sceny.length} scén, ale odhadem ${Math.round(odhad)} s místo ${p.delka} s – zkrať texty scén (nebo zvol delší reel).`
@@ -478,6 +857,7 @@ function vykresliScenar() {
   if ($("#rPrvniKomentar")) $("#rPrvniKomentar").value = sc.prvniKomentar || "";
   if ($("#rManyChat")) $("#rManyChat").innerHTML = sc.manychat?.slovo && MC().boxHtml ? MC().boxHtml(sc.manychat) : "";
   if ($("#rOutro1")) { const o = p.vzhled?.outroText || []; $("#rOutro1").value = o[0] || ""; $("#rOutro2").value = o[1] || ""; }
+  vykresliVystupFormatu();
 }
 
 // ---------------------------------------------------------------- 4. záběry --
@@ -1336,6 +1716,7 @@ document.addEventListener("click", (e) => {
 async function obnovKontrolu({ bezZpravy = false } = {}) {
   if (!p) return null;
   const k = await R.kontrola(p);
+  if (jeNovyFormat(p.scenar?.format)) k.body.push(...kontrolaFormatu().filter((b) => b.stav !== "ok").map((b) => ({ ...b, stav: "varovani", text: `Pravidla formátu: ${b.text}` })));
   const ikona = { ok: "✅", varovani: "⚠️", chyba: "⛔" };
   $("#rKontrola").innerHTML = `<ul class="overeni">${k.body.map((b) => `<li class="r-qc ${b.stav}"><span>${ikona[b.stav]}</span><div>${esc(b.text)}${b.prava?.length ? `<div class="akce" style="margin-top:6px"><button type="button" class="btn small ghost" data-potvrd-prava="${b.prava.join(",")}">✔ Mám práva k těmto záběrům</button></div>` : ""}</div></li>`).join("")}</ul>`;
   const tvrde = k.body.filter((b) => b.stav === "chyba" && b.tvrda);
@@ -1401,9 +1782,10 @@ async function stahniObalku() {
 
 function scenarText() {
   const osa = R.casovaOsa(p);
-  return [`${p.nazev}`, `Délka: ${osa.celkem.toFixed(0)} s · ${p.sceny.length} scén`, "",
+  return [`${p.nazev}`, `Délka: ${osa.celkem.toFixed(0)} s · ${p.sceny.length} scén`, ...(jeNovyFormat(p.format) ? [`Formát: ${nazevFormatu(p)}`, `Hook na obrazovce: ${String(p.sceny[0]?.titulek || "").replace(/\*/g, "")}`] : []), "",
     ...osa.segmenty.map((seg) => `[${cas(seg.od)}–${cas(seg.do)}] SCÉNA ${seg.i + 1}${seg.scena.titulek ? ` · NÁPIS: ${seg.scena.titulek}` : ""}\nVO: ${seg.scena.text.replace(/\*/g, "")}\nZÁBĚR: ${seg.scena.zaber}${seg.scena.klip ? ` → ${p.klipy[seg.scena.klip.klipId]?.nazev} (od ${seg.scena.klip.start}s)` : ""}\n`),
-    p.scenar.cta ? `CTA: ${p.scenar.cta}` : ""].join("\n");
+    p.scenar.cta ? `CTA: ${p.scenar.cta}` : "",
+    ...(jeNovyFormat(p.format) ? [p.scenar.odpoved ? `ODPOVĚĎ: ${p.scenar.odpoved}` : "", p.scenar.moznosti?.length ? `MOŽNOSTI: ${p.scenar.moznosti.join(" / ")}` : "", `\nPOPISEK:\n${p.scenar.popisek || ""}`, `HASHTAGY: ${(p.scenar.hashtagy || []).join(" ")}`, `\nPŘIPNUTÝ KOMENTÁŘ:\n${p.scenar.prvniKomentar || ""}`] : [])].join("\n");
 }
 
 function zdrojeText() {
@@ -1574,6 +1956,30 @@ function init() {
   $("#rVyzkum").addEventListener("click", vyzkum);
   $("#rOveritFakta").addEventListener("click", overFakta);
   $("#rNapsat").addEventListener("click", napisScenar);
+  naplnFormaty(); ukazFormat("dokument", "", $('[data-rkrok="zalozit"]'));
+  vykresliHistoriiReels(); doplnHistoriiZProjektu();
+  $$("[data-r-format], [data-r-varianta]").forEach((sel) => sel.addEventListener("change", (e) => {
+    e.stopPropagation();
+    const koren = e.target.closest("[data-rkrok]");
+    const format = $("[data-r-format]", koren).value;
+    const varianta = $("[data-r-varianta]", koren).value;
+    // krok 3 mění otevřený projekt, krok 1 jen nový
+    if (p && koren.dataset.rkrok === "scenar") {
+      p.format = format; p.varianta = format === "napadne" ? varianta : ""; ulozPozdeji();
+      zprava("#rScenarZprava", `Formát: ${esc(nazevFormatu(p))}. Klikni na ✍️ Napsat scénář, ať se scénář přepíše do nového formátu.`, "ok");
+    }
+    ukazFormat(format, varianta, koren);
+  }));
+  $("#rYtOdkaz")?.addEventListener("change", (e) => {
+    if (!p) return;
+    p.ytOdkaz = e.target.value.trim();
+    if (p.scenar?.popisek || p.scenar?.teloPopisku) { p.scenar.popisek = vlozYtOdkaz(p.scenar.popisek, p.ytOdkaz); vykresliScenar(); }
+    ulozPozdeji();
+  });
+  $("#rHistorieReels")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-r-histsmaz]"); if (!b) return;
+    ulozHistoriiReels(historieReels().filter((x) => x.id !== b.dataset.rHistsmaz)); vykresliHistoriiReels();
+  });
   $("#rCilCta").addEventListener("change", (e) => { if (p) { p.cilCta = e.target.value; p.vzhled = p.vzhled || {}; p.vzhled.outroTlacitko = tlacitkoOutra(); ulozPozdeji(); } });
   ["#rOutro1", "#rOutro2"].forEach((s) => $(s).addEventListener("input", () => {
     if (!p) return;
@@ -1585,6 +1991,8 @@ function init() {
   $("#rPrvniKomentar").addEventListener("input", (e) => { if (p) { p.scenar.prvniKomentar = e.target.value; ulozPozdeji(); } });
   $("#rPridatScenu").addEventListener("click", () => { if (!p) return; p.sceny.push({ id: U.noveId("s"), text: "", titulek: "", zaber: "", dotazy: Object.fromEntries(LANG.map((l) => [l, ""])), fakta: [], klip: null, hlas: null, titulky: [], titulkyRucne: false }); vykresliVse(); ulozPozdeji(); });
   $("#rPopisekReel").addEventListener("input", (e) => { p.scenar.popisek = e.target.value; p.scenar.cta = ""; p.scenar.hashtagy = []; ulozPozdeji(); });
+  $("#rPopisekReel").addEventListener("change", () => { if (p && jeNovyFormat(p.scenar?.format)) vykresliVystupFormatu(); });
+  $("#rPrvniKomentar").addEventListener("change", () => { if (p && jeNovyFormat(p.scenar?.format)) vykresliVystupFormatu(); });
   $("#rHledatVse").addEventListener("click", hledatVse);
   $("#rHledatWeb").addEventListener("click", hledatWeb);
   $("#rPriradit").addEventListener("click", automatickyPriradit);
