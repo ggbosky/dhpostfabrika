@@ -7,3 +7,7 @@ vystup/*
 styl/ukazky/*
 !styl/ukazky/README.md
 styl/export/
+
+# podpisové klíče Androidu patří jen do GitHub Secrets
+*.keystore
+*.jks

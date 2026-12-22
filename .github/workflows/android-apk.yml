@@ -39,9 +39,19 @@ jobs:
         run: npm ci
       - name: Vygenerovat Android projekt
         run: npx expo prebuild --platform android --clean --no-install
-      # Vždy stejný podpis → novou verzi jde nainstalovat přes starou (data v aplikaci zůstanou)
+      # Vždy stejný podpis → novou verzi jde nainstalovat přes starou (data v aplikaci zůstanou).
+      # Klíč je v tajném úložišti GitHubu (Settings → Secrets and variables → Actions → ANDROID_KEYSTORE_B64),
+      # nikdy ne v repozitáři – kdo má klíč, umí podepsat „aktualizaci“ aplikace.
       - name: Podpis aplikace
-        run: cp podpis/dh-fabrika.keystore android/app/debug.keystore
+        env:
+          KLIC: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KLIC" ]; then
+            echo "::error::Chybí secret ANDROID_KEYSTORE_B64 (podpisový klíč). Přidej ho v Settings → Secrets and variables → Actions a spusť workflow znovu."
+            exit 1
+          fi
+          printf '%s' "$KLIC" | base64 -d > android/app/debug.keystore
+          keytool -list -v -keystore android/app/debug.keystore -storepass android | grep -m1 "SHA256:" || { echo "::error::Klíč v ANDROID_KEYSTORE_B64 nejde přečíst."; exit 1; }
       - name: Sestavit APK
         working-directory: mobil/android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
