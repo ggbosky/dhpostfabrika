@@ -484,12 +484,31 @@ document.addEventListener("click", async (e) => {
 });
 // Nová verze na webu? (prohlížeč i iPhone si stránku drží v mezipaměti) – porovná číslo sestavení a nabídne načtení
 let verzeHlaseno = false;
-async function zkontrolujVerzi() {
-  if (!window.DH_VERZE || verzeHlaseno || !/^https?:/.test(location.protocol)) return;
+// ukazatel v menu: „✓ Nejnovější verze“ / „🆕 Načíst novou verzi“
+function ukazatelVerze(stav) {
+  if (!window.DH_VERZE) return;
+  let el = document.getElementById("shVerze");
+  if (!el) {
+    const bok = $(".bok-stav"); if (!bok) return;
+    el = document.createElement("button"); el.type = "button"; el.id = "shVerze"; el.className = "pill odhlasit";
+    el.addEventListener("click", () => { if (el.dataset.stav === "nova") location.reload(); else zkontrolujVerzi(true); });
+    bok.appendChild(el);
+  }
+  const kod = String(window.DH_VERZE).slice(0, 7);
+  el.dataset.stav = stav;
+  el.textContent = stav === "nova" ? "🆕 Načíst novou verzi" : stav === "aktualni" ? `✓ Nejnovější verze · ${kod}` : `Verze ${kod}`;
+  el.title = stav === "nova" ? "Na webu je novější verze – kliknutím ji načteš (rozpracovaná práce zůstane uložená)."
+    : "Kliknutím znovu zkontroluješ, jestli na webu není novější verze.";
+}
+async function zkontrolujVerzi(rucne = false) {
+  if (!window.DH_VERZE || !/^https?:/.test(location.protocol)) return;
+  if (verzeHlaseno && !rucne) return;
   try {
     const r = await fetch(`${location.pathname}?verze=${Date.now()}`, { cache: "no-store" });
     const m = (await r.text()).match(/<meta name="dh-verze" content="([^"]+)"/);
-    if (m && m[1] !== window.DH_VERZE) {
+    ukazatelVerze(m && m[1] !== window.DH_VERZE ? "nova" : "aktualni");
+    if (rucne && !(m && m[1] !== window.DH_VERZE)) toast("Máš nejnovější verzi ✓");
+    if (m && m[1] !== window.DH_VERZE && !verzeHlaseno) {
       verzeHlaseno = true;
       toast('🆕 Je tu nová verze aplikace. <a href="#" data-nova-verze>Načíst teď</a> (rozpracovaná práce zůstane uložená).', "info", 60000);
     }
@@ -497,6 +516,7 @@ async function zkontrolujVerzi() {
 }
 document.addEventListener("click", (e) => { if (e.target.closest("[data-nova-verze]")) { e.preventDefault(); location.reload(); } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") zkontrolujVerzi(); });
+setTimeout(() => ukazatelVerze("?"), 500);
 setTimeout(zkontrolujVerzi, 4000);
 setInterval(zkontrolujVerzi, 10 * 60 * 1000);
 
