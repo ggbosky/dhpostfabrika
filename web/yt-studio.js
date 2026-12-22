@@ -594,7 +594,8 @@ async function generujSEO() {
 bez zavádějícího clickbaitu a bez hromadění klíčových slov. Nevymýšlej fakta ani zdroje – vycházej jen ze scénáře a zadaných faktů.
 
 TITULKY: přesně 10, max. 100 znaků, po dvou z každého typu: A zvědavost · B dokument · C emoce · D SEO (hledaný výraz na začátku) · E krátký a silný.
-Každý ohodnoť 1–10 a jednou větou napiš, proč může fungovat. Příklady stylu: „Jak pět Rusů změnilo NHL navždy“, „Gretzkyho rekord, který možná nikdo nepřekoná“.
+Každý ohodnoť 1–10 a jednou větou napiš, proč může fungovat. Titulky A, C a E stav podle vzorců hooků
+(${(window.DHAI?.HOOK_VZORCE || []).map((v) => v[0]).join(" · ")}) – vždy konkrétní jméno, číslo nebo okamžik a pointa, kterou video opravdu splní. Příklady stylu: „Jak pět Rusů změnilo NHL navždy“, „Gretzkyho rekord, který možná nikdo nepřekoná“.
 POPIS (max. 4500 znaků): 1) poutavý úvod (2 věty, které se zobrazí ve vyhledávání), 2) o čem video je, 3) historický kontext,
 4) důležitá jména a události, 5) přirozeně zapracovaná hledaná slova, 6) krátce o kanálu Deník hokeje, 7) výzva k odběru.
 Hashtagy do popisu NEPIŠ (přidají se zvlášť). Pokud jsou zadané zdroje, můžeš je uvést v sekci „Zdroje“. Nepoužívej znaky < a >.

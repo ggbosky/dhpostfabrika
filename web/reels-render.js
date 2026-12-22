@@ -857,10 +857,13 @@ class Nahled {
 // ---------------------------------------------------------------- formát --
 
 let muxerSlib = null;
-function nactiSkript(url) {
+// otisk knihovny mp4-muxer 5.2.2 (stejný soubor na jsdelivr i unpkg) – prohlížeč odmítne podvržený kód
+const MUXER_SRI = "sha384-wr0AQH9RBAKio/g7bHM5245MBCU5B/b0Y9u42cTxRYQQJXKEijZvWEJKL9JG26hs";
+function nactiSkript(url, integrity = MUXER_SRI) {
   return new Promise((ok, chyba) => {
     const sc = document.createElement("script");
     sc.src = url;
+    if (integrity) { sc.integrity = integrity; sc.crossOrigin = "anonymous"; }
     sc.onload = () => ok(); sc.onerror = () => { sc.remove(); chyba(new Error(url)); };
     document.head.appendChild(sc);
   });

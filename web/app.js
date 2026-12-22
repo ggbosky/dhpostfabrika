@@ -455,7 +455,7 @@ const SCHEMA_POST = {
   type: "object",
   properties: {
     hook: { type: "string", description: "úvod (první odstavec): podmět a tečka, pak jedna definující věta – např. „IIHF. Organizace, bez které…“; nikdy nezačíná číslem, datem, otázkou ani emoji" },
-    dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu, každá z jiného úhlu (stejný tvar: podmět. definující věta)" },
+    dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu, každá jiným vzorcem z HOOKY (stejný tvar: podmět. definující věta)" },
     telo: { type: "string", description: "2–4 odstavce (1–3 věty) oddělené prázdným řádkem: souvislosti, fakta ve větách, vysvětlení v závorkách, závěr s významem; bez otázky a bez emoji; celkem cca 300–700 znaků" },
     cta: { type: "string", description: "vždy prázdný řetězec – popisky účtu nekončí otázkou ani výzvou" },
     hashtagy: { type: "array", items: { type: "string" }, description: "4–6 hashtagů malými písmeny bez diakritiky (#hokej, druh, konkrétní téma)" },

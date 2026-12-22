@@ -11,7 +11,7 @@ const slozka = () => {
 
 // Bezpečné a jedinečné jméno souboru (stejné jméno → „nazev (2).png“)
 function volneJmeno(nazev: string): File {
-  const ciste = nazev.replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120) || "soubor";
+  const ciste = nazev.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/^[.\s]+/, "").slice(0, 120) || "soubor";
   const tecka = ciste.lastIndexOf(".");
   const zaklad = tecka > 0 ? ciste.slice(0, tecka) : ciste;
   const pripona = tecka > 0 ? ciste.slice(tecka) : "";

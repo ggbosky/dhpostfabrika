@@ -167,7 +167,8 @@ async function najdiTemata() {
       },
       system: `Jsi rešeršista Instagramu Deník hokeje. Účet NEDĚLÁ zpravodajství (výsledky, přestupy, zranění),
 ale zajímavosti: milníky, rekordy, statistické kuriozity${jenDnes ? ", výročí" : ""} a silné historické příběhy – věci, u kterých
-fanoušek řekne „to jsem nevěděl“. Hledáš je na webu (Google).${jenDnes || $("#tObdobi").value === "aktualne" ? ` Dnešní datum: ${AI.dnes()}.` : ""}
+fanoušek řekne „to jsem nevěděl“. Hledáš je na webu (Google). Vybírej témata, která jdou otevřít silným hookem
+(vzorce: ${(window.DHAI?.HOOK_VZORCE || []).map((v) => v[0]).join(" · ")}).${jenDnes || $("#tObdobi").value === "aktualne" ? ` Dnešní datum: ${AI.dnes()}.` : ""}
 Zásady:
 - Uváděj JEN fakta, která jsi našel ve zdrojích: přesná čísla, data, jména, soupeře. Nic nedomýšlej.
 - Každé téma musí být podložené alespoň jedním důvěryhodným zdrojem. Doporučené zdroje (ale můžeš hledat kdekoliv):
@@ -437,7 +438,7 @@ async function temataZOdkazu() {
 Redaktor ti poslal článek nebo příspěvek, který ho zaujal. Postup:
 1) Přečti obsah odkazů nástrojem na čtení stránek (web_fetch / URL context). Facebook, Instagram a X často bez přihlášení
    nejdou přečíst – pak vycházej z textu a screenshotů od redaktora (screenshoty jsou přiložené obrázky, přečti z nich text).
-2) Vyber z obsahu to nejzajímavější pro fanoušky hokeje.
+2) Vyber z obsahu to nejzajímavější pro fanoušky hokeje – to, co jde otevřít silným hookem (vzorce: ${(window.DHAI?.HOOK_VZORCE || []).map((v) => v[0]).join(" · ")}).
 3) Klíčová fakta (čísla, data, jména, týmy, soupeře) ověř a doplň hledáním na webu. Co v obsahu ani ve zdrojích není, nepiš.
 Piš česky, i když je článek v jiném jazyce. Dnešní datum: ${AI.dnes()}.
 NIKDY nevymýšlej obsah podle adresy odkazu nebo podle toho, co by tam „asi“ mohlo být. Když obsah nemáš

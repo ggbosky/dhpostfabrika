@@ -187,7 +187,8 @@ Fakta (tým, roky, čísla, data, žebříčky) ber JEN z výsledků hledání; 
 CO NA ÚČTU FUNGUJE (data z Instagramu): „Jak jednička draftu 1986 skončila na úplném dně?“ mělo 13× víc zobrazení než
 „Legenda Slovenska na světové úrovni“. Texty na grafice proto stav na PŘÍBĚHU: konkrétní fakt + kontrast (vzestup/pád, rekord/zákaz,
 nikdo/hvězda) nebo otázka, na kterou chce fanoušek znát odpověď. ZAKÁZANÉ obecné fráze bez napětí: „legenda na světové úrovni“,
-„hokejová ikona“, „jeden z nejlepších“, „zapsal se do historie“, „legenda, která…“ – místo nich vždy konkrétní fakt s číslem nebo okamžikem.`,
+„hokejová ikona“, „jeden z nejlepších“, „zapsal se do historie“, „legenda, která…“ – místo nich vždy konkrétní fakt s číslem nebo okamžikem.
+${window.DHAI?.HOOKY || ""}`,
       odkazy: podklady.length > 0,
       zadani: `Hráč: ${jmeno}${podklady.length ? `
 ZDROJE OD REDAKTORA – grafiku stav PODLE NICH (mají přednost před ostatním hledáním). Z nich vyber příležitost (milník, rekord, výročí…)
@@ -333,7 +334,8 @@ ${tipOdkazy.length ? `Články:\n${podkladyText(tipOdkazy).slice(0, 10000)}` : "
       casovyLimit: 90000,
       system: `Jsi editor českého hokejového Instagramu „Deník hokeje“. Hledáš příležitosti na grafiku hráče, kterou fanoušci sdílí:
 narozeniny známých hráčů, čerstvé kulaté milníky, výročí rekordů a slavných událostí, oblíbené legendy. Dnešní datum: ${AI().dnes()}.
-Data, čísla a jména ber JEN z výsledků hledání. Co nemáš potvrzené, nenavrhuj.`,
+Data, čísla a jména ber JEN z výsledků hledání. Co nemáš potvrzené, nenavrhuj.
+Preferuj příležitosti, které jdou otevřít silným hookem (vzorce: ${(window.DHAI?.HOOK_VZORCE || []).map((v) => v[0]).join(" · ")}).`,
       odkazy: tipOdkazy.length > 0,
       zadani: vlastni ? `${vlastni}
 
@@ -2276,7 +2278,9 @@ async function doplnZpravu() {
   doplnujiZpravu = true;
   try {
     const r = await AI().gemini({
-      system: "Jsi editor hokejového IG účtu. Píšeš krátké texty na grafiku česky, normálním pravopisem, bez emoji a bez klišé. Odpovídáš JSON.",
+      system: `Jsi editor hokejového IG účtu. Píšeš krátké texty na grafiku česky, normálním pravopisem, bez emoji a bez klišé. Odpovídáš JSON.
+Hlavní text grafiky je hook:
+${window.DHAI?.HOOKY || ""}`,
       zadani: `Grafika o hráči ${[d.krestni, d.prijmeni].join(" ")} (${d.tym || ""}).
 Podklady (ber fakta JEN odsud, nic si nevymýšlej):
 - milník: ${[d.cislo, d.co, d.dole].filter(Boolean).join(" ") || "—"}
@@ -2381,7 +2385,7 @@ const DELKA_ANIM = 6, FPS_ANIM = 30;
 const MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js";
 function nactiMuxer() {
   if (window.Mp4Muxer) return Promise.resolve(window.Mp4Muxer);
-  return new Promise((ok, chyba) => { const sc = document.createElement("script"); sc.src = MUXER_URL; sc.onload = () => ok(window.Mp4Muxer); sc.onerror = () => chyba(new Error("Nepodařilo se načíst knihovnu pro MP4.")); document.head.appendChild(sc); });
+  return new Promise((ok, chyba) => { const sc = document.createElement("script"); sc.src = MUXER_URL; sc.integrity = "sha384-wr0AQH9RBAKio/g7bHM5245MBCU5B/b0Y9u42cTxRYQQJXKEijZvWEJKL9JG26hs"; sc.crossOrigin = "anonymous"; sc.onload = () => ok(window.Mp4Muxer); sc.onerror = () => chyba(new Error("Nepodařilo se načíst knihovnu pro MP4.")); document.head.appendChild(sc); });
 }
 async function exportujVideo() {
   if (typeof VideoEncoder === "undefined") { zprava("Tenhle prohlížeč neumí vytvořit video – použij Chrome nebo Edge.", "chyba"); return; }

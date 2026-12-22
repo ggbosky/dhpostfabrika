@@ -29,6 +29,25 @@ def inline_skripty(zdroj: str, html: str) -> str:
     return re.sub(r'<script src="([a-z0-9-]+\.js)(?:\?[^"]*)?"></script>', nahrad, html)
 
 
+def csp_s_otisky(html: str) -> str:
+    """Bezpečnostní politika (CSP): povolí jen vložené skripty aplikace podle jejich otisku (SHA-256).
+
+    Cokoli, co by se do stránky dostalo zvenku (např. <img onerror=…> z podvrženého textu), se pak nespustí."""
+    import hashlib
+    otisky = sorted({
+        "'sha256-" + base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8")).digest()).decode("ascii") + "'"
+        for m in re.finditer(r"<script>(.*?)</script>", html, re.S)
+    })
+    meta = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', html)
+    if not meta:
+        sys.exit("V index.html chybí <meta http-equiv=\"Content-Security-Policy\">.")
+    if "script-src 'self'" not in meta.group(1):
+        sys.exit("CSP v index.html nemá script-src 'self'.")
+    nova = meta.group(1).replace("script-src 'self'", "script-src 'self' " + " ".join(otisky), 1)
+    print(f"CSP: {len(otisky)} povolených vložených skriptů.")
+    return html[:meta.start(1)] + nova + html[meta.end(1):]
+
+
 def zasifruj(data: bytes, heslo: str) -> dict:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -66,6 +85,7 @@ def main():
         html = html.replace("<head>", f'<head><script>window.DH_VERZE = "{verze}";</script>', 1)
         if re.search(r'<script src="(?!https?:)', html):
             sys.exit("Ve stránce zůstal nevložený lokální skript – přidej ho do inline_skripty.")
+        html = csp_s_otisky(html)
         obsah = zasifruj(html.encode("utf-8"), heslo)
         print(f"Zašifrováno {len(html) // 1024} kB aplikace.")
 

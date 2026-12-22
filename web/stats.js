@@ -1,4 +1,6 @@
 // Statistiky Instagramu: oficiální Instagram API (token) nebo import exportu z Meta Business Suite (CSV).
+// rozbitý náhled (vypršelý odkaz z Instagramu) zmizí – bez vloženého onerror, které by zablokovala bezpečnostní politika (CSP)
+document.addEventListener("error", (e) => { if (e.target?.matches?.("img[data-pryc-pri-chybe]")) e.target.remove(); }, true);
 // Data i token zůstávají jen v tomhle prohlížeči. Grafy jsou čisté SVG.
 (() => {
 "use strict";
@@ -552,7 +554,7 @@ function vykresli() {
     ${data.zdroj === "demo" ? `<div class="zprava varovani st-demo"><b>Ukázková data</b> – čísla jsou vymyšlená, jen aby bylo vidět, jak statistiky vypadají. <a href="#" data-st="pripojeni">Připoj svůj Instagram</a>.</div>` : ""}
     <div class="st-lista card">
       <div class="st-profil">
-        ${data.profil.foto ? `<img src="${esc(data.profil.foto)}" alt="" onerror="this.remove()">` : ""}
+        ${data.profil.foto ? `<img src="${esc(data.profil.foto)}" alt="" data-pryc-pri-chybe>` : ""}
         <div><b>${data.profil.jmeno ? `@${esc(data.profil.jmeno)}` : "Instagram"}</b>
           <small>${data.profil.sledujici != null ? `${cislo(data.profil.sledujici)} sledujících · ` : ""}${zdroj} · ${new Date(data.cas).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</small></div>
       </div>
@@ -626,7 +628,7 @@ const dlazdice = (nazev, hodnota, popis) => `<div class="st-dlazdice-k"><span>${
 
 function topHtml(p, i) {
   return `<article class="st-top-p">
-    <div class="st-top-nahled">${p.nahled ? `<img src="${esc(p.nahled)}" alt="" loading="lazy" onerror="this.remove()">` : ""}<span>#${i + 1}</span></div>
+    <div class="st-top-nahled">${p.nahled ? `<img src="${esc(p.nahled)}" alt="" loading="lazy" data-pryc-pri-chybe>` : ""}<span>#${i + 1}</span></div>
     <div class="st-top-info">
       <span class="st-top-typ" style="--f:${FORMATY[p.typ].barva}">${FORMATY[p.typ].nazev} · ${new Date(p.datum).toLocaleDateString("cs-CZ")}</span>
       <b>${esc(prvniRadek(p.popisek).slice(0, 90))}</b>

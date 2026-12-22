@@ -496,7 +496,9 @@ momenty = 2–6 nejdůležitějších vrcholů a poklesů pozornosti s krátkým
 upravy = 3–6 konkrétních úprav střihu s časem (např. "0:00–0:02"), hooky = 2 lepší varianty prvních 3 sekund (co ukázat + co říct / napsat);
 tipy = pro každou oblast jedna konkrétní rada pro TOTO video, jak hodnotu zlepšit (u drift jak ho snížit), max 1 věta;
 vylepseni = 3–5 nejdůležitějších změn seřazených od největšího dopadu na skóre: co udělat (konkrétně, s časem), proč, dopad.
-Kontext kanálu: Deník hokeje – česká hokejová historie, příběhy a dokumenty. Piš česky, stručně a konkrétně.`;
+Kontext kanálu: Deník hokeje – česká hokejová historie, příběhy a dokumenty. Piš česky, stručně a konkrétně.
+Hook (první 1–2 s) hodnoť podle těchto pravidel a v doporučeních navrhni lepší hook konkrétním vzorcem (napiš jeho název):
+${window.DHAI?.HOOKY || ""}`;
 }
 
 function zadaniAI(m, l, sVidem) {

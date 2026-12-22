@@ -66,6 +66,8 @@ function Aplikace() {
 
   // zprávy z webové fabriky (stahování souborů, schránka)
   const naZpravu = useCallback(async (e: WebViewMessageEvent) => {
+    // zprávy přijímej jen ze stránky fabriky (ne z jiné načtené adresy)
+    try { if (new URL(e.nativeEvent.url).host !== hostitel) return; } catch { return; }
     let z: ZpravaMostu;
     try { z = JSON.parse(e.nativeEvent.data); } catch { return; }
     try {
@@ -113,7 +115,7 @@ function Aplikace() {
     if (/^(about:|blob:|data:)/.test(url)) return true;
     try {
       if (new URL(url).host === hostitel) return true;
-    } catch { return true; }
+    } catch { return false; } // nečitelnou adresu raději nenačítat
     Linking.openURL(url).catch(() => {});
     return false;
   };

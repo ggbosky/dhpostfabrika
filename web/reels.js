@@ -1820,6 +1820,7 @@ async function nactiJSZip() {
   jszip = jszip || new Promise((ok, chyba) => {
     const sc = document.createElement("script");
     sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+    sc.integrity = "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"; sc.crossOrigin = "anonymous"; // kontrola, že CDN nepodstrčilo jiný kód
     sc.onload = () => ok(window.JSZip); sc.onerror = () => { jszip = null; chyba(new Error("ZIP knihovnu se nepodařilo načíst.")); };
     document.head.appendChild(sc);
   });

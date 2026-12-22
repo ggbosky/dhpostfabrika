@@ -231,7 +231,7 @@ const SCHEMA = {
     text: { type: "string", description: "text do obrázku" },
     barva: { type: "string", description: "hex hlavní barvy týmu z příběhu, dobře čitelná na černé (např. #005DB8)" },
     popisek: { type: "string", description: "text pod příspěvek bez hashtagů podle pravidel popisků: úvod „Podmět. Definující věta.“, pak 2–4 odstavce, bez otázky a bez emoji, cca 400–800 znaků" },
-    dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu popisku (podmět. definující věta)" },
+    dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu popisku (podmět. definující věta), každá jiným vzorcem z HOOKY" },
     hashtagy: { type: "array", items: { type: "string" }, description: "3–5 hashtagů" },
     foto_dotaz: { type: "string", description: "hlavní fotka: 2–4 slova, hlavně jméno hráče/týmu" },
     vlozka_dotaz: { type: "string", description: "malá kulatá fotka: jiný hráč/osobnost nebo logo týmu, 2–4 slova" },

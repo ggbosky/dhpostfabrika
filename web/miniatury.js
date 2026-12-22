@@ -402,7 +402,10 @@ Příklady: NEUVĚŘITELNÝ PŘÍBĚH · TOHLE NIKDO NEČEKAL · ZMĚNIL CELÝ H
 
 Reference od uživatele (pokud jsou přiložené) jsou VZORY STYLU: lidé, tváře, texty ani motivy z nich se NIKDY nesmí objevit v návrhu
 (jsou to cizí miniatury o jiných tématech). Vezmi jen principy. Rozeber kompozici, světlo, paletu, typografii, umístění subjektu, hloubku, kontrast a hierarchii
-a použij PRINCIPY – nikdy je nekopíruj. Shrň to do poznatky_z_referenci (jinak napiš „bez referencí“).`;
+a použij PRINCIPY – nikdy je nekopíruj. Shrň to do poznatky_z_referenci (jinak napiš „bez referencí“).
+
+TEXT NA MINIATUŘE je hook (2–5 slov), každý koncept jiným vzorcem:
+${window.DHAI?.HOOKY || ""}`;
 }
 
 async function referenceProAI(typy, max = 6) {

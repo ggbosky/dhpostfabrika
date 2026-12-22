@@ -989,6 +989,51 @@ function dnes() {
 }
 
 
+// HOOKY, KTERÉ ZASTAVÍ SCROLL: osvědčené zahraniční vzorce (short-form video, carousely, popisky) převedené na hokejovou historii.
+// Platí pro všechny výstupy aplikace (posty, carousely, reels, stories, výročí, promo grafiky, miniatury, YouTube).
+// Každý vzorec má krátký název – AI ho uvádí u variant („vzorec“), aby šlo porovnat, co na účtu funguje.
+const HOOK_VZORCE = [
+  ["Nikdo o tom nemluví", "Tohle se o Naganu skoro neříká.", "skrytá souvislost, kterou fanoušek nezná"],
+  ["Výsledek napřed", "Tenhle nájezd poslal Kanadu z boje o zlato.", "pointa hned na začátku, příběh vysvětluje JAK"],
+  ["Kontrast nahoře a dole", "Jednička draftu. O pět let později bez klubu.", "vzestup a pád v jedné větě"],
+  ["Šokující číslo", "1 921 bodů v NHL. Víc má jen Gretzky.", "konkrétní číslo + „a přesto“"],
+  ["Odvážné tvrzení", "Nagano nebyl největší úspěch českého hokeje.", "tvrzení, se kterým část lidí nesouhlasí (a obsah ho obhájí)"],
+  ["Mýtus a pravda", "Myslíš, že Hašek chytal jen reflexy? Omyl.", "rozbití rozšířené představy"],
+  ["Otázka, na kterou chceš odpověď", "Proč Jágra po roce 2018 už nepodepsal žádný klub NHL?", "konkrétní otázka s konkrétním člověkem, ne obecná"],
+  ["Konkrétní okamžik", "Zbývá [čas] a [tým] prohrává o gól.", "vhoď diváka do scény (čas, skóre, místo)"],
+  ["Kdyby", "Kdyby Hašek v Naganu nechytil ani jeden nájezd…", "alternativní historie"],
+  ["Tajemství ze zákulisí", "Co se dělo v kabině o přestávce finále 1998.", "pohled za dveře, kam se fanoušek nedostane"],
+  ["Poslední a první", "Poslední Čech, který [výjimečný čin].", "výjimečnost, která už se nemusí opakovat"],
+  ["Srovnání A vs B", "Hašek vs Roy. Čísla rozhodnou.", "dvě jména, divák si hned vybere stranu"],
+  ["Výzva identitě", "Jestli fandíš Kometě, tohle musíš znát.", "osloví konkrétní skupinu fanoušků (sdílení)"],
+  ["Číslovaný seznam", "3 rekordy, které už nikdo nepřekoná.", "slib přehledného obsahu (ukládání)"],
+  ["Chyba a poučení", "Největší omyl v historii draftu NHL.", "něčí chyba, která se dá pojmenovat"],
+  ["Nečekaná příčina", "Kvůli [malá věc] se změnila pravidla NHL.", "malá věc → velký důsledek"],
+  ["Tohle je důvod, proč", "Tohle je důvod, proč brankáři nosí masky.", "vysvětlení věci, kterou všichni znají"],
+  ["Vsadím se, že nevíš", "Vsadím se, že nevíš, kdo dal první gól v O2 areně.", "osobní výzva divákovi (komentáře)"],
+  ["Rekord s háčkem", "Rekord, který vydržel jen [krátká doba].", "rekord s nečekaným detailem"],
+  ["Před a po", "[rok]: neznámý junior. [rok]: kapitán mistrů světa.", "dvě data, celý příběh mezi nimi"],
+];
+
+const HOOKY = `HOOKY, KTERÉ ZASTAVÍ SCROLL (platí pro KAŽDÝ výstup):
+První řádek / první obrazovka / první 1–2 s rozhodují, jestli člověk zůstane. Hook musí:
+- být KONKRÉTNÍ: jméno, klub, číslo, rok nebo okamžik. Obecné věty („Legenda na světové úrovni“, „Příběh, který…“) nefungují.
+- otevřít SMYČKU zvědavosti, kterou obsah zavře (odpověď až dál, ale vždy přijde). Slib, který obsah nesplní, je zakázaný.
+- mít napětí: kontrast, zvrat, číslo s háčkem, odvážné tvrzení nebo otázku, na kterou fanoušek MUSÍ znát odpověď.
+- být krátký: na obrazovce max 8 slov, v popisku jedna věta.
+VZORCE (u variant vždy použij RŮZNÉ vzorce a napiš název vzorce). Příklady ukazují FORMU: jména, čísla a [hranaté závorky]
+nahraď fakty z podkladů, nikdy nepřebírej fakt z příkladu bez ověření:
+${HOOK_VZORCE.map(([n, p, k], i) => `${i + 1}. ${n}: „${p}“ (${k})`).join("\n")}
+RETENCE (aby lidi zůstali až do konce):
+- Každých 3–5 s ve videu / na každém slidu nový mini háček: zvrat, číslo, „Jenže…“, „O rok později…“. Žádná hluchá místa.
+- Otevřená smyčka z hooku se zavře až u pointy; mezitím otevři ještě jednu menší („a to nebylo to nejdivnější“ je zakázané – místo toho konkrétní fakt).
+- Na konci slidu carouselu věta, která táhne na další (nedokončený zvrat, otázka, číslo).
+INTERAKCE (aby lidi reagovali):
+- Komentář: ManyChat klíčové slovo nebo otázka, na kterou jde odpovědět jedním jménem, číslem či slovem.
+- Uložení: dej důvod si to uložit (žebříček, čísla, fakta navíc). Sdílení: osloví konkrétní skupinu („fanoušek Komety“, „kdo pamatuje Nagano“).
+ZAKÁZANÉ (výjimka: reel ve formátu „Věděl jsi?“ má vlastní pravidla): „Věděli jste, že“, „Sleduj až do konce“, „Tohle tě dostane“, „Nebudeš věřit“, vymyšlená procenta („99 % lidí neví“),
+lži a přehánění, které fakta nepotvrdí, clickbait bez pointy.`;
+
 // Destilát marketingskills (Corey Haines, MIT: social, short-form video, copywriting, marketing-psychology) pro Instagram.
 const MARKETING = `MARKETING PLAYBOOK (cíl: noví sledující – ukládání, sdílení, komentáře):
 - Příběh má přednost před taktikou: konkrétní člověk, konflikt, rozuzlení. Algoritmus jen zesílí dobrý příběh.
@@ -998,7 +1043,9 @@ const MARKETING = `MARKETING PLAYBOOK (cíl: noví sledující – ukládání, 
   poslat dál („tohle musí vidět každý fanoušek Komety“) a napsat komentář (klíčové slovo pro bonus).
 - Psychologie: otevřená smyčka (odpověď až na konci), sociální důkaz (čísla, rekordy), kontrast, nostalgie, česká a slovenská hokejová hrdost.
 - Žádné AI tells: „není to X, je to Y“, „žádné X, žádné Y“, otázka a hned odpověď („Výsledek? …“), dvojtečková odhalení,
-  prázdné fráze, emoji jako odrážky, engagement bait („Přečti si to znovu.“).`;
+  prázdné fráze, emoji jako odrážky, engagement bait („Přečti si to znovu.“).
+
+${HOOKY}`;
 
 // Pravidla popisků pro všechny texty: vyprávěcí styl účtu (podle vzoru redaktora).
 const COPY = `JAK PSÁT POPISKY PRO @denik_hokeje – vyprávěcí styl „hokejového dokumentu“: věcně, klidně, s kontextem.
@@ -1017,7 +1064,8 @@ Je také součástí rozhodovacího procesu, kdy určuje a schvaluje, který hr�
 ZAČÁTEK (první odstavec) – podle vzoru „IIHF. Organizace, bez které…“:
 - Začni PODMĚTEM příběhu a tečkou: jméno hráče, týmu, organizace, turnaje, místa nebo věci
   („Jaromír Jágr.“, „Kometa Brno.“, „Nagano.“, „Zahnutá čepel.“, „Zimní stadion Štvanice.“).
-- Hned za ním JEDNA definující věta, čím je výjimečný a proč na něm záleží:
+- Hned za ním JEDNA definující věta, čím je výjimečný a proč na něm záleží. Tahle věta je HOOK: postav ji podle jednoho ze vzorců
+  v části HOOKY níže (kontrast, výsledek napřed, nečekaná příčina, číslo s háčkem uvnitř věty, nikdo o tom nemluví…):
   „Hráč, který…“, „Klub, jenž…“, „Turnaj, na který…“, „Muž, bez kterého by…“, „Gól, po kterém…“.
 - NIKDY nezačínej číslem, letopočtem ani datem („44 zápasů.“, „1998.“, „27. dubna…“, „Před 30 lety…“),
   otázkou ani emoji. Zakázané začátky: „Věděli jste“, „Dnes si připomeneme“, „Pojďme“, „Neuvěřitelný příběh“, „Legenda“.
@@ -1598,6 +1646,6 @@ function init() {
   });
 }
 
-window.DHAI = { MARKETING, wikimediaFetch, hledatBezKlice: (o) => hledatPresWikipedii(o), prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
+window.DHAI = { MARKETING, HOOKY, HOOK_VZORCE, wikimediaFetch, hledatBezKlice: (o) => hledatPresWikipedii(o), prectiOdkaz, odkazyZTextu, hledatPresWikipedii, geminiText, diagnostikaGemini, rozborLimitu, limitChyba, sCekanimNaLimit, pripojNastroje, geminiPrimo, obrazekProAI, generujObrazek, OBR_MODELY, obrModel, obrZdarma, nastavObrModel: (m) => uloz(KLIC_OBR_MODEL, m), COPY, nabidniHooky, maClaude, maGemini, hledatNaWebuProud, objektyZTextu, hledatNaWebu, jsonZTextu, zdrojeProText, cisteHashtagy, maKlic, gemini, stylDoPromptu, spatnyZacatek, dnes, PRAVIDLA, hledejFotky, nactiWebFoto, vyberFoto, prvniFoto, kredit, AIChyba };
 init();
 })();

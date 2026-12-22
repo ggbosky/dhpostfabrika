@@ -643,6 +643,7 @@ function nactiJSZip() {
   jszip = new Promise((ok, chyba) => {
     const sc = document.createElement("script");
     sc.src = "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
+    sc.integrity = "sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG"; sc.crossOrigin = "anonymous"; // kontrola, že CDN nepodstrčilo jiný kód
     sc.onload = () => ok(window.JSZip);
     sc.onerror = () => { jszip = null; chyba(new Error("Nepodařilo se načíst knihovnu pro ZIP (jsi online?).")); };
     document.head.appendChild(sc);
@@ -697,7 +698,7 @@ const SCHEMA_CAROUSEL = {
     },
     barva_nadpisu: { type: "string", description: "hex barva zvýraznění v nadpisech slidů podle tématu (barvy týmu, země, emoce příběhu), světlá a čitelná na černém pozadí, NIKDY červená ani žlutá" },
     popisek: { type: "string", description: "text pod příspěvek bez hashtagů podle pravidel POPISEK: úvod „Podmět. Definující věta.“ – je to DRUHÝ háček, slib obálky řečený jinými slovy (ne doslovné opakování), pak 2–4 odstavce souvislostí, bez otázky a bez emoji, cca 400–800 znaků" },
-    dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu popisku (podmět. definující věta), každá z jiného úhlu" },
+    dalsi_hooky: { type: "array", items: { type: "string" }, description: "3 další varianty úvodu popisku (podmět. definující věta), každá jiným vzorcem z HOOKY" },
     hashtagy: { type: "array", items: { type: "string" }, description: "3–5 hashtagů" },
     k_overeni: { type: "array", items: { type: "string" } },
     manychat: { type: "object", description: "ManyChat: klíčové slovo do komentářů, odměna, text DM a 3 veřejné odpovědi", properties: { slovo: { type: "string" }, odmena: { type: "string" }, dm: { type: "string" }, verejne: { type: "array", items: { type: "string" } } }, required: ["slovo", "odmena", "dm", "verejne"] },
@@ -747,7 +748,9 @@ Ukázka (carousel o tragédii Lokomotivu Jaroslavl):
          text "*7. září 2011* letěl *Lokomotiv* na první zápas *sezóny*.\\nNa palubě celý tým."
   slide: nadpis "Věčná *památka*.\\n*Legendy* žijí dál."
          text "*44* obětí. Mezi nimi *tři čeští* mistři světa.\\nČísla *Rachůnka*, *Vašíčka* a *Marka* už nikdo neobleče."
-`;
+
+${window.DHAI?.HOOKY || ""}
+U carouselu: obálka = hook (vzorec), KAŽDÝ slide končí větou, která táhne na další slide (zvrat, číslo, nedokončená otázka).`;
 
 function cAiZprava(html, druh = "") {
   const el = $("#cAiZprava");
