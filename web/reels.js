@@ -1174,7 +1174,7 @@ function vykresliSfx() {
   if (!el || !T) return;
   const vl = T.vlastniZvuky();
   el.innerHTML = Object.entries(T.SFX_DRUHY).map(([druh, nazev]) => `<div class="r-sfx-radek" data-sfx="${druh}">
-    <span class="nazev">${nazev}</span><span class="soubor">${vl[druh] ? "📁 " + esc(vl[druh].nazev) : "výchozí (vyrobený)"}</span>
+    <span class="nazev">${nazev}</span>${vl[druh] ? `<span class="soubor">📁 ${esc(vl[druh].nazev)}</span>` : `<select data-sfx-var>${T.SFX_VARIANTY[druh].map((n, i) => `<option value="${i + 1}"${T.varianta(druh) === i + 1 ? " selected" : ""}>${i + 1} · ${n}</option>`).join("")}</select>`}
     <button type="button" class="btn" data-sfx-hraj>▶</button>
     <label class="btn">Nahrát<input type="file" accept="audio/*" hidden data-sfx-soubor></label>
     ${vl[druh] ? '<button type="button" class="btn" data-sfx-smaz>Výchozí</button>' : ""}</div>`).join("");
@@ -1191,6 +1191,13 @@ function navazSfx() {
     } else if (e.target.closest("[data-sfx-smaz]")) { T.smazVlastniZvuk(druh); vykresliSfx(); }
   });
   el.addEventListener("change", async (e) => {
+    const vyber = e.target.closest("[data-sfx-var]");
+    if (vyber) {
+      const druh = e.target.closest("[data-sfx]").dataset.sfx;
+      T.nastavVariantu(druh, +vyber.value);
+      A.prehraj(druh === "cink" ? await T.cinknuti(A.VZORKOVANI) : await T.zvukTitulku(druh, A.VZORKOVANI));
+      return;
+    }
     const vstup = e.target.closest("[data-sfx-soubor]"), druh = e.target.closest("[data-sfx]")?.dataset.sfx;
     const soubor = vstup?.files?.[0];
     if (!soubor || !druh) return;

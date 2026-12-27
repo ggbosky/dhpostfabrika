@@ -274,7 +274,7 @@ function stitkyMist(udalosti, { drzi = 2.6, konec = Infinity } = {}) {
 let cinkPromise = null;
 // „ka-ching“: cvaknutí pokladny + dva kovové údery + pár drobných mincí. Vše syntetizované (bez autorských práv).
 async function cinknuti(sr = 48000) {
-  return (await vlastniZvuk("cink")) || cinknutiSynt(sr);
+  return (await vlastniZvuk("cink")) || zvukSynt("cink", sr);
 }
 function cinknutiSynt(sr = 48000) {
   if (cinkPromise) return cinkPromise;
@@ -332,36 +332,63 @@ async function zvukTitulku(druh, sr = 48000) {
   if (vl) return vl;
   return zvukSynt(druh, sr);
 }
-function zvukSynt(druh, sr = 48000) {
-  if (zvuky[druh]) return zvuky[druh];
-  zvuky[druh] = (async () => {
-    const delka = druh === "whoosh" ? 0.5 : 0.18;
+// varianty vyrobených zvuků – uživatel si v appce vybere číslo, které se mu líbí
+const SFX_VARIANTY = {
+  pop: ["Kapka", "Bublina", "Ťuk", "Klik"],
+  klic: ["Třpyt", "Ding", "Bum", "Švih"],
+  whoosh: ["Klasik", "Rychlý", "Hluboký", "Swoosh + bum"],
+  cink: ["Pokladna", "Mince"],
+};
+const VAR_KLIC = "dhpf_sfx_varianta";
+const vybraneVarianty = () => { try { return JSON.parse(localStorage.getItem(VAR_KLIC) || "{}"); } catch { return {}; } };
+const varianta = (druh) => { const v = +vybraneVarianty()[druh]; return v >= 1 && v <= SFX_VARIANTY[druh].length ? v : 1; };
+function nastavVariantu(druh, v) { const x = vybraneVarianty(); x[druh] = v; localStorage.setItem(VAR_KLIC, JSON.stringify(x)); }
+const DELKY = { pop: [0.18, 0.15, 0.2, 0.06], klic: [0.18, 0.75, 0.6, 0.2], whoosh: [0.5, 0.28, 0.8, 0.85], cink: [1, 0.9] };
+
+function zvukSynt(druh, sr = 48000, v = varianta(druh)) {
+  const klicCache = `${druh}${v}`;
+  if (zvuky[klicCache]) return zvuky[klicCache];
+  if (druh === "cink" && v === 1) return (zvuky[klicCache] = cinknutiSynt(sr));
+  zvuky[klicCache] = (async () => {
+    const delka = DELKY[druh][v - 1];
     const ctx = new OfflineAudioContext(2, Math.ceil(sr * delka), sr);
     const out = ctx.createGain(); out.connect(ctx.destination);
-    if (druh === "whoosh") {
-      const b = ctx.createBuffer(1, Math.ceil(sr * delka), sr), d = b.getChannelData(0);
-      let seed = 3; for (let i = 0; i < d.length; i++) { seed = (seed * 16807) % 2147483647; d[i] = seed / 1073741823.5 - 1; }
-      const n = ctx.createBufferSource(); n.buffer = b;
-      const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.4;
-      f.frequency.setValueAtTime(300, 0); f.frequency.exponentialRampToValueAtTime(4200, delka * 0.62); f.frequency.exponentialRampToValueAtTime(1800, delka);
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.9, delka * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, delka);
-      const p = ctx.createStereoPanner(); p.pan.setValueAtTime(-0.5, 0); p.pan.linearRampToValueAtTime(0.5, delka);
-      n.connect(f).connect(g).connect(p).connect(out); n.start(0);
-    } else {
-      const klic = druh === "klic";
-      const o = ctx.createOscillator(); o.type = "sine";
-      o.frequency.setValueAtTime(klic ? 1500 : 950, 0); o.frequency.exponentialRampToValueAtTime(klic ? 520 : 380, 0.07);
-      const g = ctx.createGain(); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(klic ? 0.9 : 0.6, 0.004); g.gain.exponentialRampToValueAtTime(0.0001, klic ? 0.14 : 0.09);
-      o.connect(g).connect(out); o.start(0); o.stop(delka);
-      if (klic) { // třpytivý vršek
-        const o2 = ctx.createOscillator(); o2.type = "triangle"; o2.frequency.value = 3100;
-        const g2 = ctx.createGain(); g2.gain.setValueAtTime(0, 0.01); g2.gain.linearRampToValueAtTime(0.18, 0.014); g2.gain.exponentialRampToValueAtTime(0.0001, 0.16);
-        o2.connect(g2).connect(out); o2.start(0.01); o2.stop(delka);
-      }
-    }
-    return ctx.startRendering();
-  })().catch((e) => { delete zvuky[druh]; throw e; });
-  return zvuky[druh];
+    let seed = 11;
+    const hluk = (s) => { const b = ctx.createBuffer(1, Math.ceil(sr * s), sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) { seed = (seed * 16807) % 2147483647; d[i] = seed / 1073741823.5 - 1; } const n = ctx.createBufferSource(); n.buffer = b; return n; };
+    const obalka = (g, t0, vrchol, nabeh, konec, hl) => { g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(hl, t0 + nabeh); g.gain.exponentialRampToValueAtTime(0.0001, konec); };
+    const ton = (typ, f0, f1, t0, t1, hl, cilDo = out, fT = null) => {
+      const o = ctx.createOscillator(); o.type = typ; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, fT ?? t1);
+      const g = ctx.createGain(); obalka(g, t0, hl, 0.004, t1, hl); o.connect(g).connect(cilDo); o.start(t0); o.stop(t1 + 0.01);
+    };
+    const sum = (t0, s, filtr, f0, f1, q, hl, fT = null, pan = null) => {
+      const n = hluk(s), fl = ctx.createBiquadFilter(); fl.type = filtr; fl.Q.value = q;
+      fl.frequency.setValueAtTime(f0, t0); fl.frequency.exponentialRampToValueAtTime(f1, fT ?? t0 + s);
+      const g = ctx.createGain(); let cil = out;
+      if (pan) { const p = ctx.createStereoPanner(); p.pan.setValueAtTime(pan[0], t0); p.pan.linearRampToValueAtTime(pan[1], t0 + s); p.connect(out); cil = p; }
+      n.connect(fl).connect(g).connect(cil); n.start(t0); return g;
+    };
+    const k = `${druh}${v}`;
+    if (k === "pop1") ton("sine", 950, 380, 0, 0.09, 0.6, out, 0.07);
+    else if (k === "pop2") { ton("sine", 380, 1500, 0, 0.07, 0.65, out, 0.04); ton("sine", 760, 3000, 0, 0.05, 0.12, out, 0.04); }
+    else if (k === "pop3") { ton("sine", 190, 55, 0, 0.16, 0.95, out, 0.09); const g = sum(0, 0.02, "highpass", 2500, 4000, 0.7, 1); obalka(g, 0, 0.5, 0.001, 0.018, 0.5); }
+    else if (k === "pop4") { const g = sum(0, 0.03, "bandpass", 4200, 3800, 2.5, 1); obalka(g, 0, 0.9, 0.001, 0.025, 0.9); ton("sine", 2200, 1800, 0, 0.03, 0.18); }
+    else if (k === "klic1") { ton("sine", 1500, 520, 0, 0.14, 0.9, out, 0.07); ton("triangle", 3100, 3100, 0.01, 0.16, 0.18); }
+    else if (k === "klic2") { for (const [m, a, d] of [[1, 0.55, 0.7], [2.0, 0.2, 0.45], [3.01, 0.12, 0.3], [4.2, 0.06, 0.18]]) ton("sine", 1320 * m, 1320 * m * 0.999, 0, d, a); }
+    else if (k === "klic3") { ton("sine", 130, 42, 0, 0.55, 1, out, 0.32); const g = sum(0, 0.25, "lowpass", 900, 120, 0.8, 1); obalka(g, 0, 0.6, 0.002, 0.25, 0.6); }
+    else if (k === "klic4") { const g = sum(0, 0.2, "highpass", 900, 6500, 1.2, 1, 0.16, [-0.4, 0.4]); obalka(g, 0, 0.7, 0.05, 0.2, 0.7); }
+    else if (k === "whoosh1") { const g = sum(0, 0.5, "bandpass", 300, 4200, 1.4, 1, 0.31, [-0.5, 0.5]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.9, 0.3); g.gain.exponentialRampToValueAtTime(0.0001, 0.5); }
+    else if (k === "whoosh2") { const g = sum(0, 0.28, "bandpass", 800, 6000, 1.1, 1, 0.16, [-0.7, 0.7]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(1, 0.15); g.gain.exponentialRampToValueAtTime(0.0001, 0.28); }
+    else if (k === "whoosh3") { const g = sum(0, 0.8, "lowpass", 150, 1600, 1.6, 1, 0.5, [-0.3, 0.3]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(1.3, 0.48); g.gain.exponentialRampToValueAtTime(0.0001, 0.8); }
+    else if (k === "whoosh4") { const g = sum(0, 0.38, "bandpass", 500, 5000, 1.2, 1, 0.34, [-0.6, 0.6]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.9, 0.34); g.gain.exponentialRampToValueAtTime(0.0001, 0.4); ton("sine", 110, 40, 0.34, 0.85, 1, out, 0.6); }
+    else if (k === "cink2") { for (let i = 0; i < 7; i++) { seed = (seed * 16807) % 2147483647; const t0 = 0.02 + i * 0.07 + (seed % 30) / 1000, f = 3600 + (seed % 2400); for (const [m, a] of [[1, 0.22], [2.7, 0.1], [5.2, 0.05]]) ton("sine", f * m, f * m, t0, t0 + 0.18, a * (1 - i * 0.08)); } }
+    const buf = await ctx.startRendering();
+    // stejná hlasitost všech variant: špička na 0,9
+    let spicka = 0;
+    for (let c = 0; c < buf.numberOfChannels; c++) for (const x of buf.getChannelData(c)) spicka = Math.max(spicka, Math.abs(x));
+    if (spicka > 0) for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= 0.9 / spicka; }
+    return buf;
+  })().catch((e) => { delete zvuky[klicCache]; throw e; });
+  return zvuky[klicCache];
 }
 
 // ------------------------------------------------------ chytré rozvržení --
@@ -643,7 +670,7 @@ function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
 }
 
 window.DHTitulky = {
-  ZLATA, kresliPodcast, zvukTitulku, VEDLEJSI, SFX_DRUHY, vlastniZvuky, vlastniZvuk, nastavVlastniZvuk, smazVlastniZvuk, zvukSynt, cinknutiSynt,
+  ZLATA, kresliPodcast, zvukTitulku, VEDLEJSI, SFX_VARIANTY, varianta, nastavVariantu, SFX_DRUHY, vlastniZvuky, vlastniZvuk, nastavVlastniZvuk, smazVlastniZvuk, zvukSynt, cinknutiSynt,
   ZELENA, KREMOVA, PISMO_CENA, PISMO_MISTO, STRED_X, MAX_SIRKA,
   oznac, nactiPisma, nactiVlajku, pripravTexty, kresliMisto, kresliSpendlik, stitkyMist, cinknuti, vyvaz, startySlov, barvaSlova, kresliPop, kresliBox,
 };
