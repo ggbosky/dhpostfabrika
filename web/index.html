@@ -1211,6 +1211,11 @@
     .vp-mozek { height: 340px; } .vp-mini { width: 104px; bottom: 82px; } .vp-ob-mrizka, .vp-sig-mrizka { grid-template-columns: 1fr; }
     .vp-ph { grid-template-columns: 1fr; } .vp-ph-hist { border-left: 0; padding-left: 0; }
   }
+.r-sfx{margin-top:10px;padding:10px 12px;border:1px solid var(--okraj,#2a2f3a);border-radius:10px}
+.r-sfx-hlava{font-size:13px;margin-bottom:8px}.r-sfx-hlava .muted{opacity:.7}
+.r-sfx-radek{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0;font-size:13px}
+.r-sfx-radek .nazev{flex:1 1 160px}.r-sfx-radek .soubor{flex:1 1 140px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r-sfx-radek .btn{padding:4px 10px;font-size:12px}
 </style>
 </head>
 <body>
@@ -1751,11 +1756,15 @@
               <label class="check"><input type="checkbox" id="rTitulkyZap"> Titulky</label>
               <label class="check"><input type="checkbox" id="rZvyrazneni"> Zvýraznit klíčová slova</label>
               <label class="check"><input type="checkbox" id="rVelkaCisla"> Obří číslo v pozadí (rok, číslo dresu)</label>
-              <label class="check" title="Ruční místo: napiš do titulku [[Yosemite]]"><input type="checkbox" id="rCenyMista"> Ceny zeleně, místa nahoře s vlaječkou / špendlíkem</label>
+              <label class="check" title="Ruční místo: napiš do titulku [[Yosemite]]"><input type="checkbox" id="rCenyMista"> Ceny zeleně, místa v titulku s vlaječkou / špendlíkem</label>
               <label class="check"><input type="checkbox" id="rCinknuti"> Zvuk cinknutí peněz u ceny</label>
               <label class="check"><input type="checkbox" id="rSfxTitulky"> Zvuky titulků (pop při naskočení, whoosh na střihu)</label>
               <label class="check"><input type="checkbox" id="rHacek"> Háček na obálce (velká otázka na 1. snímku)</label>
               <label class="check"><input type="checkbox" id="rOutro"> Výzva na konci (krátký pruh „Sledovat“)</label>
+            </div>
+            <div class="r-sfx">
+              <div class="r-sfx-hlava"><b>🔊 Vlastní zvuky</b> <span class="muted">Nahraj vlastní MP3/WAV, které smíš použít (třeba z Pixabay nebo Mixkit). Uloží se jen v tomhle prohlížeči. Bez nich hrají zvuky, které appka vyrobí sama.</span></div>
+              <div id="rSfxVlastni"></div>
             </div>
           </div>
           <div id="rStrih"></div>
@@ -2046,12 +2055,12 @@
 <script src="zpravy.js?v=20261222a"></script>
 <script src="reels-ulozeni.js?v=20261125c"></script>
 <script src="reels-hlas.js?v=20261227d"></script>
-<script src="titulky-styly.js?v=20261227d"></script>
-<script src="reels-render.js?v=20261227d"></script>
+<script src="titulky-styly.js?v=20261227e"></script>
+<script src="reels-render.js?v=20261227e"></script>
 <script src="reels-zabery.js?v=20261212e"></script>
-<script src="reels.js?v=20261227d"></script>
+<script src="reels.js?v=20261227e"></script>
 <script src="longform-jadro.js?v=20261227d"></script>
-<script src="longform-obraz.js?v=20261227e"></script>
+<script src="longform-obraz.js?v=20261227f"></script>
 <script src="longform.js?v=20261227d"></script>
 <script src="plan.js?v=20261126i"></script>
 <script src="stats.js?v=20261222a"></script>

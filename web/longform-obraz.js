@@ -326,7 +326,7 @@ function kresliSnimek(ctx, p, reel, osa, t, el, media, { editor = false, sHlasem
         ctx.drawImage(m, W / 2 - (m.width * s) / 2, Math.max(horni, H - m.height * s + 14) + (1 - vj) * vidi + (1 - od) * vidi, m.width * s, m.height * s); ctx.restore();
       }
     }
-    const st = !karta && (osa.stitky || []).find((x) => t >= x.od && t < x.do);
+    const st = !karta && reel.stitekNahore === true && (osa.stitky || []).find((x) => t >= x.od && t < x.do);
     if (st) window.DHTitulky.kresliMisto(ctx, st.misto, t - st.od, st.do - t, 430);
     if (reel.titulkyZap !== false) { const g = osa.skupiny.find((q) => t >= q.od - 0.001 && t < q.do); if (g) kresliTitulky(ctx, g, t, barvy); }
   } else kresliZaver(ctx, reel, t - osa.konecReci, barvy, osa, editor && !sHlasem);

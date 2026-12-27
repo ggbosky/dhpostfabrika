@@ -1168,6 +1168,38 @@ function nahledVysledku(idx) {
 
 // ------------------------------------------------------------------ 5. střih --
 
+// vlastní zvuky titulků (pop, klíčové slovo, whoosh, cinknutí)
+function vykresliSfx() {
+  const el = $("#rSfxVlastni"), T = window.DHTitulky;
+  if (!el || !T) return;
+  const vl = T.vlastniZvuky();
+  el.innerHTML = Object.entries(T.SFX_DRUHY).map(([druh, nazev]) => `<div class="r-sfx-radek" data-sfx="${druh}">
+    <span class="nazev">${nazev}</span><span class="soubor">${vl[druh] ? "📁 " + esc(vl[druh].nazev) : "výchozí (vyrobený)"}</span>
+    <button type="button" class="btn" data-sfx-hraj>▶</button>
+    <label class="btn">Nahrát<input type="file" accept="audio/*" hidden data-sfx-soubor></label>
+    ${vl[druh] ? '<button type="button" class="btn" data-sfx-smaz>Výchozí</button>' : ""}</div>`).join("");
+}
+function navazSfx() {
+  const el = $("#rSfxVlastni"), T = window.DHTitulky;
+  if (!el || !T) return;
+  el.addEventListener("click", async (e) => {
+    const druh = e.target.closest("[data-sfx]")?.dataset.sfx;
+    if (!druh) return;
+    if (e.target.closest("[data-sfx-hraj]")) {
+      const buf = druh === "cink" ? await T.cinknuti(A.VZORKOVANI) : await T.zvukTitulku(druh, A.VZORKOVANI);
+      A.prehraj(buf);
+    } else if (e.target.closest("[data-sfx-smaz]")) { T.smazVlastniZvuk(druh); vykresliSfx(); }
+  });
+  el.addEventListener("change", async (e) => {
+    const vstup = e.target.closest("[data-sfx-soubor]"), druh = e.target.closest("[data-sfx]")?.dataset.sfx;
+    const soubor = vstup?.files?.[0];
+    if (!soubor || !druh) return;
+    if (soubor.size > 5 * 1024 * 1024) { alert("Zvuk je moc velký (max 5 MB). Na efekt stačí pár vteřin."); return; }
+    try { const buf = await T.nastavVlastniZvuk(druh, soubor); vykresliSfx(); A.prehraj(buf); } catch (chyba) { alert(chyba.message || String(chyba)); }
+  });
+  vykresliSfx();
+}
+
 function vykresliStrih() {
   const osa = R.casovaOsa(p);
   const vz = p.vzhled;
@@ -2032,6 +2064,7 @@ function init() {
   for (const [id, klic] of [["#rStrihStyl", "strih"], ["#rBarvy", "barvy"], ["#rProlnuti", "prolnuti"], ["#rTitulkyZap", "titulky"], ["#rZvyrazneni", "zvyrazneni"], ["#rLogoZap", "logo"], ["#rOutro", "outro"], ["#rHacek", "hacek"], ["#rTitulkyStyl", "titulkyStyl"], ["#rVelkaCisla", "velkaCisla"], ["#rCenyMista", "cenyMista"], ["#rCinknuti", "cinknuti"], ["#rSfxTitulky", "sfxTitulky"]]) {
     $(id)?.addEventListener("change", (e) => { if (!p) return; p.vzhled[klic] = e.target.type === "checkbox" ? e.target.checked : e.target.value; ulozPozdeji(); obnovNahled(+$("#rPosuv").value); });
   }
+  navazSfx();
   $("#rTitulkyStyl")?.addEventListener("change", () => { if (p && $("#rSfxTitulky")) $("#rSfxTitulky").checked = R.sfxTitulkuZap(p.vzhled); });
   $("#rHlasId").addEventListener("change", (e) => { p.hlas.hlasId = e.target.value; p.hlas.gemVolba = true; ulozPozdeji(); vykresliHlas(); });
   $("#rHlasInfo").addEventListener("change", (e) => { if (e.target.id === "rGemHlas") A.gemUlozHlas(e.target.value); });

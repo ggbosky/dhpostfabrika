@@ -273,7 +273,10 @@ function stitkyMist(udalosti, { drzi = 2.6, konec = Infinity } = {}) {
 
 let cinkPromise = null;
 // „ka-ching“: cvaknutí pokladny + dva kovové údery + pár drobných mincí. Vše syntetizované (bez autorských práv).
-function cinknuti(sr = 48000) {
+async function cinknuti(sr = 48000) {
+  return (await vlastniZvuk("cink")) || cinknutiSynt(sr);
+}
+function cinknutiSynt(sr = 48000) {
   if (cinkPromise) return cinkPromise;
   cinkPromise = (async () => {
     const delka = 1.0;
@@ -303,9 +306,33 @@ function cinknuti(sr = 48000) {
   return cinkPromise;
 }
 
-// zvuky titulků (vše syntetizované): jemný „pop“ při naskočení titulku, jasnější u klíčového slova, „whoosh“ na střihu
+// vlastní zvuky: uživatel si nahraje MP3/WAV (pop, klíčové slovo, whoosh, cinknutí) – uloží se jen v tomhle prohlížeči
+const SFX_KLIC = "dhpf_sfx_vlastni";
+const SFX_DRUHY = { pop: "Pop (naskočení titulku)", klic: "Klíčové slovo", whoosh: "Whoosh (střih)", cink: "Cinknutí (cena)" };
+const vlastniZvuky = () => { try { return JSON.parse(localStorage.getItem(SFX_KLIC) || "{}"); } catch { return {}; } };
+async function vlastniZvuk(druh) {
+  const z = vlastniZvuky()[druh], U = window.DHReelsUloziste, A = window.DHReelsHlas;
+  if (!z?.id || !U || !A) return null;
+  try { return await A.dekoduj(z.id, () => U.souborBlob(z.id)); } catch { return null; }
+}
+async function nastavVlastniZvuk(druh, soubor) {
+  const U = window.DHReelsUloziste;
+  const id = await U.ulozSoubor(soubor, { nazev: `sfx-${druh}-${soubor.name || "zvuk"}` });
+  const v = vlastniZvuky(); v[druh] = { id, nazev: soubor.name || "zvuk" }; localStorage.setItem(SFX_KLIC, JSON.stringify(v));
+  const dek = await vlastniZvuk(druh);
+  if (!dek) { delete v[druh]; localStorage.setItem(SFX_KLIC, JSON.stringify(v)); throw new Error("Tenhle soubor neumím přehrát. Zkus MP3 nebo WAV."); }
+  return dek;
+}
+function smazVlastniZvuk(druh) { const v = vlastniZvuky(); delete v[druh]; localStorage.setItem(SFX_KLIC, JSON.stringify(v)); }
+
+// zvuky titulků (výchozí jsou syntetizované): jemný „pop“ při naskočení titulku, jasnější u klíčového slova, „whoosh“ na střihu
 const zvuky = {};
-function zvukTitulku(druh, sr = 48000) {
+async function zvukTitulku(druh, sr = 48000) {
+  const vl = await vlastniZvuk(druh);
+  if (vl) return vl;
+  return zvukSynt(druh, sr);
+}
+function zvukSynt(druh, sr = 48000) {
   if (zvuky[druh]) return zvuky[druh];
   zvuky[druh] = (async () => {
     const delka = druh === "whoosh" ? 0.5 : 0.18;
@@ -520,14 +547,18 @@ function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
   const slova = zn.map((z, i) => {
     const holy = z.t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
     const klic = (zvyraznit && (/\*/.test(tokens[i]) || /\d/.test(z.t))) || z.typ === "cena" || z.typ === "misto";
-    return { t: z.t.replace(/[„“”"]/g, ""), typ: z.typ, klic, tenke: !klic && VEDLEJSI.has(holy), zapor: zvyraznit && ZAPOR.test(holy), od: starty[i] };
+    const konecMista = z.misto && !(zn[i + 1]?.misto?.nazev === z.misto.nazev);
+    const t = z.t.replace(/[„“”"]/g, ""); // za ikonou místa by tečka visela – zahodit
+    return { t: konecMista ? t.replace(/[.,!?;:…]+$/, "") : t, typ: z.typ, klic, tenke: !klic && VEDLEJSI.has(holy), zapor: zvyraznit && ZAPOR.test(holy), od: starty[i], ikona: konecMista ? z.misto : null };
   });
+  // vlaječka / špendlík hned za názvem místa, uvnitř titulku
+  const ikonaW = (w) => (w.ikona ? w.v * (w.ikona.druh === "stat" ? 1.02 : 0.78) : 0);
   ctx.save();
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   const font = (w, v) => `${w.tenke ? 500 : 800} ${Math.round(w.klic ? v * 1.24 : v)}px ${PISMO_CENA}`;
   let v = 88, radky, sirkaBloku;
   for (; v >= 52; v -= 4) {
-    for (const w of slova) { ctx.font = font(w, v); w.w = ctx.measureText(w.t).width; w.v = w.klic ? v * 1.24 : v; }
+    for (const w of slova) { ctx.font = font(w, v); w.v = w.klic ? v * 1.24 : v; w.tw = ctx.measureText(w.t.replace(/[.,!?;:…]+$/, "")).width; w.w = ctx.measureText(w.t).width + (w.ikona ? ikonaW(w) + w.v * 0.14 : 0); }
     const mezera = v * 0.27, maxRadek = v * 7.6;
     radky = []; let rd = [];
     const sirkaR = (r) => r.reduce((a, w) => a + w.w, 0) + mezera * Math.max(0, r.length - 1);
@@ -577,6 +608,23 @@ function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
         ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = w.v * 0.05; ctx.shadowOffsetY = w.v * 0.02;
         ctx.fillText(w.t, x, base);
         ctx.restore();
+        if (w.ikona) { // ikona naskočí kousek po slově
+          const di = orez((d - 0.1) / 0.28);
+          if (di > 0) {
+            const vel = w.v * (w.ikona.druh === "stat" ? 0.92 : 0.95), ix = x + w.tw + w.v * 0.16;
+            const img = w.ikona.druh === "stat" ? vlajka(w.ikona.iso) : null;
+            if (w.ikona.druh === "stat" && !vlajky.has(w.ikona.iso)) nactiVlajku(w.ikona.iso);
+            ctx.save(); ctx.globalAlpha = ven;
+            if (w.ikona.druh === "stat") {
+              const sk2 = 0.4 + 0.6 * back(di), cx2 = ix + vel / 2, cy2 = base - w.v * 0.36;
+              ctx.translate(cx2, cy2); ctx.scale(sk2, sk2);
+              ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = w.v * 0.15;
+              if (img) ctx.drawImage(img, -vel / 2, -vel / 2, vel, vel);
+              else { ctx.font = `${Math.round(vel * 0.85)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String.fromCodePoint(...[...w.ikona.iso].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)), 0, 0); }
+            } else kresliSpendlik(ctx, ix + vel * 0.32, base + w.v * 0.02 - (1 - odraz(di)) * w.v * 0.7, vel);
+            ctx.restore();
+          }
+        }
         // červený křížek u záporu
         const dz = d - 0.12;
         if (w.zapor && dz > 0) {
@@ -595,7 +643,7 @@ function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
 }
 
 window.DHTitulky = {
-  ZLATA, kresliPodcast, zvukTitulku, VEDLEJSI,
+  ZLATA, kresliPodcast, zvukTitulku, VEDLEJSI, SFX_DRUHY, vlastniZvuky, vlastniZvuk, nastavVlastniZvuk, smazVlastniZvuk, zvukSynt, cinknutiSynt,
   ZELENA, KREMOVA, PISMO_CENA, PISMO_MISTO, STRED_X, MAX_SIRKA,
   oznac, nactiPisma, nactiVlajku, pripravTexty, kresliMisto, kresliSpendlik, stitkyMist, cinknuti, vyvaz, startySlov, barvaSlova, kresliPop, kresliBox,
 };

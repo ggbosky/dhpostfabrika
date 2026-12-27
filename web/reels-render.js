@@ -807,7 +807,7 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
     const kus = (s.titulky || []).find((k) => lokal >= k.od && lokal < k.do);
     const styl = vz.titulkyStyl || "majstrstyk", T = window.DHTitulky;
     // štítek místa (vlaječka / špendlík) nahoře – pod nadpisem scény, pokud tam je
-    if (vz.cenyMista !== false && T) {
+    if (vz.cenyMista !== false && vz.stitekNahore === true && T) { // štítek nahoře jen na vyžádání (výchozí: místo přímo v titulku)
       const st = stitkySceny(s).find((x) => lokal >= x.od && lokal < x.do);
       if (st) T.kresliMisto(ctx, st.misto, lokal - st.od, st.do - lokal, s.titulek ? 700 : 430);
     }
