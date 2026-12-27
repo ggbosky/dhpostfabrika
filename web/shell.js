@@ -417,11 +417,22 @@ function init() {
 
   // Zamčená verze (přihlášení heslem): tlačítko Odhlásit
   if (window.__dhZamceno) {
+    // kdo je přihlášený (jméno z přihlašovací stránky)
+    let kdo = window.DH_UZIVATEL || "";
+    try { kdo = kdo || sessionStorage.getItem("dhpf_uzivatel") || ""; } catch { /* nic */ }
+    if (kdo) {
+      const u = document.createElement("span");
+      u.className = "pill uzivatel";
+      u.id = "shUzivatel";
+      u.textContent = `👤 ${kdo}`;
+      u.title = "Přihlášený uživatel";
+      $(".bok-stav")?.appendChild(u);
+    }
     const b = document.createElement("button");
     b.type = "button";
     b.className = "pill odhlasit";
     b.textContent = "🔒 Odhlásit";
-    b.title = "Zapomenout heslo na tomhle zařízení";
+    b.title = kdo ? `Odhlásit uživatele ${kdo} na tomhle zařízení` : "Zapomenout heslo na tomhle zařízení";
     b.addEventListener("click", odhlasit);
     $(".bok-stav")?.appendChild(b);
   }

@@ -14,45 +14,67 @@
   addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.__dhInstal = e; });
 </script>
 <style>
-  :root { color-scheme: dark; --red: #b0121a; --red-hot: #e01e26; --line: #2a2a2a; --muted: #9b9b9b; }
+  :root { color-scheme: dark; --red: #b0121a; --red-hot: #e01e26; --line: #2a2a2a; --muted: #9b9b9b; --ok: #3ddc84; }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; background: #090909; color: #f4f4f4; font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  body { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
+  body { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; overflow-x: hidden;
     background: radial-gradient(900px 480px at 50% -10%, rgba(176, 18, 26, .45), transparent 70%),
       linear-gradient(180deg, rgba(9, 9, 9, .6), #090909 70%), url("brand/praha.webp") center 40% / cover no-repeat, #090909; }
-  .box { width: min(400px, 100%); background: rgba(19, 19, 19, .92); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 22px; padding: 30px 26px 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .05); text-align: center; }
+  .box { position: relative; width: min(400px, 100%); background: rgba(19, 19, 19, .92); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 22px; padding: 30px 26px 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .05); text-align: center; overflow: hidden; }
+  .box::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, transparent, var(--red-hot), transparent); opacity: .9; }
   .box.tres { animation: tres .4s; }
-  .odemykam form, .odemykam small { display: none; }
   @keyframes tres { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-  img { width: 76px; height: 76px; border-radius: 50%; box-shadow: 0 0 0 3px #000, 0 0 0 5px var(--red), 0 12px 34px rgba(224, 30, 38, .45); }
+  .avatar { position: relative; width: 76px; height: 76px; margin: 0 auto; }
+  .avatar img, .avatar .ini { position: absolute; inset: 0; width: 76px; height: 76px; border-radius: 50%; box-shadow: 0 0 0 3px #000, 0 0 0 5px var(--red), 0 12px 34px rgba(224, 30, 38, .45); transition: opacity .25s, transform .25s; }
+  .avatar .ini { display: grid; place-items: center; font: 900 32px/1 "Arial Black", Impact, sans-serif; color: #fff; background: linear-gradient(160deg, var(--red-hot), #5a070b); opacity: 0; transform: scale(.85); }
+  .avatar.jmeno img { opacity: 0; transform: scale(.85); }
+  .avatar.jmeno .ini { opacity: 1; transform: none; }
   h1 { margin: 16px 0 4px; font: 900 26px/1 "Arial Black", Impact, sans-serif; text-transform: uppercase; letter-spacing: -.01em; }
   h1 span { color: var(--red-hot); }
   p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
   form { display: grid; gap: 12px; text-align: left; }
   label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: grid; gap: 6px; }
-  input[type=password] { width: 100%; font: 400 16px Inter, system-ui, sans-serif; color: #fff; background: #0d0d0d; border: 1px solid #333; border-radius: 12px; padding: 12px 14px; }
-  input[type=password]:focus { outline: none; border-color: var(--red-hot); box-shadow: 0 0 0 3px rgba(224, 30, 38, .25); }
+  .pole { position: relative; display: block; }
+  input[type=password], input[type=text] { width: 100%; font: 400 16px Inter, system-ui, sans-serif; color: #fff; background: #0d0d0d; border: 1px solid #333; border-radius: 12px; padding: 12px 14px; }
+  #heslo { padding-right: 48px; }
+  input:focus { outline: none; border-color: var(--red-hot); box-shadow: 0 0 0 3px rgba(224, 30, 38, .25); }
+  .oko { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; padding: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 18px; letter-spacing: 0; }
+  .oko:hover, .oko:focus-visible { color: #fff; background: #1c1c1c; }
+  .caps { display: none; margin: -4px 0 0; color: #ffc15e; font-size: 12.5px; }
+  .caps.on { display: block; }
   .check { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 500; color: #ddd; }
   .check input { accent-color: var(--red-hot); width: 16px; height: 16px; }
   button { border: 0; border-radius: 12px; padding: 13px; font: 800 15px/1 Inter, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #fff; cursor: pointer; background: linear-gradient(180deg, var(--red-hot), var(--red)); }
   button:disabled { filter: grayscale(.5) brightness(.75); cursor: progress; }
   .chyba { min-height: 20px; margin: 0; color: #ff8d92; font-size: 13.5px; text-align: center; }
   small { display: block; margin-top: 16px; color: #6f6f6f; font-size: 12px; }
+  /* odemykání a uvítání */
+  .stav { display: none; padding: 6px 0 4px; }
+  .odemykam form, .odemykam small, .odemykam #popis { display: none; }
+  .odemykam .stav { display: block; }
+  .stav b { display: block; font: 900 22px/1.2 "Arial Black", Impact, sans-serif; text-transform: uppercase; letter-spacing: -.01em; }
+  .stav span { color: var(--muted); font-size: 14px; }
+  .pruh { height: 4px; margin: 18px auto 0; width: 70%; border-radius: 4px; background: #222; overflow: hidden; }
+  .pruh i { display: block; height: 100%; width: 40%; border-radius: 4px; background: var(--red-hot); animation: pruh 1s ease-in-out infinite; }
+  @keyframes pruh { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) { .box.tres, .pruh i { animation: none; } }
 </style>
 </head>
 <body>
 <main class="box" id="box">
-  <img src="brand/dh-avatar.webp" alt="Deník hokeje" width="76" height="76">
+  <div class="avatar" id="avatar"><img src="brand/dh-avatar.webp" alt="Deník hokeje" width="76" height="76"><div class="ini" id="ini" aria-hidden="true"></div></div>
   <h1>Post <span>Fabrika</span></h1>
-  <p id="popis">Redakční nástroj Deníku hokeje. Pro vstup zadej heslo.</p>
+  <p id="popis">Redakční nástroj Deníku hokeje. Přihlas se svým jménem a heslem.</p>
+  <div class="stav" id="stav" aria-live="polite"><b id="stavNadpis">Odemykám…</b><span id="stavText">Chvilku strpení.</span><div class="pruh"><i></i></div></div>
   <form id="form" autocomplete="on" action="javascript:void 0" onsubmit="return false">
-    <input type="text" value="denik_hokeje" autocomplete="username" hidden>
-    <label>Heslo<input type="password" id="heslo" autocomplete="current-password" required autofocus></label>
+    <label>Jméno<input type="text" id="jmeno" name="username" autocomplete="username" autocapitalize="words" spellcheck="false" maxlength="40" placeholder="např. Tomáš"></label>
+    <label>Heslo<span class="pole"><input type="password" id="heslo" name="password" autocomplete="current-password" required><button type="button" class="oko" id="oko" aria-label="Zobrazit heslo" title="Zobrazit heslo">👁</button></span></label>
+    <p class="caps" id="caps">⚠ Máš zapnutý Caps Lock.</p>
     <label class="check"><input type="checkbox" id="pamatovat"> Zapamatovat na tomhle zařízení (30 dní)</label>
-    <button type="submit" id="tl">Vstoupit</button>
+    <button type="submit" id="tl">Přihlásit se</button>
     <p class="chyba" id="chyba" role="alert"></p>
   </form>
-  <small>Aplikace je zašifrovaná – bez hesla ji nikdo nespustí ani nepřečte.</small>
+  <small>Každý má vlastní přístup. Aplikace je zašifrovaná – bez platného jména a hesla ji nikdo nespustí ani nepřečte.</small>
 </main>
 <script>
 (() => {
@@ -64,33 +86,68 @@
   const $ = (id) => document.getElementById(id);
   const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const doB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const enc = new TextEncoder();
   // úklid adresy po dřívějším odeslání formuláře (?username=…)
   if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   const nacteno = () => (document.readyState === "complete" ? Promise.resolve() : new Promise((ok) => addEventListener("load", ok, { once: true })));
 
   if (!Z || Z.zamceno) {
-    $("popis").textContent = "Aplikace je zamčená. Správce ještě nenastavil heslo (secret APP_HESLO v GitHubu).";
+    $("popis").textContent = "Aplikace je zamčená. Správce ještě nenastavil uživatele (secret APP_UZIVATELE v GitHubu).";
     $("form").hidden = true;
     return;
   }
 
-  async function odvod(heslo) {
-    const zaklad = await crypto.subtle.importKey("raw", new TextEncoder().encode(heslo), "PBKDF2", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(Z.sul), iterations: Z.iterace, hash: "SHA-256" },
+  // Stejně jako tools/zamkni.py: Tomáš = tomas; prázdné jméno nebo „denik_hokeje“ = starší přihlášení jen heslem
+  const normalizuj = (j) => {
+    const t = j.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return t === "denik_hokeje" ? "" : t;
+  };
+  const sha = async (data) => new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  const idSlotu = async (norm) => doB64(await sha(enc.encode(`dh-uzivatel|${Z.sul}|${norm}`))).slice(0, 22);
+  async function solUzivatele(norm) {
+    const zaklad = b64(Z.sul);
+    if (!norm) return zaklad;
+    const spoj = new Uint8Array([...zaklad, ...enc.encode(norm)]);
+    return (await sha(spoj)).slice(0, 16);
+  }
+  async function odvod(heslo, norm) {
+    const zaklad = await crypto.subtle.importKey("raw", enc.encode(heslo), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: await solUzivatele(norm), iterations: Z.iterace, hash: "SHA-256" },
       zaklad, { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
   }
 
-  async function otevri(klic) {
+  // Rozbalí klíč obsahu z uživatelova slotu. Vrací { klic, jmeno } nebo vyhodí chybu.
+  async function rozbal(kek, id) {
+    if (!Z.sloty) { // starší formát (jedno heslo, bez slotů)
+      return { klic: kek, jmeno: "" };
+    }
+    const slot = Z.sloty.find((s) => s.id === id);
+    if (!slot) throw new Error("neznamy");
+    const obsah = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(slot.iv) }, kek, b64(slot.k))));
+    const klic = await crypto.subtle.importKey("raw", b64(obsah.k), "AES-GCM", false, ["decrypt"]);
+    return { klic, jmeno: obsah.jmeno || "" };
+  }
+
+  function uvitani(jmeno, text) {
+    $("box").classList.add("odemykam");
+    if (jmeno) { $("ini").textContent = jmeno.trim().charAt(0).toUpperCase(); $("avatar").classList.add("jmeno"); }
+    $("stavNadpis").textContent = jmeno ? `Ahoj, ${jmeno}!` : "Vítej zpátky!";
+    $("stavText").textContent = text;
+  }
+
+  async function otevri(klic, jmeno) {
     const html = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(Z.iv) }, klic, b64(Z.data)));
     // document.open() nahradí stránku jen po jejím úplném načtení – jinak by se aplikace přidala pod přihlášení
     await nacteno();
     window.__dhZamceno = true;
+    window.DH_UZIVATEL = jmeno || "";
+    try { sessionStorage.setItem("dhpf_uzivatel", jmeno || ""); } catch { /* nic */ }
     document.open();
     document.write(html);
     document.close();
   }
 
-  // Zapamatovaný klíč (jen na tomhle zařízení)
+  // Zapamatované přihlášení (jen na tomhle zařízení)
   (async () => {
     let ulozeny = null;
     try {
@@ -99,44 +156,70 @@
       if (ulozeny?.do && ulozeny.do < Date.now()) { localStorage.removeItem(KLIC); ulozeny = null; }
     } catch { /* nic */ }
     if (ulozeny?.sul === Z.sul && ulozeny.klic) {
-      $("box").classList.add("odemykam");
-      $("popis").textContent = "Odemykám…";
+      uvitani(ulozeny.jmeno || "", "Odemykám aplikaci…");
       try {
-        const klic = await crypto.subtle.importKey("raw", b64(ulozeny.klic), "AES-GCM", true, ["decrypt"]);
-        await otevri(klic);
+        const kek = await crypto.subtle.importKey("raw", b64(ulozeny.klic), "AES-GCM", true, ["decrypt"]);
+        const { klic, jmeno } = await rozbal(kek, ulozeny.id || await idSlotu(""));
+        await otevri(klic, jmeno);
         return;
       } catch {
         try { localStorage.removeItem(KLIC); sessionStorage.removeItem(KLIC); } catch { /* nic */ }
-        $("box").classList.remove("odemykam");
-        $("popis").textContent = "Heslo se změnilo – zadej ho prosím znovu.";
+        $("box").classList.remove("odemykam"); $("avatar").classList.remove("jmeno");
+        $("popis").textContent = "Přístup se změnil – přihlas se prosím znovu.";
       }
     }
   })();
+
+  // pohodlí: oko na heslo, Caps Lock, iniciála
+  $("oko").addEventListener("click", () => {
+    const h = $("heslo"), vidim = h.type === "text";
+    h.type = vidim ? "password" : "text";
+    $("oko").textContent = vidim ? "👁" : "🙈";
+    $("oko").setAttribute("aria-label", vidim ? "Zobrazit heslo" : "Skrýt heslo");
+    h.focus();
+  });
+  const caps = (e) => { if (e.getModifierState) $("caps").classList.toggle("on", e.getModifierState("CapsLock")); };
+  $("heslo").addEventListener("keydown", caps); $("heslo").addEventListener("keyup", caps);
+  $("jmeno").addEventListener("input", () => {
+    const j = $("jmeno").value.trim();
+    $("ini").textContent = j.charAt(0).toUpperCase();
+    $("avatar").classList.toggle("jmeno", !!j && normalizuj(j) !== "");
+  });
+  try { const posledni = localStorage.getItem("dhpf_posledni_jmeno"); if (posledni && !$("jmeno").value) { $("jmeno").value = posledni; $("jmeno").dispatchEvent(new Event("input")); } } catch { /* nic */ }
+  ($("jmeno").value ? $("heslo") : $("jmeno")).focus();
 
   $("form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const tl = $("tl");
     tl.disabled = true; tl.textContent = "Ověřuju…"; $("chyba").textContent = "";
     try {
-      const klic = await odvod($("heslo").value);
+      const norm = normalizuj($("jmeno").value);
+      // klíč se odvodí vždy (i pro neznámé jméno), ať odpověď nic neprozradí
+      const kek = await odvod($("heslo").value, norm);
+      const id = await idSlotu(norm);
+      let vysledek;
       try {
-        await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(Z.iv) }, klic, b64(Z.data));
+        vysledek = await rozbal(kek, id);
+        if (!Z.sloty) await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(Z.iv) }, kek, b64(Z.data));
       } catch {
-        $("chyba").textContent = "Špatné heslo.";
+        $("chyba").textContent = "Špatné jméno nebo heslo.";
         $("box").classList.remove("tres"); void $("box").offsetWidth; $("box").classList.add("tres");
         $("heslo").select();
         return;
       }
       try {
-        const zaznam = { sul: Z.sul, klic: doB64(await crypto.subtle.exportKey("raw", klic)) };
+        const zaznam = { sul: Z.sul, id, jmeno: vysledek.jmeno, klic: doB64(await crypto.subtle.exportKey("raw", kek)) };
         sessionStorage.setItem(KLIC, JSON.stringify(zaznam));
         if ($("pamatovat").checked) localStorage.setItem(KLIC, JSON.stringify({ ...zaznam, do: Date.now() + PAMATOVAT_MS }));
+        if (norm) localStorage.setItem("dhpf_posledni_jmeno", $("jmeno").value.trim()); else localStorage.removeItem("dhpf_posledni_jmeno");
       } catch { /* nic */ }
-      await otevri(klic);
+      uvitani(vysledek.jmeno, "Načítám tvoji fabriku…");
+      await otevri(vysledek.klic, vysledek.jmeno);
     } catch (err) {
+      $("box").classList.remove("odemykam");
       $("chyba").textContent = "Přihlášení se nepovedlo: " + err.message;
     } finally {
-      if (tl.isConnected) { tl.disabled = false; tl.textContent = "Vstoupit"; }
+      if (tl.isConnected) { tl.disabled = false; tl.textContent = "Přihlásit se"; }
     }
   });
 })();

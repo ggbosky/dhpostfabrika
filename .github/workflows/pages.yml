@@ -24,9 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      # Aplikace se zašifruje heslem ze secretu APP_HESLO – na webu je pak jen přihlašovací stránka.
-      - name: Zamknout aplikaci heslem
+      # Aplikace se zašifruje – dovnitř pustí jen uživatele ze secretu APP_UZIVATELE (řádky „Jméno: heslo“)
+      # a starší přihlášení jen heslem ze secretu APP_HESLO. Na webu je pak jen přihlašovací stránka.
+      - name: Zamknout aplikaci (přihlášení uživatelů)
         env:
+          APP_UZIVATELE: ${{ secrets.APP_UZIVATELE }}
           APP_HESLO: ${{ secrets.APP_HESLO }}
         run: |
           pip install --quiet cryptography
