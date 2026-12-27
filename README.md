@@ -85,6 +85,21 @@ Projekty se ukládají samy (IndexedDB prohlížeče, i s importovanými videi a
 | YouTube hledání | volitelný bezplatný YouTube Data API klíč (krok 1) |
 | zvuk AAC (doporučeno pro Instagram) | Chrome nebo Edge na Windows / macOS; jinde Opus |
 
+### ✂️ Reels z longformu
+
+Záložka **Reels → Z longformu** udělá z jednoho hotového longformu Deníku hokeje dva reely: **A** ze začátku a **B** z nejsilnějšího
+kontroverzního místa. Postup: nahrát → opravit přepis → vybrat háček → náhled A i B → upravit → export.
+
+- **Vstup:** MP4 nebo MOV, volitelně SRT, fotky (`dominik-hasek.jpg`) a hudba. Video zůstává v počítači a čte se po částech.
+- **Přepis:** Whisper large-v3-turbo v prohlížeči (první stažení asi 560 MB, potom z mezipaměti). Potřebuje Chrome nebo Edge s WebGPU.
+- **Výběr:** s AI klíčem podle významu, bez něj podle pravidel. AI vrací jen čísla vět, text se bere vždy z přepisu.
+- **Čísla na kartách:** jen když v longformu zazní, nebo s odkazem na zdroj a ručním potvrzením. Jiná karta se do videa nedostane.
+- **Fotky:** jen skutečné, z Wikipedie s volnou licencí (autor se doplní do popisku) nebo vlastní. Aplikace je jen vyřízne.
+- **Závěr:** 3–6 s, voice-over se uloží jako výchozí pro další reely. Export dá i verzi bez něj.
+- **Export:** 1080×1920, 30 fps, H.264 + AAC. Videa jsou i v historii Reels.
+
+Knihovny z CDN: mediabunny (MPL-2.0), transformers.js (Apache-2.0), YOLOS-tiny (Apache-2.0), MediaPipe BlazeFace (Apache-2.0).
+
 ### 💾 Koncepty – rozpracované posty
 
 V záložkách **Nový post**, **Carousel** i **Dnes před lety** je tlačítko **💾 Uložit koncept**.
@@ -262,6 +277,9 @@ dhpostfabrika/
 │   ├── reels-zabery.js hledání záběrů (Commons, Internet Archive, YouTube, web) a knihovna
 │   ├── reels-render.js střihový engine, náhled, render MP4 (WebCodecs), kontrola kvality
 │   ├── reels-hlas.js   český hlas Piper TTS, mikrofon, mix zvuku
+│   ├── longform.js     Reels z longformu – postup a editor
+│   ├── longform-jadro.js   čtení videa, přepis, výběr háčků, ověření čísel, fotky
+│   ├── longform-obraz.js   výřez 9:16, titulky, karty, závěr, export
 │   ├── reels-ulozeni.js projekty a média v IndexedDB
 │   ├── app.js          tvorba postu, učení stylu
 │   └── carousel.js     carousel podle šablony

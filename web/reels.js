@@ -2325,6 +2325,6 @@ Z přepisu vyber 2–5 úseků (každý = souvislý rozsah vět od_veta–do_vet
 }
 
 window.DHHudba = { NALADY, hledejHudbu, nastupHudby };
-window.DHReels = { otevri, zUpoutavky, kdyPremiera, get projekt() { return p; } };
+window.DHReels = { vykresliHistorii, otevri, zUpoutavky, kdyPremiera, get projekt() { return p; } };
 init();
 })();

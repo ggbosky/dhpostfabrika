@@ -938,6 +938,6 @@ function init() {
   vyplnPrehled();
 }
 
-window.DHViral = { vyplnPrehled, historie, pohled: (n) => mozek?.pohled(n) };
+window.DHViral = { otestuj: (f) => { window.DHShell?.jdi("viral"); vyberSoubor(f); }, vyplnPrehled, historie, pohled: (n) => mozek?.pohled(n) };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

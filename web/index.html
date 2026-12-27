@@ -13,7 +13,7 @@
 <meta name="theme-color" content="#090909">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&family=Anton&family=Montserrat:ital,wght@0,800;0,900;1,800&family=Roboto+Condensed:ital,wght@0,500;0,700;0,800;1,700&family=Poppins:wght@700&family=Roboto:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&family=Anton&family=Montserrat:ital,wght@0,800;0,900;1,800&family=Roboto+Condensed:ital,wght@0,500;0,700;0,800;1,700&family=Poppins:wght@700&family=Roboto:wght@500&family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
   /* Deník hokeje – brand: krvavě červená, černá, bílá, žlutá na zvýraznění */
   :root {
@@ -938,6 +938,47 @@
   .r-render { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
   .r-dialog { width: min(900px, calc(100vw - 32px)); border: 1px solid var(--line-2); border-radius: 16px; background: var(--card); color: var(--text); padding: 18px; }
   .r-dialog::backdrop { background: rgba(0,0,0,.8); }
+  /* ------------------------------------------------------- Z longformu */
+  #zalozkaReels.lf-on > .r-hlavicka, #zalozkaReels.lf-on > nav.r-kroky, #zalozkaReels.lf-on > .r-mrizka { display: none; }
+  .lf-prepinac { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line-2); border-radius: 999px; background: #0d0d0d; max-width: 100%; }
+  .lf-prepinac button { border: 0; background: none; color: #bbb; border-radius: 999px; padding: 9px 16px; font: 700 14px Inter, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .lf-prepinac button:hover { color: #fff; } .lf-prepinac button.on { background: var(--red-hot); color: #fff; }
+  .lf-prepinac i { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px #000; }
+  .lf-rezim, .lf-ab { margin-bottom: 16px; }
+  .lf-hlava { margin: 0 0 10px; font-size: 14px; } .lf-male { font-size: 13px; }
+  #lfObsah > .card + .card, #lfObsah > .lf-dva + .card, .lf-sekce + .lf-sekce { margin-top: 16px; }
+  #lfObsah label { display: block; } #lfObsah label.btn, #lfObsah .lf-prepinac { display: inline-flex; } #lfObsah .card > label { margin-top: 12px; }
+  .lf-pracuje #lfObsah { opacity: .55; }
+  .lf-prace { position: sticky; top: var(--lepkave, 0px); z-index: 6; display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: center; background: #1a1112; border: 1px solid var(--red); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .lf-prace[hidden] { display: none; } .lf-prace progress { grid-column: 1; width: 100%; accent-color: var(--red-hot); } .lf-prace button { grid-column: 2; grid-row: 1 / 3; }
+  .lf-drop { width: 100%; padding: 34px 18px; background: none; line-height: 1.7; } .lf-volitelne { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .lf-tip { background: #1d1809; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; color: #ffe08a; }
+  .lf-spust { align-items: end; } .lf-zive { min-height: 1.5em; font-size: 15px; }
+  .lf-nahrada { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; } .lf-nahrada input { flex: 1 1 180px; }
+  .lf-veta { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: start; border-top: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 48px; }
+  .lf-veta button { border: 0; background: none; color: var(--muted); font: 600 13px Inter, sans-serif; padding: 11px 4px; cursor: pointer; text-align: left; } .lf-veta button:hover { color: #fff; }
+  .lf-veta div { padding: 9px 10px; border-radius: 8px; line-height: 1.5; font-size: 15px; overflow-wrap: anywhere; } .lf-veta div:hover { background: #1a1a1a; } .lf-veta div:focus { background: #0d0d0d; outline: 2px solid var(--red-hot); }
+  .lf-lista { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--card) 28%); padding-top: 22px; }
+  .card.lf-lista { background: var(--card); padding-top: 18px; position: static; } .card.lf-lista .radek { justify-content: space-between; }
+  .lf-cit { font-size: 16px; line-height: 1.55; margin: 0 0 8px; color: #cfcfcf; } .lf-cit b { color: #fff; }
+  .lf-hacky { display: grid; gap: 10px; } #lfObsah .lf-hacek { display: grid; grid-template-columns: auto 52px 1fr; gap: 12px; align-items: start; background: #0f0f0f; border: 2px solid var(--line); border-radius: 14px; padding: 14px; cursor: pointer; text-transform: none; letter-spacing: 0; font: 400 15px/1.5 Inter, sans-serif; color: var(--text); }
+  .lf-hacek.on { border-color: var(--red-hot) !important; background: #190d0e !important; } .lf-hacek input { width: auto; margin-top: 6px; accent-color: var(--red-hot); }
+  .lf-hacek b { display: block; font-size: 16.5px; } .lf-hacek small { color: var(--muted); font-size: 13.5px; display: block; margin-top: 4px; } .lf-hacek small i { font-style: normal; color: #ffb3b6; margin-right: 6px; } .lf-hacek details { margin-top: 6px; font-size: 14px; color: #ccc; }
+  .lf-skore { font: 900 26px Rubik, sans-serif; } .lf-strih { color: var(--yellow); margin: 4px 0; }
+  .lf-dva { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; } .lf-telefon { max-width: 340px; margin: 0 auto; } .lf-telefon input[type=range] { width: 100%; } .lf-ovladani { margin-top: 12px; justify-content: space-between; } .lf-video { width: 100%; max-width: 340px; border-radius: 14px; display: block; margin: 0 auto 10px; background: #000; }
+  .lf-kontrola { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; font-size: 13.5px; } .lf-kontrola li { padding: 8px 10px; border-radius: 8px; background: #1a1a1a; color: #ccc; } .lf-kontrola .chyba { color: var(--err-text); } .lf-kontrola .varovani { color: var(--warn-text); } .lf-kontrola .ok { color: var(--ok-text); }
+  .lf-sekce > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; } .lf-sekce > summary::-webkit-details-marker { display: none; } .lf-sekce > summary::after { content: "+"; font: 700 24px Inter, sans-serif; color: var(--muted); } .lf-sekce[open] > summary::after { content: "–"; } .lf-sekce > summary h2 { margin: 0; } .lf-sekce[open] > summary { margin-bottom: 12px; }
+  .lf-usek { display: grid; gap: 10px; margin-bottom: 12px; } .lf-usek select { width: 100%; }
+  .lf-slova { display: flex; flex-wrap: wrap; gap: 8px 0; margin-bottom: 12px; } .lf-skupina { display: inline-flex; flex-wrap: wrap; border-right: 2px solid var(--line-2); padding-right: 5px; margin-right: 5px; } .lf-slova button { border: 0; background: none; color: #ddd; font: 600 15px Inter, sans-serif; padding: 7px 6px; border-radius: 7px; cursor: pointer; } .lf-slova button:hover { background: #222; } .lf-slova .zv { color: #ff6b70; font-weight: 800; } .lf-slova .on { outline: 2px solid #fff; }
+  .lf-slovo { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; background: #0d0d0d; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+  .lf-polozka { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); } .lf-polozka canvas, .lf-prazdno { width: 72px; height: 72px; border-radius: 10px; background: #26282e; display: grid; place-items: center; font: 900 28px Rubik, sans-serif; color: #777; } .lf-polozka small { display: block; margin: 2px 0 8px; } .lf-polozka select { width: auto; }
+  #lfObsah .lf-cislo { display: inline-flex; flex-direction: row; white-space: nowrap; width: auto; margin: 0; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font: 500 13px Inter, sans-serif; } .lf-cislo input { width: 74px; }
+  .lf-karta { border: 1px solid var(--line-2); border-radius: 14px; padding: 14px; display: grid; gap: 12px; margin-bottom: 12px; } .lf-karta.ok { border-color: #2c6b3f; } .lf-karta select { width: auto; } .lf-karta .dva { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .lf-radky { display: grid; gap: 6px; } .lf-radky > div { display: grid; grid-template-columns: 1fr 1fr 34px; gap: 6px; } .lf-radky > .tri { grid-template-columns: 1fr 1.4fr 1fr 34px; }
+  .lf-vstup { position: relative; overflow: hidden; } .lf-vstup input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .lf-zdroje { display: grid; gap: 5px; font-size: 13.5px; } .lf-zdroje small, .lf-hlas small { font-size: 13px; } #lfKoren .ok { color: var(--ok-text); } #lfKoren .err { color: var(--err-text); } #lfKoren .lf-karta.ok { color: inherit; }
+  .lf-zabery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; } .lf-zaber { display: grid; gap: 6px; background: #0f0f0f; border-radius: 12px; padding: 8px; } .lf-zaber canvas { width: 100%; border-radius: 7px; background: #000; } .lf-zaber select, .lf-zaber input[type=range] { width: 100%; }
+  .lf-hlas { display: grid; gap: 8px; background: #0f0f0f; border-radius: 12px; padding: 14px; margin: 12px 0; }
+  @media (max-width: 900px) { .lf-dva { grid-template-columns: 1fr; } .lf-prepinac button { padding: 9px 11px; font-size: 13px; } .lf-karta .dva { grid-template-columns: 1fr; } }
   @media (max-width: 900px) {
     .grid { grid-template-columns: 1fr; }
     #vysledek, #historieKarta, #aiPostKarta, #formular { grid-column: auto; grid-row: auto; }
@@ -1561,6 +1602,18 @@
         <small class="muted"><b id="rNazevProjektu">Žádný otevřený projekt</b> · <span id="rUlozeno"></span> · <span id="rFormat"></span></small></div>
       <button type="button" class="btn ghost small r-uloz-pozdeji" hidden title="Uloží rozpracovaný reel – dokončíš ho později (Koncepty nebo Reels → Založení)">💾 Uložit na později</button>
     </div>
+    <div class="lf-prepinac lf-rezim" role="group" aria-label="Jak reel vznikne">
+      <button type="button" class="on" aria-pressed="true" data-lf-rezim="novy">🎬 Nový reel od nuly</button>
+      <button type="button" aria-pressed="false" data-lf-rezim="longform">✂️ Z longformu</button>
+    </div>
+    <div id="lfKoren" hidden>
+      <p class="muted lf-hlava"><b id="lfNazev">Žádné otevřené video</b> <span id="lfUlozeno"></span></p>
+      <nav class="r-kroky lf-kroky" id="lfKroky" aria-label="Postup"></nav>
+      <div class="lf-prace" id="lfPrace" role="status" hidden><span id="lfPraceText"></span><progress id="lfPracePruh" max="1"></progress><button type="button" class="btn small ghost" data-lf="zrusit">Zrušit</button></div>
+      <div class="zprava" id="lfHlaska" hidden></div>
+      <input type="file" id="lfVideo" accept="video/mp4,video/quicktime,.mp4,.mov,.m4v" hidden>
+      <div id="lfObsah"></div>
+    </div>
     <nav class="r-kroky">
       <button type="button" class="r-krok on" data-krok="zalozit">1 · Nový reel</button>
       <button type="button" class="r-krok" data-krok="vyzkum" disabled>2 · Rešerše</button>
@@ -1989,16 +2042,19 @@
 <script src="vyroci.js?v=20261222a"></script>
 <script src="zpravy.js?v=20261222a"></script>
 <script src="reels-ulozeni.js?v=20261125c"></script>
-<script src="reels-hlas.js?v=20261206b"></script>
+<script src="reels-hlas.js?v=20261227d"></script>
 <script src="reels-render.js?v=20261222a"></script>
 <script src="reels-zabery.js?v=20261212e"></script>
-<script src="reels.js?v=20261222a"></script>
+<script src="reels.js?v=20261227d"></script>
+<script src="longform-jadro.js?v=20261227d"></script>
+<script src="longform-obraz.js?v=20261227d"></script>
+<script src="longform.js?v=20261227d"></script>
 <script src="plan.js?v=20261126i"></script>
 <script src="stats.js?v=20261222a"></script>
 <script src="prehled.js?v=20261125c"></script>
 <script src="yt-ulozeni.js?v=20261125c"></script>
-<script src="vyrez.js?v=20261127a"></script>
-<script src="prepis.js?v=20261125c"></script>
+<script src="vyrez.js?v=20261227d"></script>
+<script src="prepis.js?v=20261227d"></script>
 <script src="promo.js?v=20261222a"></script>
 <script src="miniatury.js?v=20261222a"></script>
 <script src="profil.js?v=20261212a"></script>
@@ -2008,7 +2064,7 @@
 <script src="yt-studio.js?v=20261222a"></script>
 <script src="yt-analytics.js?v=20261125c"></script>
 <script src="schranka.js?v=20261206b"></script>
-<script src="viral.js?v=20261222a"></script>
+<script src="viral.js?v=20261227d"></script>
 <script src="shell.js?v=20261227a"></script>
 </body>
 </html>

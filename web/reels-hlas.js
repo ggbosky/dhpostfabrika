@@ -662,7 +662,10 @@ async function smichej({ celkem, stopy = [], hudba = null }) {
       for (let j = Math.max(0, k - 10); j <= k; j++) if (obalka[j]) { mluvi = 1; break; }
       if (mluvi !== stav) { duck.gain.setTargetAtTime(mluvi ? 0.42 : 1, k * KROK, 0.05); stav = mluvi; }
     }
-    src.connect(g).connect(duck).connect(limiter);
+    // volitelné ztlumení od daného času (závěr reelu s výzvou)
+    const zaver = ctx.createGain();
+    if (hudba.utlumOd != null) zaver.gain.setTargetAtTime(hudba.utlum ?? 0.45, Math.max(0, hudba.utlumOd), 0.12);
+    src.connect(g).connect(duck).connect(zaver).connect(limiter);
     // hudba začíná tam, kde skladba „nastoupí“ (bez tichého intra); smyčka pokračuje od toho místa
     const st0 = Math.max(0, Math.min(hudba.start || 0, hudba.buffer.duration - 5));
     if (st0 > 0) { src.loopStart = st0; src.loopEnd = hudba.buffer.duration; }
