@@ -721,22 +721,25 @@ function casySfxTitulku(p, osa) {
   const ceny = casyCen(p, osa);
   const hacek = vz.hacek !== false && textHacku(p);
   for (const seg of osa.segmenty) {
-    if (seg.i > 0) out.whoosh.push(Math.max(0, seg.od - 0.28));
+    if (seg.i > 0) out.whoosh.push(Math.max(0, seg.od - T.predstihWhoosh()));
     if (vz.titulky === false || (seg.i === 0 && hacek)) continue;
     for (const kus of seg.scena.titulky || []) {
       const tok = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean);
       const zn = T.oznac(tok), st = T.startySlov(kus, tok.length, zn.map((z) => z.t));
       const t0 = seg.od + kus.od;
       if (t0 < konec) out.pop.push(t0);
+      // u stylu Podcast cvakne každé velké zlaté slovo (začátek zlatého úseku); jinak označená slova a čísla
+      const zl = (vz.titulkyStyl === "podcast") ? T.zlataSlova(tok, zn, vz.zvyrazneni !== false) : tok.map((w) => vz.zvyrazneni !== false && (/\*/.test(w) || /\d/.test(w)));
       tok.forEach((w, i) => {
         const t = seg.od + st[i];
-        if (i === 0 || t >= konec || zn[i].typ) return;
-        if (vz.zvyrazneni !== false && (/\*/.test(w) || /\d/.test(w))) out.klic.push(t);
+        if (t >= konec || zn[i].typ === "cena" || !zl[i] || (i > 0 && zl[i - 1])) return;
+        if (i === 0 && vz.titulkyStyl !== "podcast") return;
+        out.klic.push(t);
       });
     }
   }
   const blizko = (t, v) => v.some((x) => Math.abs(x - t) < 0.18);
-  out.pop = out.pop.filter((t) => !blizko(t, ceny));
+  out.pop = T.varianta("pop") === 5 && !T.vlastniZvuky().pop ? [] : out.pop.filter((t) => !blizko(t, ceny));
   out.klic = out.klic.filter((t) => !blizko(t, ceny) && !blizko(t, out.pop));
   return out;
 }
@@ -882,7 +885,7 @@ async function smichejProjekt(p, osa, pokrok = () => {}) {
   if (window.DHTitulky && sfxTitulkuZap(p.vzhled || {})) {
     try {
       const sr = A().VZORKOVANI || 48000, c = casySfxTitulku(p, osa);
-      for (const [druh, hl] of [["pop", 0.32], ["klic", 0.42], ["whoosh", 0.3]]) {
+      for (const [druh, hl] of [["pop", 0.32], ["klic", 0.4], ["whoosh", 0.45]]) {
         if (!c[druh].length) continue;
         const buf = await window.DHTitulky.zvukTitulku(druh, sr);
         for (const t of c[druh]) stopy.push({ buffer: buf, od: t, delka: Math.min(buf.duration, osa.celkem - t), hlasitost: hl, nabeh: 0.001, dobeh: 0.03 });

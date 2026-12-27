@@ -29,7 +29,7 @@ function nactiPisma() {
     pisma = Promise.all([
       document.fonts.load(`900 120px "Rubik"`, "LOS ANGELES ŘÍM 0123"),
       document.fonts.load(`900 120px "Montserrat"`, "35 $ = 730 Kč"),
-      document.fonts.load(`500 90px "Montserrat"`, "Takže bys ěščřžýáíé"),
+      document.fonts.load(`400 90px "Montserrat"`, "Takže bys ěščřžýáíé"),
       document.fonts.load(`700 90px "Montserrat"`, "chtěl zpátky ěščřžýáíé"),
       document.fonts.load(`800 90px "Montserrat"`, "s Mikem ěščřžýáíé"),
       document.fonts.load(`800 96px "Inter Tight"`, "Ěščřžýáíé"),
@@ -334,16 +334,20 @@ async function zvukTitulku(druh, sr = 48000) {
 }
 // varianty vyrobených zvuků – uživatel si v appce vybere číslo, které se mu líbí
 const SFX_VARIANTY = {
-  pop: ["Kapka", "Bublina", "Ťuk", "Klik"],
-  klic: ["Třpyt", "Ding", "Bum", "Švih"],
-  whoosh: ["Klasik", "Rychlý", "Hluboký", "Swoosh + bum"],
+  pop: ["Kapka", "Bublina", "Ťuk", "Klik", "Bez zvuku (jako podcasty)"],
+  klic: ["Třpyt", "Ding", "Bum", "Švih", "Cvak (jako podcasty)"],
+  whoosh: ["Klasik", "Rychlý", "Hluboký", "Swoosh + bum", "Sub dum + švih (jako podcasty)"],
   cink: ["Pokladna", "Mince"],
 };
 const VAR_KLIC = "dhpf_sfx_varianta";
 const vybraneVarianty = () => { try { return JSON.parse(localStorage.getItem(VAR_KLIC) || "{}"); } catch { return {}; } };
-const varianta = (druh) => { const v = +vybraneVarianty()[druh]; return v >= 1 && v <= SFX_VARIANTY[druh].length ? v : 1; };
+// výchozí = zvuky naměřené z podcastových shortek: malá slova bez zvuku, velké slovo „cvak“, střih „sub dum“
+const VYCHOZI_VARIANTA = { pop: 5, klic: 5, whoosh: 5, cink: 1 };
+const varianta = (druh) => { const v = +vybraneVarianty()[druh]; return v >= 1 && v <= SFX_VARIANTY[druh].length ? v : VYCHOZI_VARIANTA[druh]; };
+// o kolik dřív před střihem zvuk začíná (sub dum musí trefit přesně střih)
+const predstihWhoosh = () => ([0.28, 0.16, 0.48, 0.34, 0.02][varianta("whoosh") - 1] ?? 0.28);
 function nastavVariantu(druh, v) { const x = vybraneVarianty(); x[druh] = v; localStorage.setItem(VAR_KLIC, JSON.stringify(x)); }
-const DELKY = { pop: [0.18, 0.15, 0.2, 0.06], klic: [0.18, 0.75, 0.6, 0.2], whoosh: [0.5, 0.28, 0.8, 0.85], cink: [1, 0.9] };
+const DELKY = { pop: [0.18, 0.15, 0.2, 0.06, 0.01], klic: [0.18, 0.75, 0.6, 0.2, 0.06], whoosh: [0.5, 0.28, 0.8, 0.85, 0.36], cink: [1, 0.9] };
 
 function zvukSynt(druh, sr = 48000, v = varianta(druh)) {
   const klicCache = `${druh}${v}`;
@@ -380,6 +384,18 @@ function zvukSynt(druh, sr = 48000, v = varianta(druh)) {
     else if (k === "whoosh2") { const g = sum(0, 0.28, "bandpass", 800, 6000, 1.1, 1, 0.16, [-0.7, 0.7]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(1, 0.15); g.gain.exponentialRampToValueAtTime(0.0001, 0.28); }
     else if (k === "whoosh3") { const g = sum(0, 0.8, "lowpass", 150, 1600, 1.6, 1, 0.5, [-0.3, 0.3]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(1.3, 0.48); g.gain.exponentialRampToValueAtTime(0.0001, 0.8); }
     else if (k === "whoosh4") { const g = sum(0, 0.38, "bandpass", 500, 5000, 1.2, 1, 0.34, [-0.6, 0.6]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.9, 0.34); g.gain.exponentialRampToValueAtTime(0.0001, 0.4); ton("sine", 110, 40, 0.34, 0.85, 1, out, 0.6); }
+    else if (k === "pop5") { /* ticho */ }
+    else if (k === "klic5") { // krátký ostrý cvak: šum 3,5–11 kHz, doznění ~15 ms, drobné tělo kolem 2,5 kHz
+      const n = hluk(0.05), hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 3500; hp.Q.value = 0.7;
+      const pk = ctx.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = 8000; pk.Q.value = 1.1; pk.gain.value = 9;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, 0); g.gain.linearRampToValueAtTime(1, 0.0006); g.gain.exponentialRampToValueAtTime(0.1, 0.015); g.gain.exponentialRampToValueAtTime(0.0001, 0.045);
+      n.connect(hp).connect(pk).connect(g).connect(out); n.start(0);
+      ton("sine", 2600, 2100, 0, 0.012, 0.12);
+    }
+    else if (k === "whoosh5") { // hluboký sub „dum“ přesně na střihu + krátký vzdušný švih
+      ton("sine", 95, 42, 0.0, 0.32, 1, out, 0.14);
+      const g = sum(0, 0.14, "bandpass", 3500, 7000, 0.8, 1, 0.1, [-0.4, 0.4]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.22, 0.04); g.gain.exponentialRampToValueAtTime(0.0001, 0.14);
+    }
     else if (k === "cink2") { for (let i = 0; i < 7; i++) { seed = (seed * 16807) % 2147483647; const t0 = 0.02 + i * 0.07 + (seed % 30) / 1000, f = 3600 + (seed % 2400); for (const [m, a] of [[1, 0.22], [2.7, 0.1], [5.2, 0.05]]) ton("sine", f * m, f * m, t0, t0 + 0.18, a * (1 - i * 0.08)); } }
     const buf = await ctx.startRendering();
     // stejná hlasitost všech variant: špička na 0,9
@@ -566,97 +582,107 @@ const VEDLEJSI = new Set(("a i o u v k s z ve ke se ze na do od po za pro při p
   "jako než ani nebo aby kdo který která které jeho její jejich svůj své svého má mít můžu může bude budu mu jsme jste the of and in").split(" "));
 const ZAPOR = /^(není|neni|nebyl|nebyla|nebylo|nebyli|nikdy|nikdo|nic|ne|nemá|nemohl|nemohla|nechtěl|nechtěla|nejde|nešlo|nevyhrál|neprohrál)$/u;
 const EMOJI = /\p{Extended_Pictographic}/u;
+// která slova jsou velká zlatá: označená *hvězdičkou*, čísla, ceny, místa; když kousek nemá žádné,
+// zlatě se ukáže poslední plnovýznamové slovo (pointa), jako v podcastových shortkách
+function zlataSlova(tokens, zn, zvyraznit = true) {
+  const holy = zn.map((z) => z.t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""));
+  const zl = zn.map((z, i) => (zvyraznit && (/\*/.test(tokens[i]) || /\d/.test(z.t))) || z.typ === "cena" || z.typ === "misto");
+  if (zvyraznit && !zl.some(Boolean) && tokens.length >= 3) {
+    for (let i = tokens.length - 1; i >= 1; i--) if (holy[i].length >= 4 && !VEDLEJSI.has(holy[i])) { zl[i] = true; break; }
+  }
+  return zl;
+}
+const PODCAST = { MALE: 70, ZLATE: 1.8, HORNI: 1075, MEZERA: 0.24 };
 function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
   const tokens = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean);
   if (!tokens.length) return;
   const zn = oznac(tokens), starty = startySlov(kus, tokens.length, zn.map((z) => z.t));
-  const spolu = spoluZ(zn);
+  const zl = zlataSlova(tokens, zn, zvyraznit);
   const slova = zn.map((z, i) => {
     const holy = z.t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-    const klic = (zvyraznit && (/\*/.test(tokens[i]) || /\d/.test(z.t))) || z.typ === "cena" || z.typ === "misto";
     const konecMista = z.misto && !(zn[i + 1]?.misto?.nazev === z.misto.nazev);
-    const t = z.t.replace(/[„“”"]/g, ""); // za ikonou místa by tečka visela – zahodit
-    return { t: konecMista ? t.replace(/[.,!?;:…]+$/, "") : t, typ: z.typ, klic, tenke: !klic && VEDLEJSI.has(holy), zapor: zvyraznit && ZAPOR.test(holy), od: starty[i], ikona: konecMista ? z.misto : null };
+    const t = z.t.replace(/[„“”"]/g, "");
+    return { t: konecMista ? t.replace(/[.,!?;:…]+$/, "") : t, typ: z.typ, klic: zl[i], tenke: !zl[i] && VEDLEJSI.has(holy),
+      zapor: zvyraznit && ZAPOR.test(holy), od: starty[i], ikona: konecMista ? z.misto : null, run: zl[i] && i > 0 && zl[i - 1] };
   });
-  // vlaječka / špendlík hned za názvem místa, uvnitř titulku
-  const ikonaW = (w) => (w.ikona ? w.v * (w.ikona.druh === "stat" ? 1.02 : 0.78) : 0);
   ctx.save();
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-  const font = (w, v) => `${w.tenke ? 500 : 800} ${Math.round(w.klic ? v * 1.24 : v)}px ${PISMO_CENA}`;
-  let v = 88, radky, sirkaBloku;
-  for (; v >= 52; v -= 4) {
-    for (const w of slova) { ctx.font = font(w, v); w.v = w.klic ? v * 1.24 : v; w.tw = ctx.measureText(w.t.replace(/[.,!?;:…]+$/, "")).width; w.w = ctx.measureText(w.t).width + (w.ikona ? ikonaW(w) + w.v * 0.14 : 0); }
-    const mezera = v * 0.27, maxRadek = v * 7.6;
+  const font = (w) => `${w.klic ? 800 : w.tenke ? 400 : 700} ${Math.round(w.v)}px ${PISMO_CENA}`;
+  const ikonaW = (w) => (w.ikona ? w.v * (w.ikona.druh === "stat" ? 0.78 : 0.7) + w.v * 0.12 : 0);
+  let v = PODCAST.MALE, radky, sirkaBloku;
+  for (; v >= 46; v -= 4) {
+    for (const w of slova) {
+      w.v = w.klic ? v * (w.typ === "cena" ? 1.4 : PODCAST.ZLATE) : v; ctx.font = font(w); // cena je delší, proto menší
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+      w.tw = ctx.measureText(w.t.replace(/[.,!?;:…]+$/, "")).width; w.w = ctx.measureText(w.t).width + ikonaW(w);
+      if (w.w > MAX_SIRKA) { const k = MAX_SIRKA / w.w; w.v *= k; w.tw *= k; w.w = MAX_SIRKA; } // dlouhé zlaté slovo se zmenší samo
+    }
+    const mezera = v * PODCAST.MEZERA, maxMale = v * 11.5;
     radky = []; let rd = [];
     const sirkaR = (r) => r.reduce((a, w) => a + w.w, 0) + mezera * Math.max(0, r.length - 1);
-    slova.forEach((w, i) => {
-      const drzi = i > 0 && spolu(i - 1);
-      const dlouheKlic = w.klic && w.t.length > 3 && !drzi;
-      if (rd.length && !drzi && (dlouheKlic || rd.length >= 2 || sirkaR(rd) + mezera + w.w > maxRadek || (rd[rd.length - 1].klic && rd[rd.length - 1].t.length > 3))) { radky.push(rd); rd = []; }
+    slova.forEach((w) => {
+      if (rd.length) {
+        const posl = rd[rd.length - 1];
+        const zlomit = w.klic
+          ? !(posl.klic && w.run && sirkaR(rd) + mezera + w.w <= MAX_SIRKA) && !(rd.length === 1 && !posl.klic && sirkaR(rd) + mezera + w.w <= MAX_SIRKA * 0.75)
+          : posl.klic || rd.length >= 4 || sirkaR(rd) + mezera + w.w > maxMale;
+        if (zlomit) { radky.push(rd); rd = []; }
+      }
       rd.push(w);
     });
     if (rd.length) radky.push(rd);
-    // předložka / spojka na konci řádku patří na další řádek
-    for (let i = 0; i < radky.length - 1; i++) {
+    for (let i = 0; i < radky.length - 1; i++) { // předložka na konci řádku patří k dalšímu slovu
       const r = radky[i], posl = r[r.length - 1];
-      if (!SLABA.test(posl.t.replace(/[^\p{L}]/gu, ""))) continue;
+      if (posl.klic || !SLABA.test(posl.t.replace(/[^\p{L}]/gu, ""))) continue;
       r.pop(); radky[i + 1].unshift(posl);
       if (!r.length) { radky.splice(i, 1); i--; }
     }
     radky = radky.map((r) => ({ slova: r, sirka: sirkaR(r), vyska: Math.max(...r.map((w) => w.v)) }));
     sirkaBloku = Math.max(...radky.map((r) => r.sirka));
-    if (sirkaBloku <= MAX_SIRKA && radky.length <= 5) break;
+    if (sirkaBloku <= MAX_SIRKA && radky.length <= 4) break;
   }
-  const mezera = v * 0.27;
-  const vyskaBloku = radky.reduce((a, r) => a + r.vyska * 1.02, 0);
-  const x0 = Math.max(70, STRED_X - sirkaBloku / 2);
-  let y = 1340 - vyskaBloku / 2;
-  const ven = orez((kus.do - lokal) / 0.12);
-  for (const r of radky) {
-    const base = y + r.vyska * 0.8;
+  const mezera = v * PODCAST.MEZERA;
+  const x0 = Math.max(70, Math.min(W - 70 - sirkaBloku, STRED_X - sirkaBloku / 2));
+  let y = PODCAST.HORNI; // blok roste shora dolů, první řádek se nehýbe
+  for (const [ri, r] of radky.entries()) {
+    const base = y + r.vyska * (ri === 0 ? 0.78 : 0.86);
     let x = x0;
     for (const w of r.slova) {
       const d = lokal - w.od;
       if (d >= 0) {
-        const k = orez(d / (w.klic ? 0.22 : 0.16)), e = ease(k);
-        const sk = w.klic ? 0.72 + 0.28 * back(k) : 0.9 + 0.1 * e;
-        const cx = x + w.w / 2, cy = base - w.v * 0.35;
+        // vyjede zespodu o ~třetinu výšky a rozsvítí se z poloprůhledna (~0,12 s, bez zvětšení)
+        const k = orez(d / (w.klic ? 0.14 : 0.11)), e = ease(k);
         ctx.save();
-        ctx.translate(cx, cy + (1 - e) * 16); ctx.scale(sk, sk); ctx.translate(-cx, -cy);
-        ctx.globalAlpha = e * ven;
-        ctx.font = font(w, v);
-        ctx.fillStyle = w.typ === "cena" ? ZELENA : w.typ === "misto" ? KREMOVA : w.klic ? ZLATA : "#ffffff";
+        ctx.globalAlpha = 0.4 + 0.6 * e;
+        ctx.font = font(w);
         if (EMOJI.test(w.t)) ctx.font += ', "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
-        // měkký tmavý stín ve třech vrstvách: bez obrysu, ale čitelné i na bílém dresu a ledu
-        ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = w.v * 0.5; ctx.shadowOffsetY = w.v * 0.04;
-        ctx.fillText(w.t, x, base);
-        ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = w.v * 0.18; ctx.shadowOffsetY = w.v * 0.04;
-        ctx.fillText(w.t, x, base);
-        ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = w.v * 0.05; ctx.shadowOffsetY = w.v * 0.02;
-        ctx.fillText(w.t, x, base);
+        ctx.fillStyle = w.typ === "cena" ? ZELENA : w.klic ? ZLATA : "#ffffff";
+        const yy = base + (1 - e) * w.v * 0.32;
+        ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = w.v * 0.35; ctx.shadowOffsetY = w.v * 0.04;
+        ctx.fillText(w.t, x, yy);
+        ctx.shadowColor = "rgba(0,0,0,0.4)"; ctx.shadowBlur = w.v * 0.08; ctx.shadowOffsetY = w.v * 0.02;
+        ctx.fillText(w.t, x, yy);
         ctx.restore();
-        if (w.ikona) { // ikona naskočí kousek po slově
-          const di = orez((d - 0.1) / 0.28);
+        if (w.ikona) { // vlaječka / špendlík hned za slovem, menší, ve výšce písmen
+          const di = orez((d - 0.06) / 0.22);
           if (di > 0) {
-            const vel = w.v * (w.ikona.druh === "stat" ? 0.92 : 0.95), ix = x + w.tw + w.v * 0.16;
+            const vel = w.v * (w.ikona.druh === "stat" ? 0.74 : 0.72), ix = x + w.tw + w.v * 0.12;
             const img = w.ikona.druh === "stat" ? vlajka(w.ikona.iso) : null;
             if (w.ikona.druh === "stat" && !vlajky.has(w.ikona.iso)) nactiVlajku(w.ikona.iso);
-            ctx.save(); ctx.globalAlpha = ven;
+            ctx.save();
             if (w.ikona.druh === "stat") {
-              const sk2 = 0.4 + 0.6 * back(di), cx2 = ix + vel / 2, cy2 = base - w.v * 0.36;
-              ctx.translate(cx2, cy2); ctx.scale(sk2, sk2);
-              ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = w.v * 0.15;
+              const sk2 = 0.5 + 0.5 * back(di); ctx.translate(ix + vel / 2, base - w.v * 0.36); ctx.scale(sk2, sk2);
+              ctx.shadowColor = "rgba(0,0,0,0.4)"; ctx.shadowBlur = w.v * 0.12;
               if (img) ctx.drawImage(img, -vel / 2, -vel / 2, vel, vel);
               else { ctx.font = `${Math.round(vel * 0.85)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String.fromCodePoint(...[...w.ikona.iso].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)), 0, 0); }
-            } else kresliSpendlik(ctx, ix + vel * 0.32, base + w.v * 0.02 - (1 - odraz(di)) * w.v * 0.7, vel);
+            } else kresliSpendlik(ctx, ix + vel * 0.32, base + w.v * 0.02 - (1 - odraz(di)) * w.v * 0.6, vel);
             ctx.restore();
           }
         }
-        // červený křížek u záporu
-        const dz = d - 0.12;
+        const dz = d - 0.1; // červený křížek u záporu
         if (w.zapor && dz > 0) {
-          const kz = back(orez(dz / 0.2)), vel = w.v * 0.5 * kz, zx = x + w.w + w.v * 0.02, zy = base - w.v * 0.82;
-          ctx.save(); ctx.globalAlpha = ven; ctx.strokeStyle = "#ff2b2b"; ctx.lineCap = "round"; ctx.lineWidth = w.v * 0.12;
+          const kz = back(orez(dz / 0.2)), vel = w.v * 0.5 * kz, zx = x + w.tw + w.v * 0.05, zy = base - w.v * 0.82;
+          ctx.save(); ctx.strokeStyle = "#ff2b2b"; ctx.lineCap = "round"; ctx.lineWidth = w.v * 0.12;
           ctx.shadowColor = "rgba(0,0,0,0.4)"; ctx.shadowBlur = w.v * 0.12;
           ctx.beginPath(); ctx.moveTo(zx - vel / 2, zy - vel / 2); ctx.lineTo(zx + vel / 2, zy + vel / 2); ctx.moveTo(zx + vel / 2, zy - vel / 2); ctx.lineTo(zx - vel / 2, zy + vel / 2); ctx.stroke();
           ctx.restore();
@@ -664,13 +690,13 @@ function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
       }
       x += w.w + mezera;
     }
-    y += r.vyska * 1.02;
+    y += r.vyska * (ri === 0 ? 0.98 : 1.0);
   }
   ctx.restore();
 }
 
 window.DHTitulky = {
-  ZLATA, kresliPodcast, zvukTitulku, VEDLEJSI, SFX_VARIANTY, varianta, nastavVariantu, SFX_DRUHY, vlastniZvuky, vlastniZvuk, nastavVlastniZvuk, smazVlastniZvuk, zvukSynt, cinknutiSynt,
+  ZLATA, kresliPodcast, zlataSlova, predstihWhoosh, PODCAST, zvukTitulku, VEDLEJSI, SFX_VARIANTY, varianta, nastavVariantu, SFX_DRUHY, vlastniZvuky, vlastniZvuk, nastavVlastniZvuk, smazVlastniZvuk, zvukSynt, cinknutiSynt,
   ZELENA, KREMOVA, PISMO_CENA, PISMO_MISTO, STRED_X, MAX_SIRKA,
   oznac, nactiPisma, nactiVlajku, pripravTexty, kresliMisto, kresliSpendlik, stitkyMist, cinknuti, vyvaz, startySlov, barvaSlova, kresliPop, kresliBox,
 };
