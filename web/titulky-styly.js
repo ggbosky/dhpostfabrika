@@ -304,7 +304,7 @@ function cinknuti(sr = 48000) {
 
 const SLABA = /^(a|i|k|o|s|u|v|z|ke|ku|se|ve|ze|na|do|od|po|za|že|the|a|an|of)$/iu;
 // vyvážené zalomení: řádky co nejpodobněji dlouhé, nic nepřeteče, předložka nezůstane na konci řádku
-function vyvaz(sirky, mezera, max, maxRadku = 3, slova = []) {
+function vyvaz(sirky, mezera, max, maxRadku = 3, slova = [], spolu = null) {
   const n = sirky.length;
   const delka = (i, j) => { let s = 0; for (let k = i; k < j; k++) s += sirky[k] + (k > i ? mezera : 0); return s; };
   const best = new Array(n + 1).fill(Infinity), od = new Array(n + 1).fill(-1), radku = new Array(n + 1).fill(0);
@@ -317,6 +317,7 @@ function vyvaz(sirky, mezera, max, maxRadku = 3, slova = []) {
       const volno = max - L;
       let cena = volno * volno;
       if (j < n && SLABA.test(String(slova[j - 1] || "").replace(/[^\p{L}]/gu, ""))) cena += max * max * 4;
+      if (j < n && spolu?.(j - 1)) cena += max * max * 8; // cenu / místo nedělit mezi řádky
       if (j - i === 1 && n > 2 && j === n) cena += max * max * 0.6; // osamocené poslední slovo
       if (best[i] + cena < best[j]) { best[j] = best[i] + cena; od[j] = i; radku[j] = radku[i] + 1; }
     }
@@ -335,6 +336,9 @@ function startySlov(kus, pocet, texty) {
   return zn.map((z) => { const s = kus.od + (kum / celk) * rozsah; kum += z; return s; });
 }
 
+// slovo i a i+1 patří k sobě (cena, víceslovné místo)
+const spoluZ = (zn, idx = (k) => k) => (k) => { const a = zn[idx(k)], b = zn[idx(k + 1)]; return !!(a && b && a.typ && a.typ === b.typ && (a.typ === "cena" || a.misto?.nazev === b.misto?.nazev)); };
+
 function barvaSlova(z, zvyraznene, vychozi = "#fff", aktivni = null) {
   if (z.typ === "cena") return ZELENA;
   if (z.typ === "misto") return KREMOVA;
@@ -352,8 +356,10 @@ function kresliPop(ctx, kus, lokal, zvyraznit = true) {
   const skup = []; let g = [];
   zn.forEach((z, i) => {
     const znaku = g.reduce((s, k) => s + zn[k].t.length + 1, 0);
-    const drzi = g.length && z.typ && zn[g[g.length - 1]].typ === z.typ;
-    if (g.length && !drzi && (g.length >= 3 || znaku + z.t.length > 16)) { skup.push(g); g = []; }
+    const drzi = g.length && spoluZ(zn)(i - 1);
+    let beh = 1; while (i + beh < zn.length && spoluZ(zn)(i + beh - 1)) beh++; // délka ceny / místa od tohoto slova
+    const zacatekBehu = beh > 1 && !drzi;
+    if (g.length && !drzi && (g.length >= 3 || znaku + z.t.length > 16 || (zacatekBehu && g.length + beh > 3))) { skup.push(g); g = []; }
     g.push(i);
   });
   if (g.length) skup.push(g);
@@ -368,7 +374,7 @@ function kresliPop(ctx, kus, lokal, zvyraznit = true) {
   for (; v >= 64; v -= 6) {
     ctx.font = `900 ${v}px ${PISMO_POP}`;
     sirky = texty.map((t) => ctx.measureText(t).width);
-    rozvrh = vyvaz(sirky, v * 0.25, MAX_SIRKA, 2, texty);
+    rozvrh = vyvaz(sirky, v * 0.34, MAX_SIRKA, 2, texty, spoluZ(zn, (k) => sk[k]));
     if (rozvrh) break;
   }
   if (!rozvrh) rozvrh = [[0, texty.length]];
@@ -377,14 +383,14 @@ function kresliPop(ctx, kus, lokal, zvyraznit = true) {
   ctx.translate(STRED_X, 1185); ctx.scale(skPop, skPop); ctx.translate(-STRED_X, -1185);
   ctx.globalAlpha = ven;
   rozvrh.forEach(([a, b], r) => {
-    const sirka = sirky.slice(a, b).reduce((s, w) => s + w, 0) + v * 0.25 * (b - a - 1);
+    const sirka = sirky.slice(a, b).reduce((s, w) => s + w, 0) + v * 0.34 * (b - a - 1);
     let x = STRED_X - sirka / 2;
     const y = y0 + r * radek;
     for (let k = a; k < b; k++) {
       const i = sk[k], z = zn[i];
       const mluvi = lokal >= starty[i] && (i === tokens.length - 1 || lokal < starty[i + 1]);
       const dW = lokal - starty[i];
-      const s = mluvi ? 1 + 0.1 * Math.max(0, 1 - dW / 0.18) : 1;
+      const s = mluvi ? 1 + 0.07 * Math.max(0, 1 - dW / 0.18) : 1;
       ctx.save();
       ctx.translate(x + sirky[k] / 2, y - v * 0.35); ctx.scale(s, s); ctx.translate(-(x + sirky[k] / 2), -(y - v * 0.35));
       ctx.globalAlpha = ven * (dW >= -0.02 ? 1 : 0.55);
@@ -394,7 +400,7 @@ function kresliPop(ctx, kus, lokal, zvyraznit = true) {
       ctx.fillStyle = barvaSlova(z, zvyraznit && /\*/.test(tokens[i]), "#fff", mluvi && zvyraznit ? "#ffe600" : null);
       ctx.fillText(texty[k], x, y);
       ctx.restore();
-      x += sirky[k] + v * 0.25;
+      x += sirky[k] + v * 0.34;
     }
   });
   ctx.restore();
@@ -413,7 +419,7 @@ function kresliBox(ctx, kus, lokal, zvyraznit = true, barva = "#e01e26") {
   for (; v >= 56; v -= 4) {
     nastav(v);
     sirky = texty.map((t) => ctx.measureText(t).width);
-    rozvrh = vyvaz(sirky, v * 0.3, MAX_SIRKA, 3, texty);
+    rozvrh = vyvaz(sirky, v * 0.3, MAX_SIRKA, 3, texty, spoluZ(zn));
     if (rozvrh) break;
   }
   if (!rozvrh) rozvrh = [[0, texty.length]];
@@ -449,7 +455,10 @@ function kresliBox(ctx, kus, lokal, zvyraznit = true, barva = "#e01e26") {
     const z = zn[i];
     ctx.fillStyle = i === akt && zvyraznit && z.typ !== "cena" ? "#fff" : barvaSlova(z, zvyraznit && /\*/.test(tokens[i]));
     if (i === akt && z.typ === "cena") ctx.fillStyle = "#fff";
-    if (z.typ && !(i === akt && zvyraznit)) { ctx.lineJoin = "round"; ctx.lineWidth = v * 0.12; ctx.strokeStyle = z.typ === "cena" ? "#03270b" : "#2a1d00"; ctx.strokeText(texty[i], p.x, p.y + (1 - e) * 16); }
+    if (!(i === akt && zvyraznit)) { // tenký tmavý obrys: čitelné i na bílém dresu a ledu
+      ctx.lineJoin = "round"; ctx.lineWidth = v * (z.typ ? 0.12 : 0.09); ctx.strokeStyle = z.typ === "cena" ? "#03270b" : z.typ === "misto" ? "#2a1d00" : "rgba(0,0,0,0.85)";
+      ctx.strokeText(texty[i], p.x, p.y + (1 - e) * 16);
+    }
     ctx.fillText(texty[i], p.x, p.y + (1 - e) * 16);
     ctx.restore();
   }
