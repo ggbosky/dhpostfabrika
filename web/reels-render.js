@@ -85,11 +85,14 @@ function autoTitulky(text, hlasDelka, volby = null) {
   const kusy = [];  // {text, veta, n}
   let kus = [], iVety = 0;
   const delkaKusu = (k) => k.join(" ").replace(/\*/g, "").length;
+  // cena („35 $ = 730 Kč“) a víceslovné místo („Los Angeles“) se nikdy nerozdělí do dvou kousků
+  const zn = window.DHTitulky?.oznac(zdroj);
+  const drzi = (i) => zn && zn[i + 1] && zn[i].typ && zn[i].typ === zn[i + 1].typ && (zn[i].typ === "cena" || zn[i].misto?.nazev === zn[i + 1].misto?.nazev);
   zdroj.forEach((w, i) => {
     kus.push(w);
     const kv = konecVety(w), carka = /[:;,]$/.test(w.replace(/\*/g, ""));
     // krátké úderné kousky (max ~3–4 slova) – moderní titulky na Reels/Shorts
-    if (delkaKusu(kus) >= 18 || kv || (carka && kus.length >= 2) || kus.length >= 4 || i === zdroj.length - 1) { kusy.push({ text: kus.join(" "), veta: iVety, n: kus.length }); kus = []; }
+    if (i === zdroj.length - 1 || (!(drzi(i) && kus.length < 7 && !kv) && (delkaKusu(kus) >= 18 || kv || (carka && kus.length >= 2) || kus.length >= 4))) { kusy.push({ text: kus.join(" "), veta: iVety, n: kus.length }); kus = []; }
     if (kv) iVety++;
   });
   // Neuzavřené *zvýraznění* přes hranici kusu doplníme.
@@ -272,7 +275,7 @@ function zalomBohaty(ctx, text, max) { return G().zalomBohaty(ctx, text, max); }
 // *klíčová slova* jsou červená. kus = { text, od, do, slova?: [{od, do}] }, lokal = čas ve scéně.
 const TIT_AKTIVNI = "#ffd400", TIT_KLIC = "#ff3b3b";
 function kresliTitulky(ctx, kus, lokal, zvyraznit, pop = 1) {
-  const t = (zvyraznit ? kus.text : kus.text.replace(/\*/g, "")).toUpperCase();
+  const t = (zvyraznit ? kus.text : kus.text.replace(/\*/g, "")).replace(/\[\[|\]\]/g, "").toUpperCase();
   ctx.save();
   if (pop !== 1) { ctx.translate(W / 2, 1400); ctx.scale(pop, pop); ctx.translate(-W / 2, -1400); }
   let v = 84, radky;
@@ -385,12 +388,15 @@ function mjRozvrh(ctx, slova, max) {
   }
   return radky;
 }
-function kresliTitulkyMajstr(ctx, kus, lokal, zvyraznit, velkaCisla = true) {
+function kresliTitulkyMajstr(ctx, kus, lokal, zvyraznit, velkaCisla = true, cenyMista = true) {
   const surova = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean); // nezlomitelná mezera (18\u00a0000) drží číslo pohromadě
   if (!surova.length) return;
-  const slova = surova.map((w) => {
-    const t = w.replace(/\*/g, "");
-    return { t, klic: zvyraznit && (/\*/.test(w) || /\d/.test(t)) };
+  // ceny zeleně, místa krémově (DHTitulky); ruční [[místo]] se zobrazí bez závorek
+  const zn = window.DHTitulky?.oznac(surova);
+  const slova = surova.map((w, i) => {
+    const t = zn ? zn[i].t : w.replace(/\*/g, "");
+    const typ = cenyMista && zn ? zn[i].typ : null;
+    return { t, typ, klic: (zvyraznit && (/\*/.test(w) || /\d/.test(t))) || typ === "cena" };
   });
   // kdy které slovo zazní: přesné časy slov, jinak podle počtu znaků v rámci kusu
   let starty;
@@ -411,7 +417,7 @@ function kresliTitulkyMajstr(ctx, kus, lokal, zvyraznit, velkaCisla = true) {
   const odchod = mjOrez((kus.do - lokal) / 0.12);
   // obří číslo v pozadí (rok, číslo dresu, skóre) – za titulky, nad nimi je místo
   if (velkaCisla) {
-    const w = slova.find((x, i) => x.klic && lokal >= starty[i] && /^\d{1,4}[.,!?:;]*$/.test(x.t));
+    const w = slova.find((x, i) => x.klic && x.typ !== "cena" && lokal >= starty[i] && /^\d{1,4}[.,!?:;]*$/.test(x.t));
     if (w) {
       const d = lokal - starty[slova.indexOf(w)];
       const k = mjEase(mjOrez(d / 0.32));
@@ -454,12 +460,16 @@ function kresliTitulkyMajstr(ctx, kus, lokal, zvyraznit, velkaCisla = true) {
         const rozmaz = (1 - e) * 9 + (1 - odchod) * 8;
         if (rozmaz > 0.3) ctx.filter = `blur(${rozmaz.toFixed(1)}px)`;
         // měkký tmavý stín ve dvou vrstvách: čitelné i na bílém dresu a ledu, bez obrysu
-        ctx.fillStyle = w.klic ? MJ_ZLUTA : "#ffffff";
+        ctx.fillStyle = w.typ === "cena" ? window.DHTitulky.ZELENA : w.typ === "misto" ? window.DHTitulky.KREMOVA : w.klic ? MJ_ZLUTA : "#ffffff";
         // čísla se protočí od nuly (0,7 s)
         let text = w.t;
         const c = w.klic ? mjCislo(w.t) : null;
         if (c && c.hodnota >= 100 && !(!c.tisice && /^\d{4}$/.test(String(c.hodnota))) && d < 0.7) text = mjFormat(c, c.hodnota * mjEase(mjOrez(d / 0.7)));
         ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = w.v * 0.45; ctx.shadowOffsetY = w.v * 0.04;
+        if (w.typ) { // cena / místo: tmavý obrys, aby zelená a krémová svítila i na bílém dresu
+          ctx.lineJoin = "round"; ctx.lineWidth = w.v * 0.13; ctx.strokeStyle = w.typ === "cena" ? "#03270b" : "#2a1d00";
+          ctx.strokeText(text, x, base);
+        }
         ctx.fillText(text, x, base);
         ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = w.v * 0.12; ctx.shadowOffsetY = w.v * 0.03;
         ctx.fillText(text, x, base);
@@ -661,6 +671,46 @@ function punchNaSlovo(s, lokal) {
   return Math.max(0, Math.min(1, d / 0.09)) * Math.max(0, 1 - Math.max(0, d - 0.35) / 0.4);
 }
 
+// štítky míst ve scéně (první zmínka každého místa, ~2,6 s) – spočítá se jednou za text scény
+const stitkyCache = new WeakMap();
+function stitkySceny(s) {
+  const T = window.DHTitulky;
+  if (!T) return [];
+  const klic = (s.titulky || []).map((k) => `${k.od}|${k.do}|${k.text}`).join("§");
+  const c = stitkyCache.get(s);
+  if (c && c.klic === klic) return c.st;
+  const ud = [];
+  for (const kus of s.titulky || []) {
+    const tok = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean);
+    const zn = T.oznac(tok), st = T.startySlov(kus, tok.length, zn.map((z) => z.t));
+    zn.forEach((z, i) => { if (z.misto && (i === 0 || zn[i - 1].misto?.nazev !== z.misto.nazev)) ud.push({ misto: z.misto, od: st[i] }); });
+  }
+  const st = T.stitkyMist(ud);
+  stitkyCache.set(s, { klic, st });
+  return st;
+}
+// časy cinknutí (ceny) v celém reelu – absolutní čas
+function casyCen(p, osa) {
+  const T = window.DHTitulky, vz = p.vzhled || {};
+  if (!T || vz.cenyMista === false || vz.titulky === false) return [];
+  const out = [];
+  const hacek = vz.hacek !== false && textHacku(p);
+  for (const seg of osa.segmenty) {
+    if (seg.i === 0 && hacek) continue; // v háčku se titulky nekreslí
+    for (const kus of seg.scena.titulky || []) {
+      const tok = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean);
+      const zn = T.oznac(tok), st = T.startySlov(kus, tok.length, zn.map((z) => z.t));
+      zn.forEach((z, i) => {
+        if (z.typ !== "cena" || (i > 0 && zn[i - 1].typ === "cena")) return;
+        const t = seg.od + st[i];
+        if (t < osa.celkem - (vz.outro !== false ? OUTRO_S : 0) && !out.some((x) => Math.abs(x - t) < 0.6)) out.push(t);
+      });
+    }
+  }
+  return out;
+}
+const textyReelu = (p) => (p.sceny || []).flatMap((s) => (s.titulky || []).map((k) => k.text));
+
 // Jeden snímek v čase t. Média musí být už nastavená na správný čas (seek / přehrávání).
 async function kresliSnimek(ctx, p, osa, t, elementy) {
   const vz = p.vzhled || {};
@@ -724,7 +774,15 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
   }
   if (vz.titulky !== false && !hacek && !outroBezi) {
     const kus = (s.titulky || []).find((k) => lokal >= k.od && lokal < k.do);
-    if (kus && (vz.titulkyStyl || "majstrstyk") === "majstrstyk") kresliTitulkyMajstr(ctx, kus, lokal, vz.zvyrazneni !== false, vz.velkaCisla !== false);
+    const styl = vz.titulkyStyl || "majstrstyk", T = window.DHTitulky;
+    // štítek místa (vlaječka / špendlík) nahoře – pod nadpisem scény, pokud tam je
+    if (vz.cenyMista !== false && T) {
+      const st = stitkySceny(s).find((x) => lokal >= x.od && lokal < x.do);
+      if (st) T.kresliMisto(ctx, st.misto, lokal - st.od, st.do - lokal, s.titulek ? 700 : 430);
+    }
+    if (kus && styl === "majstrstyk") kresliTitulkyMajstr(ctx, kus, lokal, vz.zvyrazneni !== false, vz.velkaCisla !== false, vz.cenyMista !== false);
+    else if (kus && styl === "pop" && T) T.kresliPop(ctx, kus, lokal, vz.zvyrazneni !== false);
+    else if (kus && styl === "box" && T) T.kresliBox(ctx, kus, lokal, vz.zvyrazneni !== false);
     else if (kus) kresliTitulky(ctx, kus, lokal, vz.zvyrazneni !== false, 1 + 0.06 * Math.max(0, 1 - (lokal - kus.od) / 0.12));
   }
   if (fire) {
@@ -778,6 +836,16 @@ async function smichejProjekt(p, osa, pokrok = () => {}) {
     }
     pokrok(seg.i / osa.segmenty.length);
   }
+  // cinknutí peněz u cen (syntetizovaný zvuk)
+  if (p.vzhled?.cinknuti !== false) {
+    const casy = casyCen(p, osa);
+    if (casy.length && window.DHTitulky) {
+      try {
+        const cink = await window.DHTitulky.cinknuti(A().VZORKOVANI || 48000);
+        for (const t of casy) stopy.push({ buffer: cink, od: Math.max(0, t - 0.03), delka: Math.min(cink.duration, osa.celkem - t), hlasitost: 0.6, nabeh: 0.001, dobeh: 0.08 });
+      } catch { /* bez zvuku cinknutí */ }
+    }
+  }
   let hudba = null;
   if (p.hudba?.souborId) {
     const buf = await A().dekoduj(p.hudba.souborId, () => U().souborBlob(p.hudba.souborId));
@@ -797,6 +865,7 @@ class Nahled {
   async nacti(p, priStavu = () => {}) {
     this.p = p;
     await nactiPismaMajstr();
+    await window.DHTitulky?.pripravTexty(textyReelu(p));
     this.osa = casovaOsa(p);
     this.el = new Map();
     for (const s of p.sceny) {
@@ -915,6 +984,7 @@ async function render(p, { pokrok = () => {}, zruseno = () => false } = {}) {
   if (!format.video || !format.audio) throw new Error(format.poznamka);
   const Mp4Muxer = await nactiMuxer();
   await nactiPismaMajstr();
+  await window.DHTitulky?.pripravTexty(textyReelu(p));
   const osa = casovaOsa(p);
 
   pokrok(0, "Míchám zvuk…");
@@ -1114,6 +1184,7 @@ function hashTextu(t) {
 // Obálka reelu = snímek s háčkem (0,3 s) jako PNG 1080×1920 – nahraj ji v Instagramu jako „Obálku“.
 async function obalka(p, t = 0.3) {
   await nactiPismaMajstr();
+  await window.DHTitulky?.pripravTexty(textyReelu(p));
   const osa = casovaOsa(p);
   const el = new Map();
   for (const z of zaberySceny(p.sceny[0] || {})) {
@@ -1127,5 +1198,5 @@ async function obalka(p, t = 0.3) {
   return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
 }
 
-window.DHReelsRender = { obalka, kresliTitulkyMajstr, nactiPismaMajstr, textHacku, kresliHacek, OUTRO_S, nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
+window.DHReelsRender = { casyCen, stitkySceny, obalka, kresliTitulkyMajstr, nactiPismaMajstr, textHacku, kresliHacek, OUTRO_S, nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
 })();

@@ -49,6 +49,15 @@ function osaReelu(p, reel, hlasDelka = 0) {
     }
   }
   const osa = { useky, konecReci, celkem: konecReci + zaver, zaver, slova };
+  // ceny zeleně + cinknutí, místa jako štítek s vlaječkou / špendlíkem (sdílené s Reels: titulky-styly.js)
+  const T = window.DHTitulky;
+  osa.stitky = []; osa.ceny = [];
+  if (T && reel.cenyMista !== false) {
+    const zn = T.oznac(slova.map((w) => w.text));
+    slova.forEach((w, i) => { w.typ = zn[i].typ; w.misto = zn[i].misto; });
+    osa.stitky = T.stitkyMist(slova.filter((w, i) => w.misto && (i === 0 || slova[i - 1].misto?.nazev !== w.misto.nazev)).map((w) => ({ misto: w.misto, od: w.od })), { konec: konecReci });
+    slova.forEach((w, i) => { if (w.typ === "cena" && slova[i - 1]?.typ !== "cena" && !osa.ceny.some((c) => Math.abs(c - w.od) < 0.6)) osa.ceny.push(w.od); });
+  }
   osa.skupiny = skupiny(reel, slova, konecReci);
   const kdy = (x, vychozi) => { const w = slova.find((q) => q.id === x.slovo); return w ? { ...x, od: Math.max(0, w.od - 0.05), do: Math.min(konecReci, Math.max(0, w.od - 0.05) + (x.trvani || vychozi)) } : null; };
   osa.fotky = (reel.fotky || []).filter((f) => !f.vypnuto && f.mediaId).map((f) => kdy(f, f.druh === "plocha" ? 2.4 : 1.6)).filter(Boolean);
@@ -75,7 +84,8 @@ function skupiny(reel, slova, konecReci) {
   slova.forEach((w, i) => {
     const pred = slova[i - 1], zlom = reel.zlomy?.[w.id];
     const silne = zv(w) && J().holy(w.text).length >= 5;
-    if (k.length && (zlom === true || (zlom !== false && (
+    const drzi = pred && pred.typ && pred.typ === w.typ && (w.typ === "cena" || pred.misto?.nazev === w.misto?.nazev) && k.length < 7; // cenu / místo nerozdělit
+    if (k.length && (zlom === true || (zlom !== false && !drzi && (
       k.length >= 4 || znaku(k) + w.text.length > 21 || w.od - pred.do > 0.35 || /[.!?…]$/.test(pred.text) || (/[,;:]$/.test(pred.text) && k.length >= 2)
       || (silne && k.length >= 2 && !PREDLOZKY.test(J().holy(pred.text))) || (zv(k[k.length - 1]) && !zv(w) && k.length >= 2))))) zavri();
     k.push(w);
@@ -114,7 +124,7 @@ function kresliTitulky(ctx, g, t, barvy) {
       ctx.shadowColor = "rgba(0,0,0,.85)"; ctx.shadowBlur = v * 0.2; ctx.shadowOffsetY = v * 0.05;
       ctx.lineWidth = v * 0.1; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.strokeText(w.t, x, y);
       ctx.shadowBlur = v * 0.08; ctx.shadowOffsetY = v * 0.03;
-      ctx.fillStyle = w.zv ? barvy.text : "#fff"; ctx.fillText(w.t, x, y);
+      ctx.fillStyle = w.typ === "cena" ? window.DHTitulky.ZELENA : w.typ === "misto" ? window.DHTitulky.KREMOVA : w.zv ? barvy.text : "#fff"; ctx.fillText(w.t, x, y);
       ctx.restore();
     }
     x += sw + v * mez;
@@ -316,6 +326,8 @@ function kresliSnimek(ctx, p, reel, osa, t, el, media, { editor = false, sHlasem
         ctx.drawImage(m, W / 2 - (m.width * s) / 2, Math.max(horni, H - m.height * s + 14) + (1 - vj) * vidi + (1 - od) * vidi, m.width * s, m.height * s); ctx.restore();
       }
     }
+    const st = !karta && (osa.stitky || []).find((x) => t >= x.od && t < x.do);
+    if (st) window.DHTitulky.kresliMisto(ctx, st.misto, t - st.od, st.do - t, 430);
     if (reel.titulkyZap !== false) { const g = osa.skupiny.find((q) => t >= q.od - 0.001 && t < q.do); if (g) kresliTitulky(ctx, g, t, barvy); }
   } else kresliZaver(ctx, reel, t - osa.konecReci, barvy, osa, editor && !sHlasem);
   ctx.restore();
@@ -516,6 +528,10 @@ async function smichej(p, reel, osa, zdroj, { hlas = null, hudba = null } = {}) 
     stopy.push({ buffer: buf, od: u.t0, delka: u.t1 - u.t0, hlas: true, nabeh: 0.02, dobeh: posl ? 0.1 : 0.03 });
   }
   if (hlas) stopy.push({ buffer: hlas, od: osa.konecReci + 0.45, delka: hlas.duration, hlas: true, nabeh: 0.02, dobeh: 0.05 });
+  // cinknutí peněz u cen
+  if (osa.ceny?.length && reel.cinknuti !== false && window.DHTitulky) {
+    try { const cink = await window.DHTitulky.cinknuti(48000); for (const t of osa.ceny) stopy.push({ buffer: cink, od: Math.max(0, t - 0.03), delka: Math.min(cink.duration, osa.celkem - t), hlasitost: 0.6, nabeh: 0.001, dobeh: 0.08 }); } catch { /* bez cinknutí */ }
+  }
   return A().smichej({ celkem: osa.celkem, stopy, hudba: hudba ? { ...hudba, utlumOd: osa.konecReci, utlum: 0.45 } : null });
 }
 
@@ -527,6 +543,7 @@ async function exportuj(p, reel, zdroj, media, { hlas = null, hudba = null, pokr
   if (format.audio.mux !== "aac") throw new Error("Tenhle prohlížeč neumí zvuk AAC, který chce Instagram. Otevři aplikaci v Chrome nebo Edge na Macu či Windows.");
   const Mp4Muxer = await R().nactiMuxer(); await nactiPisma();
   const osa = osaReelu(p, reel, hlas?.duration || 0);
+  await window.DHTitulky?.pripravTexty([osa.slova.map((w) => w.text).join(" ")]);
   pokrok(0, "Míchám zvuk…");
   const mix = await smichej(p, reel, osa, zdroj, { hlas, hudba });
   const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: "avc", width: W, height: H, frameRate: FPS }, audio: { codec: "aac", sampleRate: 48000, numberOfChannels: 2 }, fastStart: "in-memory", firstTimestampBehavior: "offset" });
