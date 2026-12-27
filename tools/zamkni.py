@@ -78,12 +78,16 @@ def nacti_uzivatele(text: str, heslo: str) -> list:
     """[(normalizované jméno, zobrazované jméno, heslo)] ze secretu APP_UZIVATELE (+ APP_HESLO jako starší přihlášení)."""
     uzivatele, videno = [], set()
     for i, radek in enumerate(text.replace("\r", "").split("\n"), 1):
-        radek = radek.strip()
+        radek = radek.strip().strip("`").strip()
         if not radek or radek.startswith("#"):
             continue
-        if ":" not in radek:
-            sys.exit(f"APP_UZIVATELE, řádek {i}: chybí dvojtečka. Formát je  Jméno: heslo")
-        jmeno, h = (x.strip() for x in radek.split(":", 1))
+        # oddělovač: dvojtečka (tolerujeme i =, ;, tabulátor a širokou dvojtečku z mobilu) – rozdělí se na prvním výskytu
+        pozice = [radek.find(z) for z in (":", "：", "=", ";", "\t") if z in radek]
+        if not pozice:
+            sys.exit(f"APP_UZIVATELE, řádek {i}: chybí dvojtečka mezi jménem a heslem (řádek má {len(radek)} znaků). "
+                     "Formát je  Jméno: heslo  – každý člověk na vlastním řádku.")
+        p = min(pozice)
+        jmeno, h = radek[:p].strip(), radek[p + 1:].strip()
         norm = normalizuj(jmeno)
         if norm in VYHRAZENE:
             sys.exit(f"APP_UZIVATELE, řádek {i}: jméno „{jmeno}“ je vyhrazené, zvol jiné.")
