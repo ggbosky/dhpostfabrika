@@ -92,7 +92,8 @@ function autoTitulky(text, hlasDelka, volby = null) {
     kus.push(w);
     const kv = konecVety(w), carka = /[:;,]$/.test(w.replace(/\*/g, ""));
     // krátké úderné kousky (max ~3–4 slova) – moderní titulky na Reels/Shorts
-    if (i === zdroj.length - 1 || (!(drzi(i) && kus.length < 7 && !kv) && (delkaKusu(kus) >= 18 || kv || (carka && kus.length >= 2) || kus.length >= 4))) { kusy.push({ text: kus.join(" "), veta: iVety, n: kus.length }); kus = []; }
+    const predlozka = /^(a|i|k|o|s|u|v|z|ke|ku|se|ve|ze|na|do|od|po|za|pro|při)$/iu.test(w.replace(/[^\p{L}]/gu, "")) && kus.length < 6;
+    if (i === zdroj.length - 1 || (!(drzi(i) && kus.length < 7 && !kv) && !predlozka && (delkaKusu(kus) >= 18 || kv || (carka && kus.length >= 2) || kus.length >= 4))) { kusy.push({ text: kus.join(" "), veta: iVety, n: kus.length }); kus = []; }
     if (kv) iVety++;
   });
   // Neuzavřené *zvýraznění* přes hranici kusu doplníme.
@@ -709,6 +710,36 @@ function casyCen(p, osa) {
   }
   return out;
 }
+// zvuky titulků zapnuté? (výchozí jen u stylu Podcast)
+const sfxTitulkuZap = (vz) => vz.sfxTitulky === true || (vz.sfxTitulky == null && (vz.titulkyStyl || "majstrstyk") === "podcast");
+// časy zvuků titulků: pop při naskočení kousku, jasnější pop u klíčového slova, whoosh na střihu
+function casySfxTitulku(p, osa) {
+  const T = window.DHTitulky, vz = p.vzhled || {};
+  const out = { pop: [], klic: [], whoosh: [] };
+  if (!T || !sfxTitulkuZap(vz)) return out;
+  const konec = osa.celkem - (vz.outro !== false ? OUTRO_S : 0);
+  const ceny = casyCen(p, osa);
+  const hacek = vz.hacek !== false && textHacku(p);
+  for (const seg of osa.segmenty) {
+    if (seg.i > 0) out.whoosh.push(Math.max(0, seg.od - 0.28));
+    if (vz.titulky === false || (seg.i === 0 && hacek)) continue;
+    for (const kus of seg.scena.titulky || []) {
+      const tok = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean);
+      const zn = T.oznac(tok), st = T.startySlov(kus, tok.length, zn.map((z) => z.t));
+      const t0 = seg.od + kus.od;
+      if (t0 < konec) out.pop.push(t0);
+      tok.forEach((w, i) => {
+        const t = seg.od + st[i];
+        if (i === 0 || t >= konec || zn[i].typ) return;
+        if (vz.zvyrazneni !== false && (/\*/.test(w) || /\d/.test(w))) out.klic.push(t);
+      });
+    }
+  }
+  const blizko = (t, v) => v.some((x) => Math.abs(x - t) < 0.18);
+  out.pop = out.pop.filter((t) => !blizko(t, ceny));
+  out.klic = out.klic.filter((t) => !blizko(t, ceny) && !blizko(t, out.pop));
+  return out;
+}
 const textyReelu = (p) => (p.sceny || []).flatMap((s) => (s.titulky || []).map((k) => k.text));
 
 // Jeden snímek v čase t. Média musí být už nastavená na správný čas (seek / přehrávání).
@@ -781,6 +812,7 @@ async function kresliSnimek(ctx, p, osa, t, elementy) {
       if (st) T.kresliMisto(ctx, st.misto, lokal - st.od, st.do - lokal, s.titulek ? 700 : 430);
     }
     if (kus && styl === "majstrstyk") kresliTitulkyMajstr(ctx, kus, lokal, vz.zvyrazneni !== false, vz.velkaCisla !== false, vz.cenyMista !== false);
+    else if (kus && styl === "podcast" && T) T.kresliPodcast(ctx, kus, lokal, vz.zvyrazneni !== false);
     else if (kus && styl === "pop" && T) T.kresliPop(ctx, kus, lokal, vz.zvyrazneni !== false);
     else if (kus && styl === "box" && T) T.kresliBox(ctx, kus, lokal, vz.zvyrazneni !== false);
     else if (kus) kresliTitulky(ctx, kus, lokal, vz.zvyrazneni !== false, 1 + 0.06 * Math.max(0, 1 - (lokal - kus.od) / 0.12));
@@ -845,6 +877,17 @@ async function smichejProjekt(p, osa, pokrok = () => {}) {
         for (const t of casy) stopy.push({ buffer: cink, od: Math.max(0, t - 0.03), delka: Math.min(cink.duration, osa.celkem - t), hlasitost: 0.6, nabeh: 0.001, dobeh: 0.08 });
       } catch { /* bez zvuku cinknutí */ }
     }
+  }
+  // zvuky titulků (pop / whoosh)
+  if (window.DHTitulky && sfxTitulkuZap(p.vzhled || {})) {
+    try {
+      const sr = A().VZORKOVANI || 48000, c = casySfxTitulku(p, osa);
+      for (const [druh, hl] of [["pop", 0.32], ["klic", 0.42], ["whoosh", 0.3]]) {
+        if (!c[druh].length) continue;
+        const buf = await window.DHTitulky.zvukTitulku(druh, sr);
+        for (const t of c[druh]) stopy.push({ buffer: buf, od: t, delka: Math.min(buf.duration, osa.celkem - t), hlasitost: hl, nabeh: 0.001, dobeh: 0.03 });
+      }
+    } catch { /* bez zvuků titulků */ }
   }
   let hudba = null;
   if (p.hudba?.souborId) {
@@ -1198,5 +1241,5 @@ async function obalka(p, t = 0.3) {
   return new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92));
 }
 
-window.DHReelsRender = { casyCen, stitkySceny, obalka, kresliTitulkyMajstr, nactiPismaMajstr, textHacku, kresliHacek, OUTRO_S, nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
+window.DHReelsRender = { casySfxTitulku, sfxTitulkuZap, casyCen, stitkySceny, obalka, kresliTitulkyMajstr, nactiPismaMajstr, textHacku, kresliHacek, OUTRO_S, nactiMuxer, seekTo, vetyTextu, zaberySceny, aktivniZaber, W, H, FPS, casovaOsa, autoTitulky, srt, odhadDelky, pripravMedium, zapomenMedium, kresliSnimek, Nahled, render, kontrola, zjistiFormat, hashTextu, smichejProjekt, MIN_SEGMENTU };
 })();
