@@ -9,7 +9,8 @@ let asr = null;
 async function nactiModel(onStav = () => {}) {
   if (asr) return asr;
   asr = (async () => {
-    const { pipeline } = await import(TRANSFORMERS);
+    const { pipeline, env } = await import(TRANSFORMERS);
+    env.useWasmCache = false; // jinak se jádro načítá přes blob: adresu, kterou zakazuje CSP stránky
     const progress_callback = (x) => { if (x?.status === "progress" && x.total > 5e6) onStav(`⬇️ Stahuji model pro přesné titulky (jen poprvé, ~220 MB)… ${Math.round(x.progress || 0)} %`); };
     const dtype = { encoder_model: "q4", decoder_model_merged: "q8" };
     // WebGPU jen když opravdu je grafický adaptér (jinak by se backend „zasekl“ a nešel by ani WASM)

@@ -13,7 +13,7 @@ const modely = {}; // druh → Promise<pipeline>
 function nactiModel(druh) {
   if (!modely[druh]) {
     const m = MODELY[druh];
-    modely[druh] = import(TRANSFORMERS).then(({ pipeline }) => pipeline("background-removal", m.id, { dtype: m.dtype, device: "wasm" }));
+    modely[druh] = import(TRANSFORMERS).then(({ pipeline, env }) => { env.useWasmCache = false; return pipeline("background-removal", m.id, { dtype: m.dtype, device: "wasm" }); }); // bez blob: adres, které zakazuje CSP
     modely[druh].catch(() => { delete modely[druh]; });
   }
   return modely[druh];
@@ -136,7 +136,7 @@ async function naUrl(zdroj) {
 let sam = null;
 function nactiSam() {
   if (!sam) {
-    sam = import(TRANSFORMERS).then(async ({ SamModel, AutoProcessor, RawImage }) => ({
+    sam = import(TRANSFORMERS).then(async ({ SamModel, AutoProcessor, RawImage, env }) => (env.useWasmCache = false, {
       model: await SamModel.from_pretrained("Xenova/slimsam-77-uniform", { dtype: "fp32", device: "wasm" }),
       processor: await AutoProcessor.from_pretrained("Xenova/slimsam-77-uniform"),
       RawImage,
