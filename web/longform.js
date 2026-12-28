@@ -134,8 +134,13 @@ async function vyrezHlavy(c) {
 const spatny = (t) => Object.assign(new Error(t), { kvalita: true }); // na rozdíl od výpadku sítě nemá cenu zkoušet znovu
 async function vyrezBusta(blob) {
   const b = await createImageBitmap(blob), k0 = Math.min(1, 1500 / Math.max(b.width, b.height)), z = document.createElement("canvas"); z.width = Math.round(b.width * k0); z.height = Math.round(b.height * k0); z.getContext("2d").drawImage(b, 0, 0, z.width, z.height);
+  if (jePruhledna(z)) return bustaZMasky(z); // už vyříznuté PNG
   const r = await window.DHVyrez.vyrizni(z, null, { presne: true });
   return bustaZMasky(r.plna || r);
+}
+function jePruhledna(z) {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(z, 0, 0, 64, 64);
+  const d = x.getImageData(0, 0, 64, 64).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 20) n++; return n > 4096 * 0.08;
 }
 async function bustaZMasky(plna) {
   const c = jenPostava(plna), w = c.width, h = c.height, d = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, A8 = (x, y) => d[(Math.round(y) * w + Math.round(x)) * 4 + 3];
@@ -208,10 +213,25 @@ async function nactiObraz(id, jakVyrez) {
 // Kreslení hledá obrázek podle mediaId; výřez a celá fotka téhož souboru mají různé klíče.
 const mediaReelu = (reel) => { const m = new Map(media); for (const f of reel.fotky || []) if (f.druh === "vyrez" && media.has(`v:${f.mediaId}`)) m.set(f.mediaId, media.get(`v:${f.mediaId}`)); for (const f of reel.fotky || []) if (f.druh === "plocha") m.set(f.mediaId, media.get(f.mediaId)); return m; };
 // Nepovedený výřez: ve stylu Podcast celá fotka v rámečku, jinak přes celou plochu.
-const bezVyrezu = async (f) => { if (O.jePodcast(p)) f.druh = "ramecek"; else { f.druh = "plocha"; f.trvani = 2.4; } await nactiObraz(f.mediaId, false).catch(() => null); };
+// Styl Podcast: fotka se sama nevyřezává (výřez umí vypadat hrozně), ukáže se celá v rámečku a zaostří na obličej.
+// Výřez jen u už vyříznutého PNG, nebo když si ho člověk ručně zvolí.
+async function zvolDruh(f) {
+  if (f.druh !== "vyrez" || f.rucne || !O.jePodcast(p)) return;
+  const b = await nactiObraz(f.mediaId, false).catch(() => null); if (b && !jePruhledna(b)) f.druh = "ramecek";
+}
+async function pripravFoto(f) {
+  await zvolDruh(f); await nactiObraz(f.mediaId, f.druh === "vyrez");
+  if (f.druh !== "ramecek" || f.ram) return;
+  const b = await nactiObraz(f.mediaId, false); if (!b) return;
+  const k = Math.min(1, 640 / Math.max(b.width, b.height)), c = document.createElement("canvas"); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext("2d").drawImage(b, 0, 0, c.width, c.height);
+  let tv = await O.tvare(c); if (!tv.length) { const t = await tvarPoCastech(c).catch(() => null); if (t) tv = [t]; }
+  f.ram = O.ramPodleTvari(tv, b.width, b.height);
+}
+const bezVyrezu = async (f) => { if (O.jePodcast(p)) { f.druh = "ramecek"; await pripravFoto(f).catch(() => null); } else { f.druh = "plocha"; f.trvani = 2.4; await nactiObraz(f.mediaId, false).catch(() => null); } };
 async function nactiMedia() {
+  if (p?.nahledYT) await nactiObraz(p.nahledYT.mediaId, false).catch(() => null);
   for (const reel of Object.values(p?.reely || {})) {
-    for (const f of reel.fotky || []) if (f.mediaId) await nactiObraz(f.mediaId, f.druh === "vyrez").catch((e) => { if (e.kvalita) { console.warn(e); return bezVyrezu(f); } f.chyba = "Výřez se nepovedl, použij celou fotku nebo nahraj jinou."; console.warn(e); });
+    for (const f of reel.fotky || []) if (f.mediaId) await pripravFoto(f).catch((e) => { if (e.kvalita) { console.warn(e); return bezVyrezu(f); } f.chyba = "Výřez se nepovedl, použij celou fotku nebo nahraj jinou."; console.warn(e); });
     for (const k of reel.karty || []) for (const id of [k.fotoL, k.fotoP]) if (id) await nactiObraz(id, false).catch(() => null);
   }
 }
@@ -447,8 +467,8 @@ async function obohat(k, reel, pre) {
     const f = nalezene.get(klic); if (!f) continue;
     const kolikrat = reel.fotky.filter((x) => x.mediaId === f.mediaId).length; if (kolikrat >= 2) continue;
     const foto = { id: J.noveId("f"), slovo: j.id, druh: j.typ === "klub" ? "logo" : kolikrat ? "plocha" : "vyrez", mediaId: f.mediaId, jmeno: f.jmeno || j.text, autor: f.autor || "", licence: f.licence || "", stranka: f.stranka || "", trvani: j.typ === "klub" ? 1.5 : kolikrat ? 2.4 : 1.7 };
-    pre(`✂️ Vyřezávám fotku: ${foto.jmeno}…`);
-    try { await nactiObraz(f.mediaId, foto.druh === "vyrez"); } catch (e) { console.warn("Výřez:", e); await bezVyrezu(foto); }
+    pre(`📷 Připravuji fotku: ${foto.jmeno}…`);
+    try { await pripravFoto(foto); } catch (e) { console.warn("Výřez:", e); await bezVyrezu(foto); }
     if (foto.druh === "plocha") foto.fokus = await stredTvare(f.mediaId);
     reel.fotky.push(foto); dalsi = t + 3.2;
   }
@@ -596,6 +616,7 @@ function kontrola(k) {
   const neov = (r.karty || []).filter((c) => !c.overeno && !c.vypnuto); if (neov.length) out.push(["varovani", `${neov.length}× karta s neověřeným číslem, do videa se nedostane.`]);
   if (r.chybiFoto?.length) out.push(["info", `Chybí fotka: ${r.chybiFoto.map((x) => x.jmeno).join(", ")}. Zůstal záběr z longformu.`]);
   const vyz = r.zabery.filter((z) => z.vyzva && z.nahrada != null && !z.bezNahrady); if (vyz.length) out.push(["info", `${vyz.length}× výzva k odběru překrytá jiným záběrem.`]);
+  if (O.jePodcast(p) && !p.nahledYT) out.push(["info", "V závěru běží záběr z longformu. Thumbnail nahraješ v kroku Upravit, sekce Závěr."]);
   if (!hlasReelu(r)) out.push(["info", r.zaver.hlas === false ? "Závěr je bez voice-overu." : "Závěr čeká na voice-over, zatím je tam volné místo."]);
   return out;
 }
@@ -609,7 +630,7 @@ const barvy = () => [["cervena", "Červená"], ["zelena", "Zelená"]].map(([b, n
 
 const htmlUpravit = () => `<div class="lf-prepinac lf-ab" role="group" aria-label="Které reelsko upravuji">${["A", "B"].map((k) => `<button type="button" class="${k === kt ? "on" : ""}" data-lf-kt="${k}">${JMENA[k]}</button>`).join("")}</div>
   <div class="r-mrizka"><div id="lfUpravy"></div><aside class="card r-nahled-panel">${telefon(kt)}<div id="lfStavReelu"></div><button type="button" class="btn" data-lf-krok="export">Export →</button></aside></div>`;
-let otevrene = new Set(["usek", "titulky"]);
+let otevrene = new Set(["titulky", "fotky", "zaver"]);
 const otevri2 = (id) => { otevrene.add(id); const d = $(`details[data-lf-sekce="${id}"]`); if (d) d.open = true; };
 const sekce = (id, nazev, obsah) => `<details class="card lf-sekce" data-lf-sekce="${id}"${otevrene.has(id) ? " open" : ""}><summary><h2>${nazev}</h2></summary>${obsah}</details>`;
 function vykresliUpravy() {
@@ -619,18 +640,45 @@ function vykresliUpravy() {
   const w = vybrane && o.slova.find((x) => x.id === vybrane);
   e.innerHTML = [
     sekce("usek", "Začátek a konec", htmlUseky(r)),
-    sekce("titulky", "Titulky a zvýrazněná slova", `<div class="radek"><span class="lf-prepinac" role="group" aria-label="Styl titulků, fotek a závěru">${styly()}</span></div><p class="muted lf-male">Klikni na slovo a uprav ho. Barevná slova svítí i ve videu, čára odděluje titulky.</p>
-      <div class="lf-slova">${o.skupiny.map((g) => `<span class="lf-skupina">${g.slova.map((s) => `<button type="button" class="${s.zv || s.zlate ? "zv " : ""}${s.id === vybrane ? "on" : ""}" data-lf-slovo="${s.id}">${esc(s.text)}</button>`).join("")}</span>`).join("")}</div>
+    sekce("titulky", "Titulky a zvýrazněná slova", `<div class="radek"><span class="lf-prepinac" role="group" aria-label="Styl titulků, fotek a závěru">${styly()}</span>${J.maAI() ? '<button type="button" class="btn small ghost" data-lf="aiPravopis">✨ AI zkontroluje pravopis</button>' : ""}</div>
+      <p class="muted lf-male"><b>Oprava textu:</b> přepiš titulek a klikni jinam. Změna se hned uloží, video se kvůli ní znovu nestříhá.</p>
+      ${htmlTitulky(r, o)}
+      <p class="muted lf-male"><b>Zvýraznění a dělení:</b> klikni na slovo.</p>
+      <div class="lf-slova">${htmlSlova(o)}</div>
       ${w ? `<div class="lf-slovo"><label>Text v titulku<input id="lfSlovoText" value="${esc(w.text)}"></label><button type="button" class="btn small${r.zvyrazneni[w.id] ? "" : " ghost"}" data-lf="zvyrazni">${r.zvyrazneni[w.id] ? "★ Zvýrazněné" : "☆ Zvýraznit"}</button><button type="button" class="btn small ghost" data-lf="zlom">${o.skupiny.some((g) => g.slova[0].id === w.id) ? "Spojit s předchozím" : "Začít nový titulek"}</button><label class="btn small ghost">📷 Fotka sem<input type="file" accept="image/*" id="lfFotoSem" hidden></label><button type="button" class="btn small ghost" data-lf="kartaSem">📊 Karta sem</button></div>` : ""}
       <label class="check"><input type="checkbox" id="lfTitulky"${r.titulkyZap !== false ? " checked" : ""}> Titulky ve videu</label>${O.jePodcast(p) ? `<label class="check"><input type="checkbox" id="lfSfx"${r.sfxTitulky !== false ? " checked" : ""}> Pop u každého slova (vlastní zvuk nahraješ v Reels → Střih → Vlastní zvuky)</label>` : ""}`),
     sekce("fotky", `Fotky a loga <span class="muted">${r.fotky.length}</span>`, htmlFotky(r, o)),
     sekce("karty", `Karty se statistikou <span class="muted">${r.karty.length}</span>`, htmlKarty(r)),
     sekce("vyrez", `Výřez 9:16 <span class="muted">${r.zabery.length} záběrů</span>`, htmlVyrez(r)),
-    sekce("zaver", "Závěr, hlas a hudba", htmlZaver(r, o)),
+    sekce("zaver", "Závěr: thumbnail, hlas a hudba", htmlZaver(r, o)),
     sekce("popis", "Název a popisek", `<label>Název<input id="lfRNazev" value="${esc(r.nazev)}" maxlength="70"></label><label>Popisek<textarea id="lfRPopisek" rows="6">${esc(r.popisek)}</textarea></label><label>Hashtagy<input id="lfRTagy" value="${esc(r.hashtagy.join(" "))}"></label>`),
   ].join("");
   $("#lfStavReelu").innerHTML = htmlKontrola(kt);
   nahledyZaberu(r);
+}
+const htmlSlova = (o) => o.skupiny.map((g) => `<span class="lf-skupina">${g.slova.map((s) => `<button type="button" class="${s.zv || s.zlate ? "zv " : ""}${s.id === vybrane ? "on" : ""}" data-lf-slovo="${s.id}">${esc(s.text)}</button>`).join("")}</span>`).join("");
+// Oprava textu: každý titulek je jeden řádek, píše se do něj normálně. Časy slov zůstávají, nic se nepřepisuje ani nestříhá znovu.
+const htmlTitulky = (r, o) => `<div class="lf-tity">${o.skupiny.map((g) => { const ids = g.slova.map((w) => w.id), zm = ids.some((id) => r.texty[id] != null); return `<div class="lf-tit"><button type="button" class="lf-titcas" data-lf-naskok="${Math.max(0, g.od)}" title="Ukázat v náhledu">${g.od < 0 ? "0.0" : g.od.toFixed(1)} s</button><input value="${esc(g.slova.map((w) => w.text).join(" "))}" data-lf-tit="${ids.join(",")}" data-od="${g.od}" aria-label="Titulek v čase ${g.od.toFixed(1)} s" spellcheck="true" lang="cs">${zm ? `<button type="button" class="ikona" data-lf-titzpet="${ids.join(",")}" title="Vrátit původní text" aria-label="Vrátit původní text">↺</button>` : ""}</div>`; }).join("")}</div>
+  ${Object.keys(r.texty).length ? '<button type="button" class="btn small ghost" data-lf-titzpet="vse">↺ Vrátit všechny původní texty</button>' : ""}`;
+// Nový text titulku se rozdělí na slova podle původních časů: stejná slova zůstanou, změní se jen ta opravená.
+function rozdelText(stare, text) {
+  const n = String(text).trim().split(/\s+/).filter(Boolean), out = new Array(stare.length).fill("");
+  if (n.length === stare.length) return n;
+  let a = 0, b = 0; while (a < n.length && a < stare.length && n[a] === stare[a]) { out[a] = n[a]; a++; }
+  while (b < n.length - a && b < stare.length - a && n[n.length - 1 - b] === stare[stare.length - 1 - b]) { out[stare.length - 1 - b] = n[n.length - 1 - b]; b++; }
+  const nove = n.slice(a, n.length - b), mist = stare.length - a - b;
+  if (!mist) { if (nove.length) { if (a) out[a - 1] = [out[a - 1], ...nove].join(" "); else out[0] = [...nove, out[0]].join(" "); } return out; }
+  for (let i = 0; i < mist; i++) out[a + i] = i === mist - 1 ? nove.slice(i).join(" ") : nove[i] || "";
+  return out;
+}
+function prepisTitulek(r, ids, pole) {
+  const o = osa(kt), akt = ids.map((id) => o.slova.find((w) => w.id === id)?.text ?? ""), nove = rozdelText(akt, pole.value);
+  // rozdělení na titulky zůstane, jak je teď vidět
+  const gi = o.skupiny.findIndex((g) => g.slova.some((w) => w.id === ids[0])), dalsi = o.skupiny[gi + 1];
+  r.zlomy[ids.find((id, i) => nove[i]) ?? ids[0]] = true; ids.forEach((id, i) => { if (nove[i] && ids.findIndex((_, j) => nove[j]) !== i) r.zlomy[id] = false; }); if (dalsi) r.zlomy[dalsi.slova[0].id] = true;
+  ids.forEach((id, i) => { if (nove[i] === p.slova[idx(id)].text) delete r.texty[id]; else r.texty[id] = nove[i]; });
+  zmeneno(kt, { znovu: false, cas: Math.min(osa(kt).konecReci - 0.05, (o.skupiny[gi]?.do ?? 0.5) - 0.06) });
+  const s = $("#lfUpravy .lf-slova"); if (s) s.innerHTML = htmlSlova(osa(kt));
 }
 function htmlUseky(r) {
   return r.useky.map((u, i) => {
@@ -641,12 +689,13 @@ function htmlUseky(r) {
 }
 const casSlova = (id) => { const w = osa(kt).slova.find((x) => x.id === id); return w ? `${w.od.toFixed(1)} s` : "mimo reel"; };
 function htmlFotky(r) {
-  return `${r.fotky.map((f, i) => `<div class="lf-polozka${f.vypnuto ? " vyp" : ""}"><canvas width="96" height="96" data-lf-mini="${i}"></canvas><div><b>${esc(f.jmeno || "Fotka")}</b><small class="muted">${casSlova(f.slovo)}${f.autor ? ` · ${esc(f.autor)}, ${esc(f.licence)}` : f.licence === "vlastní" ? " · vlastní fotka" : ""}${f.stranka ? ` · <a href="${esc(f.stranka)}" target="_blank" rel="noopener">zdroj</a>` : ""}</small>
-    <span class="radek"><select data-lf-fdruh="${i}" aria-label="Jak fotku ukázat"><option value="vyrez"${f.druh === "vyrez" ? " selected" : ""}>Výřez zespodu</option><option value="ramecek"${f.druh === "ramecek" ? " selected" : ""}>Celá v rámečku</option><option value="plocha"${f.druh === "plocha" ? " selected" : ""}>Přes celou plochu</option><option value="logo"${f.druh === "logo" ? " selected" : ""}>Logo</option></select>
+  return `<div class="radek"><label class="check"><input type="checkbox" id="lfFotkyZap"${r.fotkyZap !== false ? " checked" : ""}> Fotky a loga ve videu</label><label class="btn small ghost">＋ Přidat fotku do tohoto místa<input type="file" accept="image/*" id="lfFotoZde" hidden></label></div>
+  ${r.fotky.map((f, i) => `<div class="lf-polozka${f.vypnuto ? " vyp" : ""}"><canvas width="96" height="96" data-lf-mini="${i}"></canvas><div><b>${esc(f.jmeno || "Fotka")}</b><small class="muted">${casSlova(f.slovo)}${f.autor ? ` · ${esc(f.autor)}, ${esc(f.licence)}` : f.licence === "vlastní" ? " · vlastní fotka" : ""}${f.stranka ? ` · <a href="${esc(f.stranka)}" target="_blank" rel="noopener">zdroj</a>` : ""}</small>
+    <span class="radek"><select data-lf-fdruh="${i}" aria-label="Jak fotku ukázat"><option value="vyrez"${f.druh === "vyrez" ? " selected" : ""}>Vyříznutá zespodu</option><option value="ramecek"${f.druh === "ramecek" ? " selected" : ""}>Celá v rámečku</option><option value="plocha"${f.druh === "plocha" ? " selected" : ""}>Přes celou plochu</option><option value="logo"${f.druh === "logo" ? " selected" : ""}>Logo</option></select>
     <label class="lf-cislo">drží <input type="number" min="0.8" max="6" step="0.1" value="${f.trvani}" data-lf-ftrv="${i}"> s</label>${f.druh === "plocha" ? `<label class="lf-cislo">střed <input type="range" min="0" max="1" step="0.02" value="${f.fokus ?? 0.5}" data-lf-ffok="${i}"></label>` : ""}
-    <label class="btn small ghost">Vyměnit<input type="file" accept="image/*" data-lf-fzmen="${i}" hidden></label><button type="button" class="btn small ghost" data-lf-fsmaz="${i}">Odebrat</button></span>${f.chyba ? `<small class="err">${esc(f.chyba)}</small>` : ""}</div></div>`).join("")}
+    <label class="btn small">📷 Nahrát svoji<input type="file" accept="image/*" data-lf-fzmen="${i}" hidden></label><button type="button" class="btn small ghost" data-lf-fnajdi="${i}">🔎 Najít jinou</button><button type="button" class="btn small ghost" data-lf-fsmaz="${i}">Odebrat</button></span>${f.chyba ? `<small class="err">${esc(f.chyba)}</small>` : ""}</div></div>`).join("")}
   ${(r.chybiFoto || []).map((x, i) => `<div class="lf-polozka chybi"><span class="lf-prazdno">?</span><div><b>${esc(x.jmeno)}</b><small class="muted">Volnou fotku jsem nenašel, zůstal záběr z longformu.</small><span class="radek"><label class="btn small">Nahrát fotku<input type="file" accept="image/*" data-lf-fchybi="${i}" hidden></label><button type="button" class="btn small ghost" data-lf-fskryt="${i}">Nechat záběr</button></span></div></div>`).join("")}
-  <p class="muted lf-male">Další fotku přidáš v titulcích: klikni na slovo a pak „Fotka sem“. Používej jen skutečné fotky, aplikace je jen vyřízne.</p>`;
+  <p class="muted lf-male">Nová fotka se přidá tam, kde máš zastavený náhled. Když nahraješ PNG s průhledným pozadím, hráč vyjede zespodu bez rámečku. Používej jen skutečné fotky.</p>`;
 }
 function htmlKarty(r) {
   return `${r.karty.map((c, i) => {
@@ -665,7 +714,8 @@ function htmlVyrez(r) {
   return `<p class="muted lf-male">Výřez sleduje hráče sám. Když se nevejdou, ukáže se celý záběr s rozmazaným pozadím.</p><div class="lf-zabery">${r.zabery.map((z, i) => { const m = z.rucne?.rezim || z.auto?.rezim; return `<div class="lf-zaber"><canvas width="160" height="90" data-lf-znahled="${i}"></canvas><small class="muted">${J.casText(z.od)} · ${(z.do - z.od).toFixed(1)} s${z.nahrada != null && !z.bezNahrady ? " · náhradní záběr" : ""}</small><select data-lf-zrezim="${i}" aria-label="Výřez záběru"><option value="">Auto: ${z.auto?.rezim === "vyplnit" ? "hráč" : "celý"}</option><option value="vyplnit"${z.rucne?.rezim === "vyplnit" ? " selected" : ""}>Posunu sám</option><option value="rozmazane"${z.rucne?.rezim === "rozmazane" ? " selected" : ""}>Celý záběr</option></select>${m === "vyplnit" ? `<input type="range" min="0.1" max="0.9" step="0.01" value="${z.rucne?.x ?? z.auto?.draha?.[0]?.[1] ?? 0.5}" data-lf-zx="${i}" aria-label="Posun výřezu">` : ""}<label class="lf-cislo">jiný záběr od <input value="${z.nahrada != null && !z.bezNahrady ? J.casText(z.nahrada) : ""}" placeholder="m:ss" data-lf-znahrada="${i}" size="5"></label></div>`; }).join("")}</div>`;
 }
 function htmlZaver(r, o) {
-  return `<div class="dva"><label>Malý text<input id="lfZ1" value="${esc(r.zaver.text1)}"></label><label>Velký text<input id="lfZ2" value="${esc(r.zaver.text2)}"></label></div>
+  return `${O.jePodcast(p) ? `<div class="lf-polozka lf-thumb">${p.nahledYT ? '<canvas width="192" height="108" data-lf-thumbmini></canvas>' : '<span class="lf-prazdno">🖼️</span>'}<div><b>Thumbnail videa</b><small class="muted">${p.nahledYT ? `${esc(p.nahledYT.nazev || "Nahraný obrázek")} · v závěru obou reelsek` : "Zatím v závěru běží záběr z longformu. Nahraj thumbnail z YouTube (nejlépe 1280 × 720)."}</small><span class="radek"><label class="btn small">${p.nahledYT ? "Vyměnit" : "🖼️ Nahrát thumbnail"}<input type="file" accept="image/*" id="lfThumb" hidden></label>${p.nahledYT ? '<button type="button" class="btn small ghost" data-lf-thumb-smaz="1">Odebrat</button>' : ""}</span></div></div>` : ""}
+  <div class="dva"><label>Malý text<input id="lfZ1" value="${esc(r.zaver.text1)}"></label><label>Velký text<input id="lfZ2" value="${esc(r.zaver.text2)}"></label></div>
   <label>Délka závěru <b>${r.zaver.delka.toFixed(1)} s</b>${o.zaver > r.zaver.delka ? ` <span class="muted">prodloužený nahrávkou na ${o.zaver.toFixed(1)} s</span>` : ""}<input type="range" id="lfZDelka" min="3" max="6" step="0.5" value="${r.zaver.delka}"></label>
   ${htmlHlas()}<label class="check"><input type="checkbox" id="lfZHlas"${r.zaver.hlas !== false ? " checked" : ""}> Použít voice-over v tomhle reelsku</label>
   <label class="btn small ghost">🎵 ${p.hudba ? `Hudba: ${esc(p.hudba.nazev)}` : "Přidat hudbu"}<input type="file" id="lfHudba" accept="audio/*" hidden></label>${p.hudba ? `<label>Hlasitost hudby (v obou reelskách)<input type="range" id="lfHlasitost" min="0" max="0.4" step="0.01" value="${p.hudba.hlasitost}"></label><button type="button" class="btn small ghost" data-lf="bezHudby">✕ Bez hudby</button>` : ""}`;
@@ -673,7 +723,7 @@ function htmlZaver(r, o) {
 const htmlHlas = () => `<div class="lf-hlas"><b>🎙 Voice-over „Sledujte Deník hokeje“</b>${vychoziHlas ? `<small class="ok">✓ ${esc(vychoziHlas.nazev)} · ${vychoziHlas.delka.toFixed(1)} s · použije se i u dalších reelsek</small>` : '<small class="muted">Zatím chybí. V závěru je pro něj volné místo.</small>'}<span class="radek"><button type="button" class="btn small" data-lf="nahravej">${nahravka ? "⏹ Zastavit a uložit" : "Namluvit"}</button><label class="btn small ghost">Nahrát soubor<input type="file" id="lfHlasSoubor" accept="audio/*" hidden></label>${vychoziHlas ? '<button type="button" class="btn small ghost" data-lf="poslechHlas">▶ Poslech</button><button type="button" class="btn small ghost" data-lf="smazHlas">Smazat</button>' : ""}</span></div>`;
 
 const htmlExport = () => `<div class="lf-dva">${["A", "B"].map((k) => { const r = p.reely[k], blok = kontrola(k).some(([d]) => d === "chyba"), v = vystupy[k]; return `<div class="card"><h2>${JMENA[k]}</h2>${htmlKontrola(k)}
-    ${v ? `<video src="${v[0].url}" controls playsinline class="lf-video"></video><div class="akce">${v.map((x) => `<a class="btn${x.bez ? " ghost" : ""}" href="${x.url}" download="${esc(x.jmeno)}">⬇️ ${x.popis}</a>`).join("")}</div><p class="muted lf-male">${v[0].delka.toFixed(1)} s · 1080×1920 · 30 fps · H.264 + AAC · ${(v[0].blob.size / 1e6).toFixed(1)} MB · uložené i v Historii reels</p><button type="button" class="btn small ghost" data-lf-viral="${k}">🧠 Virální potenciál</button>` : ""}
+    ${v ? `<video src="${v[0].url}" controls playsinline class="lf-video"></video><div class="akce">${v.map((x) => `<a class="btn${x.bez ? " ghost" : ""}" href="${x.url}" download="${esc(x.jmeno)}">⬇️ ${x.popis}</a>`).join("")}</div><p class="muted lf-male">${v[0].delka.toFixed(1)} s · 1080×1920 · 30 fps · H.264 + AAC · ${(v[0].blob.size / 1e6).toFixed(1)} MB · uložené i v Historii reels</p><button type="button" class="btn small ghost" data-lf-upravit="${k}">✏️ Opravit titulek nebo fotku</button><button type="button" class="btn small ghost" data-lf-viral="${k}">🧠 Virální potenciál</button>` : ""}
     <button type="button" class="btn${v ? " ghost" : ""}" data-lf-export="${k}"${blok ? " disabled" : ""}>${v ? "Exportovat znovu" : `Exportovat reelsko ${k}`}</button>
     <label>Název<input value="${esc(r.nazev)}" data-lf-en="${k}"></label><label>Popisek<textarea rows="7" readonly data-lf-ep="${k}">${esc(popisek(k))}</textarea></label>
     <div class="radek"><button type="button" class="btn small ghost" data-lf-kopir="${k}">📋 Kopírovat popisek</button><button type="button" class="btn small ghost" data-lf-srt="${k}">💬 Titulky SRT</button></div></div>`; }).join("")}</div>
@@ -710,6 +760,7 @@ async function exportuj(klice) {
 
 let davka = 0;
 async function nahledyZaberu(r) {
+  const tm = $("[data-lf-thumbmini]"), ti = p.nahledYT && media.get(p.nahledYT.mediaId); if (tm && ti) { const m = Math.max(192 / ti.width, 108 / ti.height); tm.getContext("2d").drawImage(ti, 96 - (ti.width * m) / 2, 54 - (ti.height * m) / 2, ti.width * m, ti.height * m); }
   $$("[data-lf-mini]").forEach((c) => { const f = r.fotky[+c.dataset.lfMini], mm = mediaReelu(r), m = (f?.druh === "vyrez" && mm.get(`${O.jePodcast(p) ? "b" : "v"}:${f.mediaId}`)) || mm.get(f?.mediaId); if (!m) return; const s = f.druh === "plocha" ? Math.max(96 / m.width, 96 / m.height) : Math.min(96 / m.width, 96 / m.height); c.getContext("2d").drawImage(m, 48 - (m.width * s) / 2, f.druh === "plocha" ? 0 : 96 - m.height * s, m.width * s, m.height * s); });
   const moje = ++davka, zab = $$("[data-lf-znahled]"); if (!zab.length || !zdroj || !otevrene.has("vyrez")) return;
   for (const c of zab) {
@@ -750,9 +801,22 @@ async function stredTvare(id) {
   const f = (await O.tvare(c))[0]; if (!f) return 0.5;
   const w = Math.min(1, (b.height * 9) / 16 / b.width); return w >= 1 ? 0.5 : +Math.max(0, Math.min(1, ((f.x0 + f.x1) / 2 - w / 2) / (1 - w))).toFixed(2);
 }
+async function vymenFoto(o, soubor, zdroj = {}) {
+  await pracuj("📷 Připravuji fotku…", async () => {
+    const mediaId = await ulozMedia(soubor); Object.assign(o, { mediaId, autor: "", licence: "vlastní", stranka: "", chyba: "", ram: null, rucne: false, druh: o.druh === "ramecek" ? "vyrez" : o.druh, ...zdroj });
+    try { await pripravFoto(o); if (o.druh === "plocha") o.fokus = await stredTvare(mediaId); } catch (e) { console.warn(e); await bezVyrezu(o); }
+  });
+  zmeneno(kt, { cas: (osa(kt).slova.find((w) => w.id === o.slovo)?.od || 0) + 0.5 });
+}
+// Jiná skutečná fotka z Wikimedia Commons / Openverse (volné licence), vybírá člověk.
+async function najdiFoto(jmeno) {
+  const v = await window.DHAI.vyberFoto(jmeno ? `${jmeno} ice hockey` : ""); if (!v) return null;
+  const c = document.createElement("canvas"); c.width = v.img.naturalWidth; c.height = v.img.naturalHeight; c.getContext("2d").drawImage(v.img, 0, 0);
+  return { soubor: await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.92)), zdroj: { autor: v.foto.autor, licence: v.foto.licence, stranka: v.foto.stranka } };
+}
 async function pridejFoto(f, slovo, jmeno, druh = "vyrez") {
   const r = p.reely[kt], mediaId = await ulozMedia(f), foto = { id: J.noveId("f"), slovo, druh, mediaId, jmeno, autor: "", licence: "vlastní", stranka: "", trvani: druh === "plocha" ? 2.4 : 1.7 };
-  await pracuj("✂️ Vyřezávám fotku…", async () => { try { await nactiObraz(mediaId, druh === "vyrez"); } catch (e) { console.warn(e); await bezVyrezu(foto); toast("Výřez se nepovedl, dávám celou fotku.", "info"); } if (foto.druh === "plocha") foto.fokus = await stredTvare(mediaId); r.fotky.push(foto); });
+  await pracuj("📷 Připravuji fotku…", async () => { try { await pripravFoto(foto); } catch (e) { console.warn(e); await bezVyrezu(foto); toast("Výřez se nepovedl, dávám celou fotku.", "info"); } if (foto.druh === "plocha") foto.fokus = await stredTvare(mediaId); r.fotky.push(foto); });
   otevri2("fotky"); zmeneno(kt, { cas: (osa(kt).slova.find((w) => w.id === slovo)?.od || 0) + 0.5 });
 }
 const parseCas = (t) => { const m = /^\s*(?:(\d+):)?(\d+):(\d{1,2}(?:[.,]\d+)?)\s*$/.exec(t); return m ? (+m[1] || 0) * 3600 + +m[2] * 60 + +m[3].replace(",", ".") : NaN; };
@@ -763,6 +827,14 @@ const AKCE = {
   bezHudby: () => { p.hudba = null; zneplatni(); uloz(); vykresli(); },
   nahrad: () => { const n = nahradVse($("#lfCo").value, $("#lfCim").value.trim()); vykresli(); toast(n ? `Nahrazeno ${n}×` : "Nic takového v přepisu není."); },
   aiOprav: async () => { await pracuj("✨ AI opravuje přepis…", async () => { const n = await J.opravPrepis(p.slova, stav); prepocti(); zneplatni(); await ulozHned(); toast(`Opraveno ${n} slov.`, "ok"); }); vykresli(); },
+  aiPravopis: async () => {
+    await pracuj("✨ AI kontroluje titulky…", async () => {
+      const r = p.reely[kt], sl = osa(kt).slova.map((w) => ({ id: w.id, text: w.text })), pred = sl.map((w) => w.text);
+      const n = await J.opravPrepis(sl, stav); sl.forEach((w, i) => { if (w.text !== pred[i]) r.texty[w.id] = w.text; });
+      toast(n ? `Opraveno ${n} slov, zkontroluj je.` : "AI žádnou chybu nenašla.", "ok");
+    });
+    zmeneno(kt);
+  },
   zvyrazni: () => { const z = p.reely[kt].zvyrazneni; if (z[vybrane]) delete z[vybrane]; else z[vybrane] = 1; zmeneno(kt); },
   zlom: () => { p.reely[kt].zlomy[vybrane] = !osa(kt).skupiny.some((g) => g.slova[0].id === vybrane); zmeneno(kt); },
   kartaSem: () => { const c = { id: J.noveId("c"), typ: "cislo", slovo: vybrane, trvani: 3, titul: "", podtitul: "", levy: "", pravy: "", radky: [{ popisek: "", hodnota: J.cisla(osa(kt).slova.find((w) => w.id === vybrane)?.text || "")[0] || "" }], hlavni: 0 }; overKartu(c); p.reely[kt].karty.push(c); otevri2("karty"); zmeneno(kt); toast("Karta je níž v sekci Karty."); },
@@ -783,6 +855,7 @@ async function klik(e) {
     if (konec == null) { toast("Od téhle věty nejde poskládat dost dlouhý reel, který se nepřekrývá s A.", "chyba"); return; }
     p.vyber.hacky.unshift({ slovo: V[i].slova[0].id, useky: naIds([[i, konec]]), kategorie: "vlastní výběr", skore: J.skoreVety(V[i]).skore, duvod: "Vybráno ručně z přepisu.", zdroj: "ručně" }); p.vybranyHacek = 0; uloz(); krok = "hacek"; return vykresli();
   }
+  if (d.lfNaskok) return prehravac(kt).na(+d.lfNaskok + 0.6);
   if (d.lfHraj) return prehravac(d.lfHraj).hraj();
   if (d.lfUpravit) { kt = d.lfUpravit; vybrane = null; krok = "upravit"; vykresli(); return window.scrollTo({ top: 0 }); }
   if (d.lfKt) { kt = d.lfKt; vybrane = null; return vykresli(); }
@@ -790,6 +863,9 @@ async function klik(e) {
   if (d.lfBarva) { p.barva = d.lfBarva; uloz(); delete vystupy.A; delete vystupy.B; return vykresli(); }
   const r = p?.reely[kt];
   if (d.lfSlovo) { vybrane = +d.lfSlovo; vykresliUpravy(); prehravac(kt).na((osa(kt).slova.find((w) => w.id === vybrane)?.od || 0) + 0.12); return; }
+  if (d.lfFnajdi) { const o2 = r.fotky[+d.lfFnajdi], n = await najdiFoto(o2.jmeno); if (n) await vymenFoto(o2, n.soubor, n.zdroj); return; }
+  if (d.lfThumbSmaz) { p.nahledYT = null; zneplatni(); uloz(); return zmeneno(kt, { cas: osa(kt).konecReci + 1.5 }); }
+  if (d.lfTitzpet) { if (d.lfTitzpet === "vse") { r.texty = {}; r.zlomy = {}; } else for (const id of d.lfTitzpet.split(",")) delete r.texty[id]; return zmeneno(kt); }
   if (d.lfFsmaz) { r.fotky.splice(+d.lfFsmaz, 1); return zmeneno(kt); }
   if (d.lfFskryt) { r.chybiFoto.splice(+d.lfFskryt, 1); return zmeneno(kt); }
   if (d.lfKsmaz) { r.karty.splice(+d.lfKsmaz, 1); return zmeneno(kt); }
@@ -814,12 +890,16 @@ async function zmena(e) {
   const r = p.reely[kt]; if (!r) return;
   if (d.lfOd != null || d.lfDo != null) { const u = r.useky.map(({ w0, w1 }) => ({ w0, w1 })), v = V[+t.value]; if (d.lfOd != null) u[+d.lfOd].w0 = v.slova[0].id; else u[+d.lfDo].w1 = v.slova[v.slova.length - 1].id; return prestrihni(kt, u); }
   if (t.id === "lfSlovoText") { r.texty[vybrane] = t.value.trim(); return zmeneno(kt); }
+  if (d.lfTit) return prepisTitulek(r, d.lfTit.split(",").map(Number), t);
+  if (t.id === "lfFotkyZap") { r.fotkyZap = t.checked; return zmeneno(kt); }
+  if (t.id === "lfFotoZde" && f) { const o2 = osa(kt), cas = prehravac(kt).t, w = o2.slova.reduce((a, b) => (!a || Math.abs(b.od - cas) < Math.abs(a.od - cas) ? b : a), null); if (w) return pridejFoto(f, w.id, w.text.replace(/[.,!?]+$/, "")); }
+  if (t.id === "lfThumb" && f) { const mediaId = await ulozMedia(f); try { await nactiObraz(mediaId, false); } catch { return toast("Tenhle obrázek nejde otevřít, zkus JPG nebo PNG.", "chyba"); } p.nahledYT = { mediaId, nazev: f.name }; zneplatni(); return zmeneno(kt, { cas: osa(kt).konecReci + 1.5 }); }
   if (t.id === "lfSfx") { r.sfxTitulky = t.checked; return zmeneno(kt); }
   if (t.id === "lfTitulky") { r.titulkyZap = t.checked; return zmeneno(kt); }
   if (t.id === "lfFotoSem" && f) return pridejFoto(f, vybrane, osa(kt).slova.find((w) => w.id === vybrane)?.text.replace(/[.,!?]+$/, "") || "Fotka");
   if (d.lfFchybi && f) { const [x] = r.chybiFoto.splice(+d.lfFchybi, 1); return pridejFoto(f, x.slovo, x.jmeno, x.typ === "klub" ? "logo" : "vyrez"); }
-  if (d.lfFzmen && f) { const o = r.fotky[+d.lfFzmen], mediaId = await ulozMedia(f); await pracuj("✂️ Vyřezávám fotku…", async () => { Object.assign(o, { mediaId, autor: "", licence: "vlastní", stranka: "", chyba: "" }); try { await nactiObraz(mediaId, o.druh === "vyrez"); } catch (e) { console.warn(e); await bezVyrezu(o); toast("Výřez se nepovedl, dávám celou fotku.", "info"); } }); return zmeneno(kt); }
-  if (d.lfFdruh) { const o = r.fotky[+d.lfFdruh]; await pracuj("✂️ Připravuji fotku…", async () => { o.druh = t.value; try { await nactiObraz(o.mediaId, t.value === "vyrez"); } catch (e) { console.warn(e); await bezVyrezu(o); toast("Z téhle fotky čistý výřez nejde, dávám ji celou.", "info"); } }); return zmeneno(kt); }
+  if (d.lfFzmen && f) return vymenFoto(r.fotky[+d.lfFzmen], f);
+  if (d.lfFdruh) { const o = r.fotky[+d.lfFdruh]; await pracuj("✂️ Připravuji fotku…", async () => { o.druh = t.value; o.rucne = true; try { await pripravFoto(o); } catch (e) { console.warn(e); await bezVyrezu(o); toast("Z téhle fotky čistý výřez nejde, dávám ji celou.", "info"); } }); return zmeneno(kt); }
   if (d.lfFtrv) { r.fotky[+d.lfFtrv].trvani = Math.max(0.8, Math.min(6, +t.value || 1.7)); return zmeneno(kt, { znovu: false }); }
   if (d.lfFfok) { r.fotky[+d.lfFfok].fokus = +t.value; return zmeneno(kt, { znovu: false }); }
   if (d.lfK) {
@@ -853,7 +933,8 @@ function init() {
     if (d.lfZx) { const r = p.reely[kt], z = r.zabery[+d.lfZx]; z.rucne = { ...(z.rucne || {}), rezim: "vyplnit", x: +e.target.value }; delete vystupy[kt]; uloz(); prehravac(kt).na(casZaberu(r, z)); }
   });
   kor.addEventListener("focusout", (e) => { const i = e.target.dataset?.lfVeta; if (i != null) { upravVetu(+i, e.target.textContent); const n = V.length; if ($$("[data-lf-veta]").length !== n) vykresli(); } });
-  kor.addEventListener("keydown", (e) => { if (e.target.dataset?.lfVeta != null && e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
+  kor.addEventListener("focusin", (e) => { if (e.target.dataset?.lfTit && !prace) prehravac(kt).na(Math.max(0, +e.target.dataset.od) + 0.6); });
+  kor.addEventListener("keydown", (e) => { if (e.target.dataset?.lfTit && e.key === "Enter") { e.preventDefault(); e.target.blur(); } if (e.target.dataset?.lfVeta != null && e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
   kor.addEventListener("toggle", (e) => { const s = e.target.dataset?.lfSekce; if (!s) return; if (e.target.open) { otevrene.add(s); if (s === "vyrez") nahledyZaberu(p.reely[kt]); } else otevrene.delete(s); }, true);
   kor.addEventListener("dragover", (e) => { if (e.target.closest("#lfDrop")) { e.preventDefault(); $("#lfDrop").classList.add("drop"); } });
   kor.addEventListener("dragleave", (e) => e.target.closest("#lfDrop")?.classList.remove("drop"));
@@ -861,6 +942,6 @@ function init() {
   window.addEventListener("beforeunload", (e) => { if (prace) e.preventDefault(); });
   document.addEventListener("dh:zalozka", (e) => { if (e.detail !== "reels") for (const h of Object.values(prehravace)) h.zastav(); });
 }
-window.DHLongform = { bustaZMasky, otevri, media: mediaReelu, get projekt() { return p; }, get zdroj() { return zdroj; } };
+window.DHLongform = { rozdelText, bustaZMasky, otevri, media: mediaReelu, get projekt() { return p; }, get zdroj() { return zdroj; } };
 init();
 })();
