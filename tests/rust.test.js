@@ -74,3 +74,67 @@ test("nápověda: nevymýšlí si a počítá výročí", () => {
   const vyroci = (rok, datum) => J.napoveda("aktualnost", { rok, datum }, { ted: TED }).podil;
   assert.equal(vyroci(1997, "2027-02-14"), 1); assert.equal(vyroci(1992, "2027-02-14"), 0.7); assert.equal(vyroci(1998, "2027-02-14"), 0); assert.equal(vyroci("", "2027-02-14"), null); assert.equal(vyroci(2027, "2027-02-14"), null);
 });
+
+// ---------------------------------------------------------------- kroky 4–9
+const H = 3600000, start = Date.parse("2026-12-01T18:00:00Z"), iso = (t) => new Date(t).toISOString();
+const plna = { dukaz: 1, clovek: 1, zvrat: 1, vazba: 1, aktualnost: 1 };
+const dilna = { tituly: ["Kam zmizel?", "", ""], nahledy: ["img1", null, null], texty: ["Kam zmizel", "", ""], vybrT: 0, vybrN: 0, kontrola: { oblicej: true, slova: true, otazka: true, slib: true } };
+
+test("srovnání podle stáří: dopočet mezi snímky a velká mezera", () => {
+  const vek = J.VEKY[0], video = { id: "a", datum: iso(start) }, sn = (...x) => x.map(([h, n]) => ({ cas: iso(start + h * H), zhlednuti: { a: n } }));
+  assert.equal(J.vStari(video, vek, sn([12, 400], [36, 1000], [60, 2000], [84, 9000])), 1500);
+  assert.equal(J.vStari(video, vek, sn([50, 1234])), null); // jediný snímek 50 h od vydání nestačí na poctivý odhad
+  assert.equal(J.vStari(video, vek, sn([24, 100], [48, 1234])), 1234);
+  assert.equal(J.vStari(video, vek, sn([10, 100], [90, 900])), null); assert.equal(J.vStari(video, vek, sn([10, 100], [30, 900])), null); assert.equal(J.vStari(video, vek, []), null);
+});
+test("srovnání podle stáří: málo dat, čekání, pokračování a výměna", () => {
+  const ted = start + 40 * 24 * H, videa = [], snimky = [];
+  const pridej = (id, n, posunDni = 0) => videa.push({ id, kanal: "DH", titulek: id, datum: iso(start + posunDni * 24 * H), konec: n });
+  for (let i = 0; i < 5; i++) pridej(`s${i}`, 1000 + i * 100, i); pridej("top", 1900, 6); pridej("slabe", 700, 7); pridej("norm", 1300, 8);
+  for (let d = 0; d <= 40; d++) snimky.push({ cas: iso(start + d * 24 * H), zhlednuti: Object.fromEntries(videa.filter((x) => Date.parse(x.datum) <= start + d * 24 * H).map((x) => [x.id, Math.min(1, (start + d * 24 * H - Date.parse(x.datum)) / (48 * H)) * x.konec])) });
+  const p = (id, k = 0, t = ted, v = videa) => J.porovnejVek(videa.find((x) => x.id === id), v, snimky, J.VEKY[k], t);
+  assert.equal(p("top").navrh, "pokracovani"); assert.equal(p("slabe").navrh, "vymena"); assert.equal(p("norm").navrh, null); assert.equal(p("top", 1).stav, "ok");
+  assert.equal(p("top").median, 1200); // medián ostatních videí, bez posuzovaného
+  assert.equal(p("top", 0, ted, videa.slice(0, 4)).stav, "malo"); assert.equal(p("top", 0, ted, videa.slice(0, 4)).nasobek, undefined);
+  assert.equal(p("top", 1, start + 8 * 24 * H).stav, "ceka");
+});
+test("radar: řazení podle násobku, filtr kanálu a období", () => {
+  const videa = [v("a", "", 100, 1, "2026-12-20T00:00:00Z", "TM"), v("b", "", 300, 1, "2026-06-01T00:00:00Z", "TM"), v("c", "", 200, 1, "2026-07-01T00:00:00Z", "TM"), v("d", "", null, 1, "2026-07-01T00:00:00Z", "TM"), v("x", "", 5, 1, "2026-12-01T00:00:00Z", "DH"), v("old", "", 1000, 1, "2024-01-01T00:00:00Z", "TM")];
+  const r = (o) => J.radar(videa, { ted: TED, ...o }).map((x) => `${x.video.id}:${x.nasobek}`);
+  assert.deepEqual(r({ kanaly: ["TM"] }), ["b:1.5", "c:1", "a:0.5", "d:null"]); assert.deepEqual(r({ kanaly: ["TM"], dni: 30 }), ["a:0.5"]); assert.deepEqual(r({ kanaly: ["TM"], dni: 0 })[0], "old:5");
+  assert.ok(J.opsanyTitulek("Co se doopravdy stalo s Peterem Bondrou", "Co Se Doopravdy Stalo s Peterem Bondrou…")); assert.ok(!J.opsanyTitulek("Bondra: proč zmizel z Washingtonu", "Co Se Doopravdy Stalo s Peterem Bondrou…"));
+});
+test("dílna: výběr, 4 slova a povinná kontrola", () => {
+  assert.ok(J.stavDilny(dilna).splneno); assert.ok(!J.stavDilny(undefined).vybrano);
+  assert.ok(!J.stavDilny({ ...dilna, texty: ["jedna dvě tři čtyři pět"] }).splneno); assert.ok(!J.stavDilny({ ...dilna, kontrola: { ...dilna.kontrola, slib: false } }).splneno);
+  assert.ok(!J.stavDilny({ ...dilna, vybrT: 1 }).vybrano); assert.equal(J.pocetSlov("OSUDNÝ PÁD: 35 $"), 3);
+});
+test("podmínky stavů: skóre, titulek a náhled, kontrola, dva zdroje", () => {
+  const g = (rust, z, d) => { const r = J.smiDoStavu(rust, z, d); return r.ok ? "ok" : r.zalozka; };
+  assert.equal(g({}, "namet", "nahled"), "namet"); assert.equal(g({ body: plna }, "namet", "nahled"), "ok"); assert.equal(g({ body: plna }, "nahled", "scenar"), "nahled");
+  const r = { body: plna, dilna: { ...dilna, kontrola: {} } }; assert.equal(g(r, "nahled", "scenar"), "ok"); assert.equal(g(r, "fakta", "naplanovano"), "nahled");
+  const h = { body: plna, dilna }; assert.equal(g(h, "fakta", "vydano"), "fakta"); assert.equal(g({ ...h, fakta: { zadne: true } }, "fakta", "vydano"), "ok");
+  const t = (...zdroje) => g({ ...h, fakta: { zadne: true, tvrzeni: [{ text: "Dlužil 3 miliony", zdroje }] } }, "fakta", "vydano");
+  assert.equal(t("https://www.idnes.cz/a", "https://idnes.cz/b"), "fakta"); assert.equal(t("https://idnes.cz/a", ""), "fakta"); assert.equal(t("https://idnes.cz/a", "Kniha Hokejové osudy, s. 12"), "ok");
+  assert.equal(g({}, "vydano", "namet"), "ok"); assert.equal(g({ vymena: "x" }, "namet", "nahled"), "ok");
+  assert.equal(J.stavVidea({ stav: "rozpracovano", rust: { stav: "vyroba" } }), "vyroba"); assert.equal(J.stavVidea({ stav: "publikovano", rust: { stav: "vyroba" } }), "vydano"); assert.equal(J.stavVidea({ stav: "napad" }), "namet");
+});
+test("krátká videa: prázdné fráze, jméno v první větě, trojnásobek mediánu", () => {
+  assert.deepEqual(J.prazdneFraze("Už ZÍTRA! Tohle musíš vidět, nové video"), ["už zítra", "nové video", "tohle musíš vidět"]); assert.deepEqual(J.prazdneFraze("Petr Nedvěd utekl s jednou taškou."), []);
+  assert.ok(J.jmenoVeVete("Petr Nedvěd", "Nedvěda hledala policie.")); assert.ok(!J.jmenoVeVete("Petr Nedvěd", "Hledala ho policie."));
+  const c = (id, zhlednuti, platforma = "tiktok") => ({ id, zhlednuti, platforma });
+  assert.deepEqual(J.medianPlatformy([c("1", 9000)], "tiktok"), { hodnota: 1200, zdroj: "vychozi", vzorek: 1 }); assert.equal(J.medianPlatformy([], "shorts").hodnota, null);
+  assert.ok(J.trojnasobek(c("1", 3601), [c("1", 3601)])); assert.equal(J.trojnasobek(c("1", 3600), [c("1", 3600)]), null); assert.equal(J.trojnasobek(c("1", 99999, "shorts"), []), null);
+  const p = [100, 200, 300, 400, 500].map((n, i) => c(`p${i}`, n)); assert.ok(J.trojnasobek(c("n", 901), [...p, c("n", 901)])); assert.equal(J.medianPlatformy(p, "tiktok").zdroj, "data");
+});
+test("kalendář: středy a neděle, předvyplněné termíny, volný termín do 3 týdnů", () => {
+  assert.deepEqual(J.sloty("2026-12-28", 1).map((s) => s.datum), ["2026-12-30", "2027-01-03"]);
+  for (const p of J.PREDVYPLNENE) assert.ok(J.SLOTY[new Date(`${p.datum}T12:00`).getDay()], p.datum); assert.equal(J.PREDVYPLNENE.length, 12);
+  const ted = new Date("2026-12-28T10:00:00"); assert.equal(J.volnyTermin(["2026-12-30"], ted), "2027-01-03"); assert.equal(J.volnyTermin(J.sloty("2026-12-28", 4).map((s) => s.datum), ted), "2027-01-18");
+});
+test("přehled: medián posledních 8 a nejvýš tři úkoly", () => {
+  const videa = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => v(`v${n}`, "", n * 100, 1, `2026-10-0${n}T00:00:00Z`)); assert.equal(J.medianPoslednich(videa), 550); assert.equal(J.medianPoslednich(videa.slice(0, 5)), null);
+  const ted = new Date("2027-01-04T10:00:00"), polozky = J.PREDVYPLNENE.map((p, i) => ({ id: `p${i}`, ...p, stav: "napad", rust: { hrac: p.hrac } })), u = J.ukoly({ polozky, ted });
+  assert.equal(u.length, 3); assert.match(u[0].text, /Nedvěd.*vychází ve středu 6\. 1\. [^.]/); assert.equal(u[0].akce, "otevri"); assert.match(u[1].text, /klíč/);
+  assert.deepEqual(J.ukoly({ polozky: [], maData: true, prispevky: [{ datum: "2027-01-03" }], ted }).map((x) => x.akce), ["novy"]);
+});

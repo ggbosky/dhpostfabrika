@@ -61,7 +61,7 @@ const STRANKY = {
     popis: "Rozvrhni si obsah do týdne. Záznamy přetahuj mezi dny, kliknutím měň stav a jedním tlačítkem je otevři k tvorbě.",
     akce: ["novy", "kopirovat"] },
   rust: { skupina: "Organizace", nazev: "Růst", ikona: "ytstats",
-    popis: "Banka námětů se skóre, kontrola duplicit a data z YouTube. Cíl: medián nového videa 8 000 až 10 000 zhlédnutí." },
+    popis: "Od námětu po výsledek videa na YouTube. Cíl: medián nového videa 8 000 až 10 000 zhlédnutí." },
   profil: { skupina: "Organizace", nazev: "ManyChat a profil", ikona: "profil",
     popis: "Klíčová slova pro ManyChat (komentář → bonus do zpráv), plán růstu na 30 dní, bio, které z návštěv dělá sledující (jméno do vyhledávání, 3 řádky, odkaz, připnuté příspěvky podle statistik), a odpovědi na komentáře – AI připraví odpověď i zprávu s tím, o co si kdo napsal, ty schválíš.",
     kroky: ["ManyChat a plán růstu", "Bio a připnuté příspěvky", "Komentáře a odpovědi"] },
