@@ -40,7 +40,7 @@ function osaReelu(p, reel, hlasDelka = 0) {
   let t = 0;
   const useky = reel.useky.map((u) => { const s = { ...u, t0: t, t1: t + (u.do - u.od) }; t = s.t1; return s; });
   const konecReci = t;
-  const zaver = Math.max(orez(reel.zaver?.delka ?? 4, 3, 6), hlasDelka ? hlasDelka + 0.9 : 0);
+  const zaver = reel.bezZaveru ? 0 : Math.max(orez(reel.zaver?.delka ?? 4, 3, 6), hlasDelka ? hlasDelka + 0.9 : 0); // reel z voiceoveru závěr nemá
   const slova = [];
   for (const u of useky) {
     const a = p.slova.findIndex((w) => w.id === u.w0), b = p.slova.findIndex((w) => w.id === u.w1);
@@ -723,5 +723,5 @@ function srt(osa) {
   return osa.skupiny.map((g, i) => `${i + 1}\n${c(g.od)} --> ${c(g.do)}\n${g.slova.map((w) => w.text).join(" ")}\n`).join("\n");
 }
 
-window.DHLongformObraz = { ramPodleTvari, Y_BUSTA, jePodcast, W, H, FPS, BARVY, nactiPisma, presneRezy, osaReelu, casZdroje, casSNahradou, rychlostV, skupiny, kresliSnimek, kresliKartu, analyzujZabery, tvare, okno, drahaVyrezu, vyrezVCase, smichej, exportuj, srt };
+window.DHLongformObraz = { ramPodleTvari, Y_BUSTA, jePodcast, W, H, FPS, BARVY, nactiPisma, presneRezy, osaReelu, casZdroje, casSNahradou, rychlostV, skupiny, kresliSnimek, kresliZaber, vypln, kresliKartu, analyzujZabery, tvare, okno, drahaVyrezu, vyrezVCase, smichej, exportuj, srt };
 })();

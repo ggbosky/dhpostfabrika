@@ -945,6 +945,12 @@
   .lf-prepinac button:hover { color: #fff; } .lf-prepinac button.on { background: var(--red-hot); color: #fff; }
   .lf-prepinac i { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px #000; }
   .lf-rezim, .lf-ab { margin-bottom: 16px; }
+  /* ------------------------------------------------------- Z voiceoveru */
+  #zalozkaReels.lf-on #voKoren .r-mrizka { display: grid; } #voObsah { display: grid; gap: 16px; } #voObsah .r-mrizka > div { display: grid; gap: 16px; min-width: 0; } #voObsah .r-mrizka .lf-telefon { display: block; } #voObsah label.check { margin: 14px 0; } #voObsah .card > .radek { margin-top: 14px; }
+  .vo-hlasy { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; } .vo-hlas { border: 1px solid var(--line-2); border-radius: 12px; padding: 14px; display: grid; gap: 12px; align-content: space-between; } .vo-hlas.on { border-color: var(--red-hot); }
+  .vo-vyber { background: none; border: 0; padding: 0; color: var(--text); text-align: left; cursor: pointer; display: grid; gap: 6px; font: 400 14px/1.5 Inter, sans-serif; } .vo-vyber b { font-size: 17px; } .vo-vyber small, .vo-vyber span { color: var(--muted); } .vo-vyber:disabled { cursor: default; opacity: .75; }
+  .vo-klipy { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin: 12px 0; } .vo-klip { background: none; border: 1px solid var(--line-2); border-radius: 12px; padding: 8px; color: var(--text); text-align: left; cursor: pointer; display: grid; gap: 6px; align-content: start; font: 400 13px/1.4 Inter, sans-serif; min-width: 0; } .vo-klip b { overflow-wrap: anywhere; } .vo-klip small { color: var(--muted); } .vo-klip.on { border-color: var(--red-hot); box-shadow: inset 0 0 0 1px var(--red-hot); } .vo-obr { aspect-ratio: 16 / 9; background: #222; border-radius: 7px; overflow: hidden; } .vo-obr img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .vo-sloty { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin: 12px 0; } .vo-slot { background: #1a1a1a; border: 2px solid transparent; border-radius: 10px; padding: 0; overflow: hidden; cursor: pointer; color: var(--text); display: grid; min-width: 0; font: 600 12px/1.3 Inter, sans-serif; } .vo-slot img, .vo-slot em { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; display: grid; place-items: center; color: var(--muted); font-style: normal; } .vo-slot span { padding: 6px; overflow-wrap: anywhere; } .vo-slot.on { border-color: #777; } .vo-slot.vybrany { border-color: var(--red-hot); }
   .lf-hlava { margin: 0 0 10px; font-size: 14px; } .lf-male { font-size: 13px; }
   #lfObsah > .card + .card, #lfObsah > .lf-dva + .card, .lf-sekce + .lf-sekce { margin-top: 16px; }
   #lfObsah label { display: block; } #lfObsah label.btn, #lfObsah .lf-prepinac { display: inline-flex; } #lfObsah .card > label { margin-top: 12px; }
@@ -1638,6 +1644,13 @@
     <div class="lf-prepinac lf-rezim" role="group" aria-label="Jak reel vznikne">
       <button type="button" class="on" aria-pressed="true" data-lf-rezim="novy">🎬 Nový reel od nuly</button>
       <button type="button" aria-pressed="false" data-lf-rezim="longform">✂️ Z longformu</button>
+      <button type="button" aria-pressed="false" data-lf-rezim="voiceover">🎙️ Z voiceoveru</button>
+    </div>
+    <div id="voKoren" hidden>
+      <nav class="r-kroky lf-kroky" id="voKroky" aria-label="Postup"></nav>
+      <div class="lf-prace" id="voPrace" role="status" hidden><span id="voPraceText"></span><progress id="voPracePruh" max="1"></progress><button type="button" class="btn small ghost" data-vo="zrusit">Zrušit</button></div>
+      <div class="zprava" id="voHlaska" role="alert" hidden></div>
+      <div id="voObsah"></div>
     </div>
     <div id="lfKoren" hidden>
       <p class="muted lf-hlava"><b id="lfNazev">Žádné otevřené video</b> <span id="lfUlozeno"></span></p>
@@ -2089,9 +2102,11 @@
 <script src="reels-render.js?v=20261228b"></script>
 <script src="reels-zabery.js?v=20261228a"></script>
 <script src="reels.js?v=20261228b"></script>
-<script src="longform-jadro.js?v=20261227d"></script>
-<script src="longform-obraz.js?v=20261228d"></script>
-<script src="longform.js?v=20261228b"></script>
+<script src="longform-jadro.js?v=20261228a"></script>
+<script src="longform-obraz.js?v=20261228e"></script>
+<script src="longform.js?v=20261228c"></script>
+<script src="voiceover-jadro.js?v=20261228a"></script>
+<script src="voiceover.js?v=20261228a"></script>
 <script src="rust-jadro.js?v=20261228b"></script>
 <script src="plan.js?v=20261228b"></script>
 <script src="rust.js?v=20261228b"></script>

@@ -100,6 +100,15 @@ kontroverzního místa. Postup: nahrát → opravit přepis → vybrat háček �
 
 Knihovny z CDN: mediabunny (MPL-2.0), transformers.js (Apache-2.0), YOLOS-tiny (Apache-2.0), MediaPipe BlazeFace (Apache-2.0).
 
+### 🎙️ Reels z voiceoveru
+
+Záložka **Reels → Z voiceoveru**: vybrat nahrávku → napsat odpověď (do videa se nepíše) → vybrat záběry → schválit náhled → export.
+
+- Titulky, SFX, míchání i export jsou stejné funkce jako u longformu (`longform-obraz.js`). `voiceover.js` jim jen podá skládaný zdroj: zvuk voiceoveru a střih z víc klipů bez původního zvuku.
+- Nahrávky jsou v `web/brand/hadanka-*.mp3`, jejich přesný text a časy slov ve `web/voiceover-jadro.js`. „Zaniklý tým“ zatím nahrávku nemá, jde nahrát v aplikaci (do 15 s).
+- Historie hlídá stejnou odpověď a stejný první záběr 90 dní. Všechno zůstává v prohlížeči.
+- Test: `node --test tests/voiceover.test.js`.
+
 ### 💾 Koncepty – rozpracované posty
 
 V záložkách **Nový post**, **Carousel** i **Dnes před lety** je tlačítko **💾 Uložit koncept**.
@@ -280,6 +289,8 @@ dhpostfabrika/
 │   ├── longform.js     Reels z longformu – postup a editor
 │   ├── longform-jadro.js   čtení videa, přepis, výběr háčků, ověření čísel, fotky
 │   ├── longform-obraz.js   výřez 9:16, titulky, karty, závěr, export
+│   ├── voiceover.js    Reels z voiceoveru – postup, náhled, export
+│   ├── voiceover-jadro.js  nahrávky s textem a časy, plán střihu, historie
 │   ├── reels-ulozeni.js projekty a média v IndexedDB
 │   ├── app.js          tvorba postu, učení stylu
 │   └── carousel.js     carousel podle šablony
@@ -490,6 +501,7 @@ python -m pytest -q
 ## Růst (YouTube)
 
 - `web/rust-jadro.js` jsou výpočty (medián, násobek, skóre, duplicity), `web/rust.js` obrazovka. Náměty jsou položky Plánu publikace a zůstávají v prohlížeči.
+- Pohledy: přehled s úkoly, náměty, radar konkurence, kalendář, výsledky po 48 hodinách a 7 dnech, krátká videa. Stavy videa a jejich podmínky (titulek a náhled před scénářem, dva zdroje před vydáním) hlídá `smiDoStavu` i při změně přímo v Plánu.
 - `.github/workflows/yt-data.yml` jednou denně spustí `tools/yt_data.py` a uloží veřejná data do větve `data-youtube` (`youtube/kanaly.json`, `videa.json`, `snimky/RRRR-MM.json`). Nasazení webu tím nespouští.
 - Klíč: GitHub → Settings → Secrets and variables → Actions → `YOUTUBE_API_KEY` (jen YouTube Data API v3). Do kódu ani do aplikace nepatří. Celý postup je v aplikaci v Růst → Nastavení.
 - Testy: `node --test tests/rust.test.js` a `python3 -m pytest tests/test_yt_data.py`.

@@ -923,8 +923,8 @@ const casZaberu = (r, z) => { const o = osa(kt), u = o.useky.find((x) => z.od < 
 
 function init() {
   const sek = $("#zalozkaReels"), kor = $("#lfKoren"); if (!sek || !kor) return;
-  const prepni = (lf) => { sek.classList.toggle("lf-on", lf); kor.hidden = !lf; $$("[data-lf-rezim]").forEach((b) => { b.classList.toggle("on", (b.dataset.lfRezim === "longform") === lf); b.setAttribute("aria-pressed", String((b.dataset.lfRezim === "longform") === lf)); }); if (lf) { vykresli(); if (!vychoziHlas) nactiHlas().then(() => { if (p) { zneplatni(); vykresli(); } }); } else for (const h of Object.values(prehravace)) h.zastav(); };
-  $$("[data-lf-rezim]").forEach((b) => b.addEventListener("click", () => prepni(b.dataset.lfRezim === "longform")));
+  const prepni = (rezim) => { const lf = rezim === "longform"; sek.classList.toggle("lf-on", rezim !== "novy"); kor.hidden = !lf; $("#voKoren").hidden = rezim !== "voiceover"; $$("[data-lf-rezim]").forEach((b) => { b.classList.toggle("on", b.dataset.lfRezim === rezim); b.setAttribute("aria-pressed", String(b.dataset.lfRezim === rezim)); }); document.dispatchEvent(new CustomEvent("dh:reels-rezim", { detail: rezim })); if (lf) { vykresli(); if (!vychoziHlas) nactiHlas().then(() => { if (p) { zneplatni(); vykresli(); } }); } else for (const h of Object.values(prehravace)) h.zastav(); };
+  $$("[data-lf-rezim]").forEach((b) => b.addEventListener("click", () => prepni(b.dataset.lfRezim)));
   kor.addEventListener("click", klik);
   kor.addEventListener("change", (e) => { zmena(e).catch((x) => { console.error(x); hlaska(`⛔ ${x.message}`, "chyba"); }); });
   kor.addEventListener("input", (e) => {
@@ -942,6 +942,6 @@ function init() {
   window.addEventListener("beforeunload", (e) => { if (prace) e.preventDefault(); });
   document.addEventListener("dh:zalozka", (e) => { if (e.detail !== "reels") for (const h of Object.values(prehravace)) h.zastav(); });
 }
-window.DHLongform = { rozdelText, bustaZMasky, otevri, media: mediaReelu, get projekt() { return p; }, get zdroj() { return zdroj; } };
+window.DHLongform = { zvyraznena, rozdelText, bustaZMasky, otevri, media: mediaReelu, get projekt() { return p; }, get zdroj() { return zdroj; } };
 init();
 })();

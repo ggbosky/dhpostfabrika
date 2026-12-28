@@ -39,7 +39,7 @@ let mbSlib = null;
 const nactiMB = () => (mbSlib = mbSlib || import(MEDIABUNNY).catch((e) => { mbSlib = null; throw new Error(`Nepodařilo se načíst knihovnu pro čtení videa (jsi online?): ${e.message}`); }));
 
 class Zdroj {
-  static async otevri(soubor) {
+  static async otevri(soubor, { bezZvuku = false } = {}) { // bezZvuku: záběry k voiceoveru, stačí obraz
     const MB = await nactiMB();
     const z = new Zdroj();
     z.soubor = soubor; z.MB = MB;
@@ -49,9 +49,9 @@ class Zdroj {
       z.audio = await z.vstup.getPrimaryAudioTrack();
     } catch (e) { throw new Error(`Soubor „${soubor.name}“ se nepodařilo přečíst. Potřebuji celé MP4 nebo MOV (${e.message}).`); }
     if (!z.video) throw new Error("V souboru není obraz – vyber MP4 nebo MOV s videem.");
-    if (!z.audio) throw new Error("Video nemá zvuk, není tedy co přepsat a vystřihnout.");
+    if (!z.audio && !bezZvuku) throw new Error("Video nemá zvuk, není tedy co přepsat a vystřihnout.");
     if (!(await z.video.canDecode())) throw new Error("Tenhle prohlížeč neumí přehrát kodek videa. Převeď ho na MP4 (H.264).");
-    if (!(await z.audio.canDecode())) throw new Error("Tenhle prohlížeč neumí přečíst zvuk videa. Převeď ho na MP4 se zvukem AAC.");
+    if (!bezZvuku && !(await z.audio.canDecode())) throw new Error("Tenhle prohlížeč neumí přečíst zvuk videa. Převeď ho na MP4 se zvukem AAC.");
     z.delka = await z.vstup.computeDuration();
     z.sirka = z.video.displayWidth ?? await z.video.getDisplayWidth(); z.vyska = z.video.displayHeight ?? await z.video.getDisplayHeight();
     return z;
