@@ -188,5 +188,5 @@ function kresliBohatyRadek(ctx, radek, x, y, barvaZv, zaklad = "#fff") {
   }
 }
 
-window.DHG = { ztmaveni, zalomBohaty, sirkaRadku, kresliBohatyRadek, LOGO, kresliLogo, vyrez, kresliFoto, omezPohled, tahani, nactiObrazek, slug, naBlob, stahniBlob, stahniPlatno, lzeSdilet, sdilej };
+window.DHG = { logoCesty, LOGO_W, LOGO_H, ztmaveni, zalomBohaty, sirkaRadku, kresliBohatyRadek, LOGO, kresliLogo, vyrez, kresliFoto, omezPohled, tahani, nactiObrazek, slug, naBlob, stahniBlob, stahniPlatno, lzeSdilet, sdilej };
 })();

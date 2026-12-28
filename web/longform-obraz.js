@@ -387,7 +387,7 @@ function ramPodleTvari(tv, mw, mh) {
   const potreba = x1 - x0 + ((nej.x1 - nej.x0) * 0.8); if (potreba > w) { const z = Math.min(cela.w / w, potreba / w); w *= z; h *= z; }
   return { x: +orez((x0 + x1) / 2 - w / 2, 0, 1 - w).toFixed(4), y: +orez(Math.min((y0 + y1) / 2 - h * 0.4, y0 - fh * 0.75), 0, 1 - h).toFixed(4), w: +w.toFixed(4), h: +h.toFixed(4) };
 }
-// Závěr ve stylu Podcast: zlaté pozadí s puky a hokejkami, video dál běží v kartě, pod ním výzva a kanál
+// Závěr ve stylu Podcast: červené pozadí z loga se vzorem z loga Deník hokeje, video dál běží v kartě, pod ním výzva a kanál
 const zaverText = (reel) => String(reel.zaver?.text1 ?? "Celý příběh na YT:").replace(/\bYT\b/gi, "YouTube").replace(/[\s:]+$/, "").toUpperCase();
 function radkyZaveru(reel) {
   const s = zaverText(reel).split(/\s+/).filter(Boolean); if (s.length < 3) return s.length ? [s.join(" ")] : [];
@@ -395,13 +395,13 @@ function radkyZaveru(reel) {
   return nej.r;
 }
 let vzorek = null;
+const DLAZDICE = [430, 480]; // dvě řady log, druhá posunutá o půl (cihlová vazba), navazuje na všechny strany
 function vzorZaveru() {
   if (vzorek) return vzorek;
-  const c = Object.assign(document.createElement("canvas"), { width: 300, height: 300 }), x = c.getContext("2d");
-  x.strokeStyle = x.fillStyle = "#7a4e08"; x.lineCap = "round"; x.lineJoin = "round";
-  const puk = (px, py) => { x.save(); x.translate(px, py); x.rotate(-0.25); x.beginPath(); x.ellipse(0, 10, 34, 13, 0, 0, Math.PI); x.lineTo(-34, -6); x.ellipse(0, -6, 34, 13, 0, Math.PI, 0); x.closePath(); x.fill(); x.restore(); };
-  const hul = (px, py, z) => { x.save(); x.translate(px, py); x.scale(z, 1); x.lineWidth = 10; x.beginPath(); x.moveTo(-34, -52); x.lineTo(16, 40); x.lineTo(46, 40); x.stroke(); x.restore(); };
-  puk(70, 80); puk(220, 230); hul(215, 80, 1); hul(75, 225, -1);
+  const [w, h] = DLAZDICE, c = Object.assign(document.createElement("canvas"), { width: w, height: h }), x = c.getContext("2d"), G = window.DHG;
+  if (!G?.logoCesty) return c;
+  const m = 250 / G.LOGO_W, logo = (px, py) => { x.save(); x.translate(px, py); x.rotate(-0.2); x.scale(m, m); x.translate(-G.LOGO_W / 2, -G.LOGO_H / 2); x.fillStyle = "#000"; for (const q of G.logoCesty) x.fill(q); x.restore(); };
+  for (const [px, py] of [[w / 2, h / 4], [0, (h * 3) / 4], [w, (h * 3) / 4]]) for (const dy of [-h, 0, h]) logo(px, py + dy);
   return (vzorek = c);
 }
 // thumbnail = nahraný náhled videa z YouTube; bez něj v kartě běží záběr z longformu
@@ -410,13 +410,13 @@ function kresliZaverPodcast(ctx, reel, d, el, vyrez, osa, volno, thumbnail) {
   if (vjezd < 1 && el) kresliZaber(ctx, el, vyrez);
   ctx.save();
   ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(W + 400, 0); ctx.lineTo(W + 400, H); ctx.lineTo(x0 - 320 * (1 - vjezd), H); ctx.closePath(); ctx.clip();
-  const g = ctx.createRadialGradient(W / 2, 820, 80, W / 2, 900, 1250); g.addColorStop(0, "#ffd873"); g.addColorStop(0.55, "#e2ab3c"); g.addColorStop(1, "#a86f14"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.globalAlpha = 0.17; const vz = vzorZaveru(), pos = (d * 26) % 300; for (let y = -300 + pos; y < H; y += 300) for (let x = -300 + pos; x < W; x += 300) ctx.drawImage(vz, x, y); ctx.globalAlpha = 1;
+  const g = ctx.createRadialGradient(W / 2, 820, 80, W / 2, 900, 1250); g.addColorStop(0, "#b3171b"); g.addColorStop(0.5, "#8f1114"); g.addColorStop(1, "#4d0507"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 0.2; const vz = vzorZaveru(), [dw, dh] = DLAZDICE, px = (d * 24) % dw, py = (d * 24) % dh; for (let y = py - dh; y < H; y += dh) for (let x = px - dw; x < W; x += dw) ctx.drawImage(vz, x, y); ctx.globalAlpha = 1;
   // karta s běžícím videem
   const kv = skok((d - 0.12) / 0.32), kw = 860, kh = 484;
   if (d > 0.12) {
     ctx.save(); ctx.translate(W / 2 + (1 - kv) * 700, 610); ctx.rotate(-0.02 + (1 - kv) * 0.16 + Math.sin(d * 1.6) * 0.006);
-    ctx.shadowColor = "rgba(60,30,0,.55)"; ctx.shadowBlur = 60; ctx.shadowOffsetY = 22; ctx.fillStyle = "#fff"; obdelnik(ctx, -kw / 2 - 12, -kh / 2 - 12, kw + 24, kh + 24, 30); ctx.fill(); ctx.shadowColor = "transparent";
+    ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 60; ctx.shadowOffsetY = 22; ctx.fillStyle = "#fff"; obdelnik(ctx, -kw / 2 - 12, -kh / 2 - 12, kw + 24, kh + 24, 30); ctx.fill(); ctx.shadowColor = "transparent";
     obdelnik(ctx, -kw / 2, -kh / 2, kw, kh, 20); ctx.clip(); ctx.fillStyle = "#111"; ctx.fillRect(-kw / 2, -kh / 2, kw, kh);
     const vk = thumbnail || el;
     if (vk) { const sw = vk.videoWidth || vk.width, sh = vk.videoHeight || vk.height; if (sw && sh) { const m = Math.max(kw / sw, kh / sh), vw = kw / m, vh = kh / m; ctx.imageSmoothingQuality = "high"; ctx.drawImage(vk, (sw - vw) / 2, (sh - vh) / 2, vw, vh, -kw / 2, -kh / 2, kw, kh); } }
@@ -428,17 +428,17 @@ function kresliZaverPodcast(ctx, reel, d, el, vyrez, osa, volno, thumbnail) {
   ctx.font = `900 100px ${PISMO_Z}`; const v = Math.min(128, ...radky.map((q) => (900 / Math.max(1, ctx.measureText(q).width)) * 100));
   radky.forEach((q, i) => {
     const e = ven((d - 0.3 - i * 0.13) / 0.14); if (d < 0.3 + i * 0.13) return;
-    ctx.save(); ctx.globalAlpha = 0.4 + 0.6 * e; ctx.font = `900 ${v}px ${PISMO_Z}`; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(70,36,0,.75)"; ctx.shadowBlur = v * 0.16; ctx.shadowOffsetY = v * 0.06;
+    ctx.save(); ctx.globalAlpha = 0.4 + 0.6 * e; ctx.font = `900 ${v}px ${PISMO_Z}`; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = v * 0.16; ctx.shadowOffsetY = v * 0.06;
     ctx.fillText(q, W / 2, 1080 + i * v * 1.04 + (1 - e) * v * 0.32); ctx.restore();
   });
-  // červené tlačítko s názvem kanálu
+  // bílé tlačítko s názvem kanálu (červené by na červeném pozadí zaniklo)
   const t0 = 0.3 + radky.length * 0.13, kanal = String(reel.zaver?.text2 ?? "DENÍK HOKEJE").toUpperCase();
   if (d >= t0 && kanal) {
     const k = skok((d - t0) / 0.22), y = 1080 + (radky.length - 1) * v * 1.04 + 130; let vk = 66; ctx.font = `900 ${vk}px ${PISMO_Z}`; vk = Math.min(vk, (690 / ctx.measureText(kanal).width) * vk); ctx.font = `900 ${vk}px ${PISMO_Z}`;
     const tw = ctx.measureText(kanal).width, sir = tw + 176, vys = 124, puls = 1 + 0.018 * Math.sin((d - t0) * 5.2);
-    ctx.save(); ctx.translate(W / 2, y); ctx.scale(k * puls, k * puls); ctx.shadowColor = "rgba(255,20,30,.75)"; ctx.shadowBlur = 46; ctx.fillStyle = "#f4111d"; obdelnik(ctx, -sir / 2, -vys / 2, sir, vys, 26); ctx.fill(); ctx.shadowColor = "transparent";
-    ctx.fillStyle = "#fff"; obdelnik(ctx, -sir / 2 + 34, -31, 86, 62, 17); ctx.fill(); ctx.fillStyle = "#f4111d"; ctx.beginPath(); ctx.moveTo(-sir / 2 + 65, -17); ctx.lineTo(-sir / 2 + 65, 17); ctx.lineTo(-sir / 2 + 95, 0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(kanal, -sir / 2 + 142, vk * 0.36); ctx.restore();
+    ctx.save(); ctx.translate(W / 2, y); ctx.scale(k * puls, k * puls); ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10; ctx.fillStyle = "#fff"; obdelnik(ctx, -sir / 2, -vys / 2, sir, vys, 26); ctx.fill(); ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#f4111d"; obdelnik(ctx, -sir / 2 + 34, -31, 86, 62, 17); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.moveTo(-sir / 2 + 65, -17); ctx.lineTo(-sir / 2 + 65, 17); ctx.lineTo(-sir / 2 + 95, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#141414"; ctx.textAlign = "left"; ctx.fillText(kanal, -sir / 2 + 142, vk * 0.36); ctx.restore();
   }
   ctx.restore();
   if (volno) kresliVolno(ctx, osa, 130);
