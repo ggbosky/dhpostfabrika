@@ -92,6 +92,9 @@ function skupiny(reel, slova, konecReci, volne = false) {
     const silne = zv(w) && J().holy(w.text).length >= 5;
     const drzi = pred && pred.typ && pred.typ === w.typ && (w.typ === "cena" || pred.misto?.nazev === w.misto?.nazev) && k.length < 7 // cenu / místo nerozdělit
       || volne && pred && k.length < 6 && velke(pred) && velke(w) && !/[.!?…,;:]$/.test(pred.text) && !(i === 1 || /[.!?…]$/.test(slova[i - 2]?.text || "")); // jméno
+    // cena / víceslovné místo začne nový titulek, když by se do rozepsaného nevešlo celé
+    let beh = 1; if (w.typ && !drzi) while (slova[i + beh]?.typ === w.typ && (w.typ === "cena" || slova[i + beh].misto?.nazev === w.misto?.nazev)) beh++;
+    if (k.length && zlom !== false && beh > 1 && k.length + beh > maxS + 1) { const pr = volne && k.length > 1 && PREDLOZKY.test(k[k.length - 1].text) ? k.pop() : null; zavri(); if (pr) k.push(pr); }
     if (k.length && (zlom === true || (zlom !== false && !drzi && (
       k.length >= maxS || znaku(k) + w.text.length > maxZ || w.od - pred.do > 0.35 || /[.!?…]$/.test(pred.text) || (/[,;:]$/.test(pred.text) && k.length >= 2)
       || (silne && !volne && k.length >= 2 && !PREDLOZKY.test(J().holy(pred.text))) || (zv(k[k.length - 1]) && !zv(w) && k.length >= 2))))) zavri();
