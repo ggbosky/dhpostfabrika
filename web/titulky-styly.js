@@ -600,7 +600,8 @@ function zlataSlova(tokens, zn, zvyraznit = true) {
   return zl;
 }
 const PODCAST = { MALE: 70, ZLATE: 1.8, HORNI: 1075, MEZERA: 0.24 };
-function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
+// dole = blok končí na téhle výšce (nad fotkou), jinak začíná na PODCAST.HORNI
+function kresliPodcast(ctx, kus, lokal, zvyraznit = true, { dole = null } = {}) {
   const tokens = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean);
   if (!tokens.length) return;
   const zn = oznac(tokens), starty = startySlov(kus, tokens.length, zn.map((z) => z.t));
@@ -650,7 +651,7 @@ function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
   }
   const mezera = v * PODCAST.MEZERA;
   const x0 = Math.max(70, Math.min(W - 70 - sirkaBloku, STRED_X - sirkaBloku / 2));
-  let y = PODCAST.HORNI; // blok roste shora dolů, první řádek se nehýbe
+  let y = dole == null ? PODCAST.HORNI : dole - radky.reduce((a, q, i) => a + q.vyska * (i ? 1 : 0.98), 0); // blok roste shora dolů, první řádek se nehýbe
   for (const [ri, r] of radky.entries()) {
     const base = y + r.vyska * (ri === 0 ? 0.78 : 0.86);
     let x = x0;

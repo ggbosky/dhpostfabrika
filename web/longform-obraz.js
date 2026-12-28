@@ -13,10 +13,11 @@ const ven = (k) => 1 - (1 - orez(k)) ** 3;
 const skok = (k) => { k = orez(k); const c = 1.4; return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2; };
 
 let pisma = null;
-const nactiPisma = () => (pisma = pisma || Promise.all([`900 100px "Rubik"`, `700 40px "Rubik"`, `500 40px "Rubik"`, `900 100px "Montserrat"`].map((f) => document.fonts.load(f, "ĚŠČŘŽÝÁÍÉÚŮŤĎŇ 0123456789 abc ěščř"))).catch(() => null));
+const nactiPisma = () => (pisma = pisma || Promise.all([window.DHTitulky?.nactiPisma?.(), ...[`900 100px "Rubik"`, `700 40px "Rubik"`, `500 40px "Rubik"`, `900 100px "Montserrat"`].map((f) => document.fonts.load(f, "ĚŠČŘŽÝÁÍÉÚŮŤĎŇ 0123456789 abc ěščř"))]).catch(() => null));
 
 // ---------------------------------------------------------- časová osa --
 
+const jePodcast = (p) => (p.styl || "podcast") === "podcast" && !!window.DHTitulky?.kresliPodcast;
 const slovoText = (reel, w) => reel.texty?.[w.id] ?? w.text;
 // Přesná místa střihu: od ticha před prvním slovem do ticha za posledním. Nikdy uvnitř slova.
 async function presneRezy(zdroj, slova, usek) {
@@ -58,13 +59,16 @@ function osaReelu(p, reel, hlasDelka = 0) {
     osa.stitky = T.stitkyMist(slova.filter((w, i) => w.misto && (i === 0 || slova[i - 1].misto?.nazev !== w.misto.nazev)).map((w) => ({ misto: w.misto, od: w.od })), { konec: konecReci });
     slova.forEach((w, i) => { if (w.typ === "cena" && slova[i - 1]?.typ !== "cena" && !osa.ceny.some((c) => Math.abs(c - w.od) < 0.6)) osa.ceny.push(w.od); });
   }
-  osa.skupiny = skupiny(reel, slova, konecReci);
+  osa.skupiny = skupiny(reel, slova, konecReci, jePodcast(p));
+  if (jePodcast(p)) pripravPodcast(osa, reel);
   const kdy = (x, vychozi) => { const w = slova.find((q) => q.id === x.slovo); return w ? { ...x, od: Math.max(0, w.od - 0.05), do: Math.min(konecReci, Math.max(0, w.od - 0.05) + (x.trvani || vychozi)) } : null; };
   osa.fotky = (reel.fotky || []).filter((f) => !f.vypnuto && f.mediaId).map((f) => kdy(f, f.druh === "plocha" ? 2.4 : 1.6)).filter(Boolean);
   osa.karty = (reel.karty || []).filter((k) => !k.vypnuto && k.overeno).map((k) => kdy(k, 4)).filter(Boolean);
   // karta má přednost před fotkou, dvě karty přes sebe nejdou
   osa.karty.sort((a, b) => a.od - b.od).forEach((k, i, v) => { if (v[i + 1]) k.do = Math.min(k.do, v[i + 1].od); });
   osa.fotky = osa.fotky.filter((f) => !osa.karty.some((k) => f.od < k.do && f.do > k.od && f.druh === "plocha"));
+  // titulek, pod kterým je fotka, stojí celou dobu nad ní (během čtení neposkočí)
+  for (const g of osa.skupiny) if (g.kus) { const f = osa.fotky.find((q) => q.druh !== "plocha" && q.od < g.do && q.do > g.od); g.dole = f ? DOLE[f.druh] ?? null : null; }
   return osa;
 }
 // čas reelu → čas v longformu
@@ -76,7 +80,9 @@ function casZdroje(osa, t) {
 // ------------------------------------------------------------- titulky --
 
 const PREDLOZKY = /^(a|i|k|o|s|u|v|z|ke|ku|se|si|ve|ze|na|do|od|po|za|že|to|je|by|ale|nad|pod|pro|při|aby|než)$/iu;
-function skupiny(reel, slova, konecReci) {
+// volne = styl Podcast: titulek má víc řádků, takže snese delší celky a neroztrhne jméno ani spojení
+function skupiny(reel, slova, konecReci, volne = false) {
+  const maxZ = volne ? 31 : 21, maxS = volne ? 5 : 4, velke = (w) => /^\p{Lu}/u.test(w.text);
   const zv = (w) => !!reel.zvyrazneni?.[w.id];
   const out = []; let k = [];
   const zavri = () => { if (k.length) out.push({ slova: k }); k = []; };
@@ -84,10 +90,11 @@ function skupiny(reel, slova, konecReci) {
   slova.forEach((w, i) => {
     const pred = slova[i - 1], zlom = reel.zlomy?.[w.id];
     const silne = zv(w) && J().holy(w.text).length >= 5;
-    const drzi = pred && pred.typ && pred.typ === w.typ && (w.typ === "cena" || pred.misto?.nazev === w.misto?.nazev) && k.length < 7; // cenu / místo nerozdělit
+    const drzi = pred && pred.typ && pred.typ === w.typ && (w.typ === "cena" || pred.misto?.nazev === w.misto?.nazev) && k.length < 7 // cenu / místo nerozdělit
+      || volne && pred && k.length < 6 && velke(pred) && velke(w) && !/[.!?…,;:]$/.test(pred.text) && !(i === 1 || /[.!?…]$/.test(slova[i - 2]?.text || "")); // jméno
     if (k.length && (zlom === true || (zlom !== false && !drzi && (
-      k.length >= 4 || znaku(k) + w.text.length > 21 || w.od - pred.do > 0.35 || /[.!?…]$/.test(pred.text) || (/[,;:]$/.test(pred.text) && k.length >= 2)
-      || (silne && k.length >= 2 && !PREDLOZKY.test(J().holy(pred.text))) || (zv(k[k.length - 1]) && !zv(w) && k.length >= 2))))) zavri();
+      k.length >= maxS || znaku(k) + w.text.length > maxZ || w.od - pred.do > 0.35 || /[.!?…]$/.test(pred.text) || (/[,;:]$/.test(pred.text) && k.length >= 2)
+      || (silne && !volne && k.length >= 2 && !PREDLOZKY.test(J().holy(pred.text))) || (zv(k[k.length - 1]) && !zv(w) && k.length >= 2))))) zavri();
     k.push(w);
   });
   zavri();
@@ -96,6 +103,8 @@ function skupiny(reel, slova, konecReci) {
     const s = out[i].slova;
     if (s.length === 1 && PREDLOZKY.test(J().holy(s[0].text)) && out[i + 1].slova.length < 4 && znaku(out[i + 1].slova) < 19 && !/[.!?]$/.test(s[0].text) && reel.zlomy?.[out[i + 1].slova[0].id] !== true) { out[i + 1].slova = [...s, ...out[i + 1].slova]; out.splice(i, 1); }
   }
+  // styl Podcast: titulek nekončí předložkou, ta jde k dalšímu
+  if (volne) for (let i = 0; i < out.length - 1; i++) { const a = out[i].slova, b = out[i + 1].slova; while (a.length > 1 && b.length < 6 && PREDLOZKY.test(a[a.length - 1].text) && reel.zlomy?.[b[0].id] !== true) b.unshift(a.pop()); }
   // první titulek svítí od prvního snímku: obraz bez textu by v kanálu vypadal prázdně
   if (out[0] && out[0].slova[0].od < 0.5) out[0].slova[0] = { ...out[0].slova[0], od: -0.2 };
   return out.map((g, i) => {
@@ -103,7 +112,24 @@ function skupiny(reel, slova, konecReci) {
     return { slova: g.slova.map((w) => ({ ...w, zv: zv(w), t: w.text.replace(/[„“”"]/g, "").replace(/[.,;:…]+$/, "").toUpperCase() })), od, do: Math.min(dalsi, posl.do + 0.5) };
   });
 }
+// styl Podcast: stejné titulky jako v Reels (titulky-styly.js) + časy popu u každého slova
+const Y_BUSTA = 1180, DOLE = { vyrez: 1262, ramecek: 1172, logo: 1310 };
+function pripravPodcast(osa, reel) {
+  const T = window.DHTitulky; osa.popy = [];
+  for (const g of osa.skupiny) {
+    const tok = [], casy = [], ci = [];
+    g.slova.forEach((w, wi) => { for (const q of w.text.replace(/[*„“”"]/g, "").replace(/[.,;:…]+$/, "").split(/\s+/).filter(Boolean)) { tok.push(w.zv ? `*${q}*` : q); casy.push(w.od); ci.push(wi); } });
+    g.kus = { text: tok.join(" "), od: g.od, do: g.do, slova: casy.map((od) => ({ od })) };
+    T.zlataSlova(tok, T.oznac(tok), true).forEach((z, i) => { if (z) g.slova[ci[i]].zlate = true; });
+    for (const w of g.slova) osa.popy.push(Math.max(0.03, w.od));
+  }
+  const n = radkyZaveru(reel).length;
+  if (reel.titulkyZap === false) osa.popy = [];
+  for (let i = 0; i <= n; i++) osa.popy.push(osa.konecReci + 0.3 + i * 0.13);
+  osa.popy = osa.popy.filter((x, i, v) => x < osa.celkem && !osa.ceny.some((c) => Math.abs(c - x) < 0.06) && (!i || x - v[i - 1] > 0.05));
+}
 function kresliTitulky(ctx, g, t, barvy) {
+  if (g.kus) return window.DHTitulky.kresliPodcast(ctx, g.kus, t, true, { dole: g.dole });
   const sl = g.slova, jedno = sl.length === 1;
   const mez = 0.24;
   const sirka = (v) => { ctx.font = `900 ${v}px ${PISMO}`; return sl.reduce((s, w, i) => s + ctx.measureText(w.t).width + (i ? v * mez : 0), 0); };
@@ -291,10 +317,11 @@ function kresliKartu(ctx, k, t, barvy, media) {
 
 // media: Map mediaId → obrázek / výřez s obrysem. editor: true = v závěru bez nahrávky ukáže volné místo (v exportu nikdy).
 function kresliSnimek(ctx, p, reel, osa, t, el, media, { editor = false, sHlasem = false } = {}) {
-  const barvy = BARVY[p.barva] || BARVY.cervena, zaver = t >= osa.konecReci;
+  const podcast = jePodcast(p), barvy = BARVY[p.barva] || BARVY.cervena, zaver = t >= osa.konecReci;
   ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
   const plocha = !zaver && osa.fotky.find((f) => f.druh === "plocha" && t >= f.od && t < f.do);
   const img = plocha && media.get(plocha.mediaId);
+  if (zaver && podcast) { kresliZaverPodcast(ctx, reel, t - osa.konecReci, el, vyrezVCase(reel, casZdroje(osa, t)), osa, editor && !sHlasem); return ctx.restore(); }
   if (zaver) ctx.filter = "grayscale(1) contrast(1.05) brightness(.82)";
   if (img) {
     const k = (t - plocha.od) / (plocha.do - plocha.od), sirokaFotka = img.width / img.height > 1.25;
@@ -306,6 +333,7 @@ function kresliSnimek(ctx, p, reel, osa, t, el, media, { editor = false, sHlasem
   } else if (el) kresliZaber(ctx, el, vyrezVCase(reel, casZdroje(osa, t)));
   ctx.filter = "none";
   if (!zaver) {
+    if (podcast) { const g = ctx.createLinearGradient(0, 860, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.35, "rgba(0,0,0,.42)"); g.addColorStop(1, "rgba(0,0,0,.72)"); ctx.fillStyle = g; ctx.fillRect(0, 860, W, H - 860); } // titulky čitelné i na světlém záběru
     const karta = osa.karty.find((k) => t >= k.od && t < k.do);
     if (karta) {
       const a = Math.min(ven((t - karta.od) / 0.2), orez((karta.do - t) / 0.2));
@@ -314,12 +342,17 @@ function kresliSnimek(ctx, p, reel, osa, t, el, media, { editor = false, sHlasem
     }
     for (const f of osa.fotky) {
       if (f.druh === "plocha" || t < f.od || t >= f.do) continue;
-      const m = media.get(f.mediaId); if (!m) continue;
+      const m = (f.druh === "vyrez" && (podcast ? media.get(`b:${f.mediaId}`) : media.get(`v:${f.mediaId}`))) || (podcast && f.druh === "vyrez" ? null : media.get(f.mediaId)); if (!m) continue;
       const vj = skok((t - f.od) / 0.22), od = orez((f.do - t) / 0.16);
       if (f.druh === "logo") {
         const s = Math.min(360 / m.width, 330 / m.height), k = Math.max(0, vj) * od; ctx.save(); ctx.globalAlpha = Math.min(1, od * 1.4); ctx.translate(W / 2, 1500); ctx.scale(k, k);
         ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 30; ctx.drawImage(m, (-m.width * s) / 2, (-m.height * s) / 2, m.width * s, m.height * s); ctx.restore();
-      } else {
+      } else if (podcast && f.druh === "vyrez") {
+        // připravený výřez přes celou šířku: vyjede zespodu, bez obrysu, jméno je nad hlavou
+        ctx.save(); ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 46;
+        ctx.drawImage(m, 0, Y_BUSTA + ((1 - Math.min(1, vj)) + (1 - od)) * (H - Y_BUSTA)); ctx.restore();
+      } else if (f.druh === "ramecek") kresliRamecek(ctx, m, vj, od);
+      else {
         // hlava těsně pod titulky, tělo pokračuje pod spodní okraj
         const s = Math.min(760 / m.width, 900 / m.height), horni = 1318, vidi = H - horni;
         ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 36;
@@ -331,6 +364,73 @@ function kresliSnimek(ctx, p, reel, osa, t, el, media, { editor = false, sHlasem
     if (reel.titulkyZap !== false) { const g = osa.skupiny.find((q) => t >= q.od - 0.001 && t < q.do); if (g) kresliTitulky(ctx, g, t, barvy); }
   } else kresliZaver(ctx, reel, t - osa.konecReci, barvy, osa, editor && !sHlasem);
   ctx.restore();
+}
+// celá fotka v rámečku, nic se nevyřezává
+function kresliRamecek(ctx, m, vj, od) {
+  const mw = m.width, mh = m.height, ar = orez(mw / mh, 0.8, 1.6), h = 560, w = h * ar, k = Math.max(0, vj) * od, s = Math.max(w / mw, h / mh), vw = w / s, vh = h / s;
+  ctx.save(); ctx.globalAlpha = Math.min(1, od * 1.4); ctx.translate(W / 2, 1200 + h / 2); ctx.rotate(-0.018); ctx.scale(k, k);
+  ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 44; ctx.shadowOffsetY = 12; ctx.fillStyle = "#fff"; obdelnik(ctx, -w / 2 - 7, -h / 2 - 7, w + 14, h + 14, 34); ctx.fill();
+  ctx.shadowColor = "transparent"; obdelnik(ctx, -w / 2, -h / 2, w, h, 28); ctx.clip();
+  ctx.drawImage(m, (mw - vw) / 2, orez(mh * 0.35 - vh / 2, 0, mh - vh), vw, vh, -w / 2, -h / 2, w, h); ctx.restore();
+}
+// Závěr ve stylu Podcast: zlaté pozadí s puky a hokejkami, video dál běží v kartě, pod ním výzva a kanál
+const zaverText = (reel) => String(reel.zaver?.text1 ?? "Celý příběh na YT:").replace(/\bYT\b/gi, "YouTube").replace(/[\s:]+$/, "").toUpperCase();
+function radkyZaveru(reel) {
+  const s = zaverText(reel).split(/\s+/).filter(Boolean); if (s.length < 3) return s.length ? [s.join(" ")] : [];
+  let nej = null; for (let i = 1; i < s.length; i++) { const a = s.slice(0, i).join(" "), b = s.slice(i).join(" "), m = Math.max(a.length, b.length) + (PREDLOZKY.test(s[i - 1]) ? 6 : 0); if (!nej || m < nej.m) nej = { m, r: [a, b] }; }
+  return nej.r;
+}
+let vzorek = null;
+function vzorZaveru() {
+  if (vzorek) return vzorek;
+  const c = Object.assign(document.createElement("canvas"), { width: 300, height: 300 }), x = c.getContext("2d");
+  x.strokeStyle = x.fillStyle = "#7a4e08"; x.lineCap = "round"; x.lineJoin = "round";
+  const puk = (px, py) => { x.save(); x.translate(px, py); x.rotate(-0.25); x.beginPath(); x.ellipse(0, 10, 34, 13, 0, 0, Math.PI); x.lineTo(-34, -6); x.ellipse(0, -6, 34, 13, 0, Math.PI, 0); x.closePath(); x.fill(); x.restore(); };
+  const hul = (px, py, z) => { x.save(); x.translate(px, py); x.scale(z, 1); x.lineWidth = 10; x.beginPath(); x.moveTo(-34, -52); x.lineTo(16, 40); x.lineTo(46, 40); x.stroke(); x.restore(); };
+  puk(70, 80); puk(220, 230); hul(215, 80, 1); hul(75, 225, -1);
+  return (vzorek = c);
+}
+function kresliZaverPodcast(ctx, reel, d, el, vyrez, osa, volno) {
+  const vjezd = ven((d + 1 / FPS) / 0.28), x0 = (1 - vjezd) * (W + 320);
+  if (vjezd < 1 && el) kresliZaber(ctx, el, vyrez);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(W + 400, 0); ctx.lineTo(W + 400, H); ctx.lineTo(x0 - 320 * (1 - vjezd), H); ctx.closePath(); ctx.clip();
+  const g = ctx.createRadialGradient(W / 2, 820, 80, W / 2, 900, 1250); g.addColorStop(0, "#ffd873"); g.addColorStop(0.55, "#e2ab3c"); g.addColorStop(1, "#a86f14"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 0.17; const vz = vzorZaveru(), pos = (d * 26) % 300; for (let y = -300 + pos; y < H; y += 300) for (let x = -300 + pos; x < W; x += 300) ctx.drawImage(vz, x, y); ctx.globalAlpha = 1;
+  // karta s běžícím videem
+  const kv = skok((d - 0.12) / 0.32), kw = 860, kh = 484;
+  if (d > 0.12) {
+    ctx.save(); ctx.translate(W / 2 + (1 - kv) * 700, 610); ctx.rotate(-0.02 + (1 - kv) * 0.16 + Math.sin(d * 1.6) * 0.006);
+    ctx.shadowColor = "rgba(60,30,0,.55)"; ctx.shadowBlur = 60; ctx.shadowOffsetY = 22; ctx.fillStyle = "#fff"; obdelnik(ctx, -kw / 2 - 12, -kh / 2 - 12, kw + 24, kh + 24, 30); ctx.fill(); ctx.shadowColor = "transparent";
+    obdelnik(ctx, -kw / 2, -kh / 2, kw, kh, 20); ctx.clip(); ctx.fillStyle = "#111"; ctx.fillRect(-kw / 2, -kh / 2, kw, kh);
+    if (el) { const sw = el.videoWidth || el.width, sh = el.videoHeight || el.height; if (sw && sh) { const m = Math.max(kw / sw, kh / sh), vw = kw / m, vh = kh / m; ctx.drawImage(el, (sw - vw) / 2, (sh - vh) / 2, vw, vh, -kw / 2, -kh / 2, kw, kh); } }
+    ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.fillRect(-kw / 2, kh / 2 - 10, kw, 10); ctx.fillStyle = "#f00"; ctx.fillRect(-kw / 2, kh / 2 - 10, kw * (0.12 + 0.5 * orez(d / osa.zaver)), 10);
+    ctx.restore();
+  }
+  // výzva: řádky vyjedou zespodu
+  const radky = radkyZaveru(reel); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.font = `900 100px ${PISMO_Z}`; const v = Math.min(128, ...radky.map((q) => (900 / Math.max(1, ctx.measureText(q).width)) * 100));
+  radky.forEach((q, i) => {
+    const e = ven((d - 0.3 - i * 0.13) / 0.14); if (d < 0.3 + i * 0.13) return;
+    ctx.save(); ctx.globalAlpha = 0.4 + 0.6 * e; ctx.font = `900 ${v}px ${PISMO_Z}`; ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(70,36,0,.75)"; ctx.shadowBlur = v * 0.16; ctx.shadowOffsetY = v * 0.06;
+    ctx.fillText(q, W / 2, 1080 + i * v * 1.04 + (1 - e) * v * 0.32); ctx.restore();
+  });
+  // červené tlačítko s názvem kanálu
+  const t0 = 0.3 + radky.length * 0.13, kanal = String(reel.zaver?.text2 ?? "DENÍK HOKEJE").toUpperCase();
+  if (d >= t0 && kanal) {
+    const k = skok((d - t0) / 0.22), y = 1080 + (radky.length - 1) * v * 1.04 + 130; let vk = 66; ctx.font = `900 ${vk}px ${PISMO_Z}`; vk = Math.min(vk, (690 / ctx.measureText(kanal).width) * vk); ctx.font = `900 ${vk}px ${PISMO_Z}`;
+    const tw = ctx.measureText(kanal).width, sir = tw + 176, vys = 124, puls = 1 + 0.018 * Math.sin((d - t0) * 5.2);
+    ctx.save(); ctx.translate(W / 2, y); ctx.scale(k * puls, k * puls); ctx.shadowColor = "rgba(255,20,30,.75)"; ctx.shadowBlur = 46; ctx.fillStyle = "#f4111d"; obdelnik(ctx, -sir / 2, -vys / 2, sir, vys, 26); ctx.fill(); ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#fff"; obdelnik(ctx, -sir / 2 + 34, -31, 86, 62, 17); ctx.fill(); ctx.fillStyle = "#f4111d"; ctx.beginPath(); ctx.moveTo(-sir / 2 + 65, -17); ctx.lineTo(-sir / 2 + 65, 17); ctx.lineTo(-sir / 2 + 95, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.fillText(kanal, -sir / 2 + 142, vk * 0.36); ctx.restore();
+  }
+  ctx.restore();
+  if (volno) kresliVolno(ctx, osa, 130);
+}
+function kresliVolno(ctx, osa, y) {
+  ctx.save(); ctx.setLineDash([18, 14]); ctx.lineWidth = 4; ctx.strokeStyle = "#ffd400"; ctx.fillStyle = "rgba(0,0,0,.6)"; obdelnik(ctx, 110, y, W - 220, 150, 24); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#ffd400"; ctx.textAlign = "center"; ctx.font = `700 38px ${PISMO}`; ctx.fillText(`🎙 Místo pro voice-over · ${osa.zaver.toFixed(1)} s`, W / 2, y + 66);
+  ctx.fillStyle = "#fff"; ctx.font = `500 28px ${PISMO}`; ctx.fillText("Jen v editoru, v exportu nebude", W / 2, y + 114); ctx.restore();
 }
 function kresliZaver(ctx, reel, d, barvy, osa, volno) {
   const k = skok((d + 1 / FPS) / 0.13), z = reel.zaver || {};
@@ -345,11 +445,7 @@ function kresliZaver(ctx, reel, d, barvy, osa, volno) {
   text(maly, 1118, vm, "#fff");
   radky.forEach((r, i) => text(r, 1118 + v * 0.98 + i * v * 0.94, v, barvy.zaver));
   ctx.restore();
-  if (volno) {
-    ctx.save(); ctx.setLineDash([18, 14]); ctx.lineWidth = 4; ctx.strokeStyle = "#ffd400"; ctx.fillStyle = "rgba(0,0,0,.6)"; obdelnik(ctx, 110, 300, W - 220, 150, 24); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#ffd400"; ctx.textAlign = "center"; ctx.font = `700 38px ${PISMO}`; ctx.fillText(`🎙 Místo pro voice-over · ${osa.zaver.toFixed(1)} s`, W / 2, 366);
-    ctx.fillStyle = "#fff"; ctx.font = `500 28px ${PISMO}`; ctx.fillText("Jen v editoru, v exportu nebude", W / 2, 414); ctx.restore();
-  }
+  if (volno) kresliVolno(ctx, osa, 300);
 }
 
 // ------------------------------------------------- výřez podle hráčů --
@@ -532,6 +628,10 @@ async function smichej(p, reel, osa, zdroj, { hlas = null, hudba = null } = {}) 
   if (osa.ceny?.length && reel.cinknuti !== false && window.DHTitulky) {
     try { const cink = await window.DHTitulky.cinknuti(48000); for (const t of osa.ceny) stopy.push({ buffer: cink, od: Math.max(0, t - 0.03), delka: Math.min(cink.duration, osa.celkem - t), hlasitost: 0.6, nabeh: 0.001, dobeh: 0.08 }); } catch { /* bez cinknutí */ }
   }
+  // pop u každého slova (stejný zvuk jako v Reels, včetně vlastního nahraného)
+  if (osa.popy?.length && reel.sfxTitulky !== false && window.DHTitulky?.hraje("pop")) {
+    try { const pop = await window.DHTitulky.zvukTitulku("pop", 48000); for (const t of osa.popy) stopy.push({ buffer: pop, od: t, delka: Math.min(pop.duration, osa.celkem - t), hlasitost: 0.32, nabeh: 0.001, dobeh: 0.03 }); } catch { /* bez popu */ }
+  }
   return A().smichej({ celkem: osa.celkem, stopy, hudba: hudba ? { ...hudba, utlumOd: osa.konecReci, utlum: 0.45 } : null });
 }
 
@@ -607,5 +707,5 @@ function srt(osa) {
   return osa.skupiny.map((g, i) => `${i + 1}\n${c(g.od)} --> ${c(g.do)}\n${g.slova.map((w) => w.text).join(" ")}\n`).join("\n");
 }
 
-window.DHLongformObraz = { W, H, FPS, BARVY, nactiPisma, presneRezy, osaReelu, casZdroje, casSNahradou, rychlostV, skupiny, kresliSnimek, kresliKartu, analyzujZabery, tvare, okno, drahaVyrezu, vyrezVCase, smichej, exportuj, srt };
+window.DHLongformObraz = { Y_BUSTA, jePodcast, W, H, FPS, BARVY, nactiPisma, presneRezy, osaReelu, casZdroje, casSNahradou, rychlostV, skupiny, kresliSnimek, kresliKartu, analyzujZabery, tvare, okno, drahaVyrezu, vyrezVCase, smichej, exportuj, srt };
 })();
