@@ -970,6 +970,21 @@
   .lf-sekce > summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; } .lf-sekce > summary::-webkit-details-marker { display: none; } .lf-sekce > summary::after { content: "+"; font: 700 24px Inter, sans-serif; color: var(--muted); } .lf-sekce[open] > summary::after { content: "–"; } .lf-sekce > summary h2 { margin: 0; } .lf-sekce[open] > summary { margin-bottom: 12px; }
   .lf-usek { display: grid; gap: 10px; margin-bottom: 12px; } .lf-usek select { width: 100%; }
   .lf-slova { display: flex; flex-wrap: wrap; gap: 8px 0; margin-bottom: 12px; } .lf-skupina { display: inline-flex; flex-wrap: wrap; border-right: 2px solid var(--line-2); padding-right: 5px; margin-right: 5px; } .lf-slova button { border: 0; background: none; color: #ddd; font: 600 15px Inter, sans-serif; padding: 7px 6px; border-radius: 7px; cursor: pointer; } .lf-slova button:hover { background: #222; } .lf-slova .zv { color: #ff6b70; font-weight: 800; } .lf-slova .on { outline: 2px solid #fff; }
+  /* Růst: klidné plochy bez stínů a štítků */
+  #rustObsah { display: grid; gap: 16px; } #rustObsah .card { box-shadow: none; background: var(--card); } #rustObsah .btn::after, .rs-dlg .btn::after { display: none; }
+  .rs-menu { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; } .rs-menu button { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 10px 14px; font: 600 15px Inter, sans-serif; cursor: pointer; } .rs-menu button:hover { color: #fff; } .rs-menu button.on { color: #fff; border-color: var(--red-hot); }
+  #rustObsah .dva, .rs-dlg .dva { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .rs-hlava { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .rs-hlava h2 { margin: 0; } .rs-hlava select { width: auto; }
+  .rs-radek { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); } .rs-radek b { display: block; overflow-wrap: anywhere; } .rs-radek small { color: var(--muted); }
+  .rs-body { font: 800 26px/1 var(--nadpis); text-align: center; font-variant-numeric: tabular-nums; } .rs-body.malo { color: #8a8a8a; } .rs-body small { display: block; font: 500 11px Inter, sans-serif; margin-top: 4px; }
+  .rs-video { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); } .rs-video img, .rs-video .rs-bez { width: 128px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #222; display: block; } .rs-video a { color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; } .rs-video a:hover { text-decoration: underline; } .rs-video small { display: block; color: var(--muted); margin-top: 3px; } .rs-video .radek { margin-top: 8px; gap: 8px; }
+  .rs-dlg { width: min(720px, calc(100vw - 20px)); } #rustForm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 0; } #rsZprava { flex: 1 0 100%; margin: 0; } #rustForm h3, #rustObsah h3 { margin: 10px 0 10px; font: 700 16px Inter, sans-serif; }
+  .rs-krit { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 4px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .rs-krit input[type=range] { width: 100%; grid-column: 1; min-height: 28px; } .rs-krit input[type=number] { grid-column: 2; grid-row: 1 / 3; text-align: center; font-weight: 700; } .rs-krit p { grid-column: 1 / -1; margin: 0; font-size: 13.5px; color: #bdbdbd; } .rs-krit p a { color: #ddd; }
+  .rs-krit .rs-pouzit { background: none; border: 0; padding: 0; color: #fff; text-decoration: underline; cursor: pointer; font: inherit; } .rs-nazev { font: 600 15px Inter, sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .rs-soucet { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 -20px; padding: 14px 20px; background: var(--card); border-top: 1px solid var(--line-2); } .rs-soucet strong { font: 800 24px/1 var(--nadpis); margin-right: auto; } .rs-soucet strong small { font: 500 13px Inter, sans-serif; color: var(--muted); }
+  .rs-upoz { border-left: 3px solid var(--red-hot); padding: 4px 0 4px 14px; } .rs-upoz p { margin: 0 0 6px; } .rs-vahy { display: grid; gap: 8px; max-width: 460px; } .rs-vahy label { display: grid; grid-template-columns: 1fr 84px; align-items: center; font: 500 15px Inter, sans-serif; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .rs-cisla { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 0; } .rs-cisla div { border-top: 1px solid var(--line-2); padding-top: 10px; } .rs-cisla dt { color: var(--muted); font-size: 13px; } .rs-cisla dd { margin: 2px 0 0; font: 800 22px/1.2 var(--nadpis); } .rs-navod { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; } .rs-navod code { background: #222; padding: 1px 6px; border-radius: 4px; }
+  @media (max-width: 600px) { .rs-radek { grid-template-columns: 48px minmax(0, 1fr); gap: 10px 12px; } .rs-radek .rs-akce { grid-column: 2; } .rs-video { grid-template-columns: 96px minmax(0, 1fr); } .rs-video img, .rs-video .rs-bez { width: 96px; } #rustObsah .card { padding: 16px; } .rs-soucet .btn { flex: 1; } .rs-soucet strong { flex: 1 0 100%; } }
   .lf-tity { display: grid; gap: 6px; margin: 8px 0 12px; } .lf-tit { display: flex; gap: 8px; align-items: center; } #lfObsah .lf-tit input { flex: 1; min-width: 0; margin: 0; padding: 9px 11px; font-size: 16px; } .lf-titcas { flex: 0 0 58px; border: 0; background: #1b1b1b; color: #aaa; border-radius: 8px; padding: 9px 4px; font: 600 12px Inter, sans-serif; cursor: pointer; } .lf-titcas:hover { color: #fff; } #lfObsah .lf-thumb { grid-template-columns: 128px 1fr; border-top: 0; } .lf-thumb canvas, .lf-thumb .lf-prazdno { width: 128px !important; height: 72px !important; }
   .lf-slovo { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; background: #0d0d0d; border-radius: 12px; padding: 12px; margin-bottom: 12px; }
   .lf-polozka { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); } .lf-polozka canvas, .lf-prazdno { width: 72px; height: 72px; border-radius: 10px; background: #26282e; display: grid; place-items: center; font: 900 28px Rubik, sans-serif; color: #777; } .lf-polozka small { display: block; margin: 2px 0 8px; } .lf-polozka select { width: auto; }
@@ -1278,7 +1293,8 @@
     <button type="button" class="tab" data-tab="ytstats"><svg class="ik"><use href="#i-ytstats"/></svg><span class="tab-txt"><span>YT Analytics</span><em>YT data</em><small>výkon videí a kanálu</small></span></button>
     <div class="skupina">Organizace</div>
     <button type="button" class="tab" data-tab="plan"><svg class="ik"><use href="#i-plan"/></svg><span class="tab-txt"><span>Plán publikace</span><em>Plán</em><small>týden a zásobník nápadů</small></span><span class="odznak" data-plan-pocet></span></button>
-    <button type="button" class="tab" data-tab="profil"><svg class="ik"><use href="#i-profil"/></svg><span class="tab-txt"><span>Růst a ManyChat</span><em>Růst</em><small>ManyChat, plán 30 dní, bio</small></span></button>
+    <button type="button" class="tab" data-tab="rust"><svg class="ik"><use href="#i-ytstats"/></svg><span class="tab-txt"><span>Růst</span><em>Růst</em><small>náměty, duplicity, data z YouTube</small></span></button>
+    <button type="button" class="tab" data-tab="profil"><svg class="ik"><use href="#i-profil"/></svg><span class="tab-txt"><span>ManyChat a profil</span><em>ManyChat</em><small>ManyChat, plán 30 dní, bio</small></span></button>
     <button type="button" class="tab" data-tab="koncepty"><svg class="ik"><use href="#i-koncepty"/></svg><span class="tab-txt"><span>Koncepty</span><em>Koncepty</em><small>uložená rozpracovaná práce</small></span><span class="odznak" id="kPocet"></span></button>
     <div class="skupina">Nastavení</div>
     <button type="button" class="tab" data-tab="styl"><svg class="ik"><use href="#i-styl"/></svg><span class="tab-txt"><span>Můj styl a AI</span><em>Nastavení</em><small>hashtagy, výzvy, AI klíč</small></span></button>
@@ -1302,6 +1318,7 @@
   <section id="zalozkaStatistiky" hidden data-zalozka="statistiky"><div id="statistikyObsah"></div></section>
   <section id="zalozkaViral" hidden data-zalozka="viral"><div id="viralObsah"></div></section>
   <section id="zalozkaPromo" hidden data-zalozka="promo"><div id="promoObsah"></div></section>
+  <section id="zalozkaRust" hidden data-zalozka="rust"><div id="rustObsah"></div></section>
   <section id="zalozkaProfil" hidden data-zalozka="profil"><div id="manychatObsah"></div><div id="profilObsah"></div></section>
   <section id="zalozkaStories" hidden data-zalozka="stories"><div id="storiesObsah"></div></section>
   <section id="zalozkaHudba" hidden data-zalozka="hudba"><div id="hudbaObsah"></div></section>
@@ -1995,6 +2012,7 @@
     <div class="list-odkazy">
       <button type="button" class="list-odkaz" data-jdi="temata"><svg class="ik"><use href="#i-temata"/></svg>Najít téma s AI</button>
       <button type="button" class="list-odkaz" data-jdi="promo"><svg class="ik"><use href="#i-promo"/></svg>Promo hráče (fire grafika)</button>
+      <button type="button" class="list-odkaz" data-jdi="rust"><svg class="ik"><use href="#i-ytstats"/></svg>Růst: náměty na YouTube</button>
       <button type="button" class="list-odkaz" data-jdi="miniatury"><svg class="ik"><use href="#i-miniatura"/></svg>YouTube miniatura (Thumbnail Factory)</button>
       <button type="button" class="list-odkaz" data-jdi="youtube"><svg class="ik"><use href="#i-youtube"/></svg>YouTube Studio – nahrát a publikovat</button>
       <button type="button" class="list-odkaz" data-jdi="viral"><svg class="ik"><use href="#i-mozek"/></svg>Virální potenciál videa (AI)</button>
@@ -2043,6 +2061,7 @@
     </form>
   </div>
 </dialog>
+<dialog class="dlg rs-dlg" id="rustDialog" aria-label="Námět na video"><div class="dlg-telo" id="rustForm"></div></dialog>
 <div class="toasty" id="toasty" aria-live="polite"></div>
 
 <script src="sablony.js?v=20261125c"></script>
@@ -2059,12 +2078,14 @@
 <script src="reels-hlas.js?v=20261227d"></script>
 <script src="titulky-styly.js?v=20261228c"></script>
 <script src="reels-render.js?v=20261228b"></script>
-<script src="reels-zabery.js?v=20261212e"></script>
+<script src="reels-zabery.js?v=20261228a"></script>
 <script src="reels.js?v=20261228b"></script>
 <script src="longform-jadro.js?v=20261227d"></script>
 <script src="longform-obraz.js?v=20261228d"></script>
 <script src="longform.js?v=20261228b"></script>
-<script src="plan.js?v=20261126i"></script>
+<script src="rust-jadro.js?v=20261228a"></script>
+<script src="plan.js?v=20261228a"></script>
+<script src="rust.js?v=20261228a"></script>
 <script src="stats.js?v=20261222a"></script>
 <script src="prehled.js?v=20261125c"></script>
 <script src="yt-ulozeni.js?v=20261125c"></script>
@@ -2080,6 +2101,6 @@
 <script src="yt-analytics.js?v=20261125c"></script>
 <script src="schranka.js?v=20261206b"></script>
 <script src="viral.js?v=20261227d"></script>
-<script src="shell.js?v=20261227a"></script>
+<script src="shell.js?v=20261228a"></script>
 </body>
 </html>

@@ -486,3 +486,10 @@ pip install -r requirements-dev.txt
 ```bash
 python -m pytest -q
 ```
+
+## Růst (YouTube)
+
+- `web/rust-jadro.js` jsou výpočty (medián, násobek, skóre, duplicity), `web/rust.js` obrazovka. Náměty jsou položky Plánu publikace a zůstávají v prohlížeči.
+- `.github/workflows/yt-data.yml` jednou denně spustí `tools/yt_data.py` a uloží veřejná data do větve `data-youtube` (`youtube/kanaly.json`, `videa.json`, `snimky/RRRR-MM.json`). Nasazení webu tím nespouští.
+- Klíč: GitHub → Settings → Secrets and variables → Actions → `YOUTUBE_API_KEY` (jen YouTube Data API v3). Do kódu ani do aplikace nepatří. Celý postup je v aplikaci v Růst → Nastavení.
+- Testy: `node --test tests/rust.test.js` a `python3 -m pytest tests/test_yt_data.py`.

@@ -61,6 +61,12 @@ function zmen(id, zmeny) {
   uloz();
 }
 
+// YouTube námět jde do výroby, jen když má dost bodů nebo napsaný důvod (pravidla drží sekce Růst).
+function smiDal(p, stav) {
+  if (p.format !== "youtube" || stav === "napad" || (p.stav && p.stav !== "napad")) return true;
+  return window.DHRust?.smiDal ? window.DHRust.smiDal(p) : true;
+}
+
 function smaz(id) {
   polozky = polozky.filter((x) => x.id !== id);
   uloz();
@@ -202,6 +208,8 @@ function zFormulare() {
 function ulozFormular() {
   const data = zFormulare();
   if (!data.nazev) { $("#plNazev").focus(); return null; }
+  const pred = upravovana && polozky.find((x) => x.id === upravovana);
+  if (!smiDal({ ...(pred || { stav: "napad" }), nazev: data.nazev, format: data.format }, data.stav)) data.stav = "napad";
   let p;
   if (upravovana) { zmen(upravovana, data); p = polozky.find((x) => x.id === upravovana); }
   else p = pridej(data);
@@ -235,6 +243,7 @@ function propojKoncept(typ, konceptId) {
 
 async function vytvor(p) {
   if (!p) return;
+  if (!smiDal(p, "rozpracovano")) return;
   if (p.stav === "napad") zmen(p.id, { stav: "rozpracovano" });
   if (p.konceptId) {
     try {
@@ -299,7 +308,7 @@ function init() {
     if (d.planNovy !== undefined) upravit({ datum: d.planNovy, cas: d.planCas || "" });
     else if (d.plStav) {
       const p = polozky.find((x) => x.id === d.plStav);
-      if (p) zmen(p.id, { stav: PORADI[(PORADI.indexOf(p.stav) + 1) % PORADI.length] });
+      if (p && smiDal(p, "rozpracovano")) zmen(p.id, { stav: PORADI[(PORADI.indexOf(p.stav) + 1) % PORADI.length] });
     } else if (d.plTvor) vytvor(polozky.find((x) => x.id === d.plTvor));
     else if (d.plUprav) upravit(polozky.find((x) => x.id === d.plUprav));
     else if (d.plPosun !== undefined) { posun = d.plPosun === "0" ? 0 : posun + Number(d.plPosun); vykresli(); }
@@ -340,6 +349,6 @@ function init() {
   vykresli();
 }
 
-window.DHPlan = { pridej, upravit, propojKoncept, polozky: () => polozky.slice(), nadchazejici, STAVY, FORMATY };
+window.DHPlan = { pridej, zmen, smaz, upravit, propojKoncept, polozky: () => polozky.slice(), nadchazejici, STAVY, FORMATY };
 init();
 })();

@@ -1,0 +1,61 @@
+name: Data z YouTube pro sekci Růst
+
+# Jednou denně stáhne veřejná data dlouhých videí sledovaných kanálů a uloží je do větve „data-youtube“.
+# Samostatná větev: denní zápis nespouští nasazení webu a nemíchá se do historie aplikace.
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      pridat:
+        description: "Přidat kanál (@jméno, odkaz nebo ID). Prázdné = jen stáhnout data"
+        required: false
+        default: ""
+      odebrat:
+        description: "Přestat sledovat kanál (ID začínající UC). Stažená data zůstanou"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yt-data
+  cancel-in-progress: false
+
+jobs:
+  stahni:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Připravit větev s daty
+        run: |
+          stav=0
+          git ls-remote --exit-code --heads origin data-youtube > /dev/null || stav=$?
+          if [ "$stav" = 0 ]; then
+            git fetch --depth 1 origin data-youtube
+            git worktree add -B data-youtube data FETCH_HEAD
+          elif [ "$stav" = 2 ]; then
+            git worktree add --orphan -b data-youtube data
+          else
+            echo "::error::GitHub teď neodpovídá, data zůstala beze změny."; exit 1
+          fi
+      - name: Stáhnout data
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          PRIDAT_KANAL: ${{ inputs.pridat }}
+          ODEBRAT_KANAL: ${{ inputs.odebrat }}
+        run: python3 tools/yt_data.py data/youtube
+      # uloží se i to, co se stáhlo, když jeden z kanálů selhal
+      - name: Uložit do repozitáře
+        if: ${{ !cancelled() }}
+        working-directory: data
+        run: |
+          [ -d youtube ] || { echo "Není co uložit."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add youtube
+          git diff --cached --quiet && { echo "Beze změny."; exit 0; }
+          git commit -q -m "Data z YouTube $(date -u +%F)"
+          git push origin data-youtube

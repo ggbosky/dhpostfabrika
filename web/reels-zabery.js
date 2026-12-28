@@ -558,5 +558,5 @@ async function pridejZVysledku(projekt, v) {
   return projekt.klipy[id];
 }
 
-window.DHReelsZabery = { nactiCCzYouTube, ghToken, GH_KLIC, importujKVysledku, hledejYouTubeBezKlice, hledejWebBezKlice, hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
+window.DHReelsZabery = { gh, ghRepo, nactiCCzYouTube, ghToken, GH_KLIC, importujKVysledku, hledejYouTubeBezKlice, hledejWebBezKlice, hledejFotkyReels, JAZYKY, hledejCommons, hledejArchiv, hledejYouTube, hledejWebAI, hledejProScenu, relevance, importujSoubor, pridejZVysledku, metaVidea, ytKlic, casyZPopisu, isoDelka };
 })();
