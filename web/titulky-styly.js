@@ -308,7 +308,7 @@ function cinknutiSynt(sr = 48000) {
 
 // vlastní zvuky: uživatel si nahraje MP3/WAV (pop, klíčové slovo, whoosh, cinknutí) – uloží se jen v tomhle prohlížeči
 const SFX_KLIC = "dhpf_sfx_vlastni";
-const SFX_DRUHY = { pop: "Pop (naskočení titulku)", klic: "Klíčové slovo", whoosh: "Whoosh (střih)", cink: "Cinknutí (cena)" };
+const SFX_DRUHY = { pop: "Pop (naskočení slova)", klic: "Klíčové slovo navíc", whoosh: "Whoosh (střih)", cink: "Cinknutí (cena)" };
 const vlastniZvuky = () => { try { return JSON.parse(localStorage.getItem(SFX_KLIC) || "{}"); } catch { return {}; } };
 async function vlastniZvuk(druh) {
   const z = vlastniZvuky()[druh], U = window.DHReelsUloziste, A = window.DHReelsHlas;
@@ -334,20 +334,22 @@ async function zvukTitulku(druh, sr = 48000) {
 }
 // varianty vyrobených zvuků – uživatel si v appce vybere číslo, které se mu líbí
 const SFX_VARIANTY = {
-  pop: ["Kapka", "Bublina", "Ťuk", "Klik", "Bez zvuku (jako podcasty)"],
-  klic: ["Třpyt", "Ding", "Bum", "Švih", "Cvak (jako podcasty)"],
-  whoosh: ["Klasik", "Rychlý", "Hluboký", "Swoosh + bum", "Sub dum + švih (jako podcasty)"],
+  pop: ["Kapka", "Bublina", "Ťuk", "Klik", "Bez zvuku", "Podcast pop"],
+  klic: ["Třpyt", "Ding", "Bum", "Švih", "Cvak", "Bez zvuku"],
+  whoosh: ["Klasik", "Rychlý", "Hluboký", "Swoosh + bum", "Sub dum + švih", "Bez zvuku"],
   cink: ["Pokladna", "Mince"],
 };
-const VAR_KLIC = "dhpf_sfx_varianta";
+const VAR_KLIC = "dhpf_sfx_varianta_2";
 const vybraneVarianty = () => { try { return JSON.parse(localStorage.getItem(VAR_KLIC) || "{}"); } catch { return {}; } };
-// výchozí = zvuky naměřené z podcastových shortek: malá slova bez zvuku, velké slovo „cvak“, střih „sub dum“
-const VYCHOZI_VARIANTA = { pop: 5, klic: 5, whoosh: 5, cink: 1 };
+// výchozí jako podcastové shortky: krátký pop u každého slova, žádný další zvuk u zlatých slov ani na střihu
+const VYCHOZI_VARIANTA = { pop: 6, klic: 6, whoosh: 6, cink: 1 };
+const TICHO = { pop: 5, klic: 6, whoosh: 6 };
+const hraje = (druh) => !!vlastniZvuky()[druh] || varianta(druh) !== TICHO[druh];
 const varianta = (druh) => { const v = +vybraneVarianty()[druh]; return v >= 1 && v <= SFX_VARIANTY[druh].length ? v : VYCHOZI_VARIANTA[druh]; };
 // o kolik dřív před střihem zvuk začíná (sub dum musí trefit přesně střih)
 const predstihWhoosh = () => ([0.28, 0.16, 0.48, 0.34, 0.02][varianta("whoosh") - 1] ?? 0.28);
 function nastavVariantu(druh, v) { const x = vybraneVarianty(); x[druh] = v; localStorage.setItem(VAR_KLIC, JSON.stringify(x)); }
-const DELKY = { pop: [0.18, 0.15, 0.2, 0.06, 0.01], klic: [0.18, 0.75, 0.6, 0.2, 0.06], whoosh: [0.5, 0.28, 0.8, 0.85, 0.36], cink: [1, 0.9] };
+const DELKY = { pop: [0.18, 0.15, 0.2, 0.06, 0.01, 0.06], klic: [0.18, 0.75, 0.6, 0.2, 0.06, 0.01], whoosh: [0.5, 0.28, 0.8, 0.85, 0.36, 0.01], cink: [1, 0.9] };
 
 function zvukSynt(druh, sr = 48000, v = varianta(druh)) {
   const klicCache = `${druh}${v}`;
@@ -384,7 +386,12 @@ function zvukSynt(druh, sr = 48000, v = varianta(druh)) {
     else if (k === "whoosh2") { const g = sum(0, 0.28, "bandpass", 800, 6000, 1.1, 1, 0.16, [-0.7, 0.7]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(1, 0.15); g.gain.exponentialRampToValueAtTime(0.0001, 0.28); }
     else if (k === "whoosh3") { const g = sum(0, 0.8, "lowpass", 150, 1600, 1.6, 1, 0.5, [-0.3, 0.3]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(1.3, 0.48); g.gain.exponentialRampToValueAtTime(0.0001, 0.8); }
     else if (k === "whoosh4") { const g = sum(0, 0.38, "bandpass", 500, 5000, 1.2, 1, 0.34, [-0.6, 0.6]); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.9, 0.34); g.gain.exponentialRampToValueAtTime(0.0001, 0.4); ton("sine", 110, 40, 0.34, 0.85, 1, out, 0.6); }
-    else if (k === "pop5") { /* ticho */ }
+    else if (k === "pop5" || k === "klic6" || k === "whoosh6") { /* ticho */ }
+    else if (k === "pop6") { // suchý krátký pop: tón rychle klesne z ~1,1 kHz na ~560 Hz a do 10 ms zmizí
+      const o = ctx.createOscillator(); o.type = "sine"; o.frequency.setValueAtTime(1080, 0); o.frequency.setTargetAtTime(560, 0, 0.003);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, 0); g.gain.linearRampToValueAtTime(1, 0.0006); g.gain.setTargetAtTime(0, 0.0006, 0.0025);
+      o.connect(g).connect(out); o.start(0); o.stop(0.04);
+    }
     else if (k === "klic5") { // krátký ostrý cvak: šum 3,5–11 kHz, doznění ~15 ms, drobné tělo kolem 2,5 kHz
       const n = hluk(0.05), hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 3500; hp.Q.value = 0.7;
       const pk = ctx.createBiquadFilter(); pk.type = "peaking"; pk.frequency.value = 8000; pk.Q.value = 1.1; pk.gain.value = 9;
@@ -696,7 +703,7 @@ function kresliPodcast(ctx, kus, lokal, zvyraznit = true) {
 }
 
 window.DHTitulky = {
-  ZLATA, kresliPodcast, zlataSlova, predstihWhoosh, PODCAST, zvukTitulku, VEDLEJSI, SFX_VARIANTY, varianta, nastavVariantu, SFX_DRUHY, vlastniZvuky, vlastniZvuk, nastavVlastniZvuk, smazVlastniZvuk, zvukSynt, cinknutiSynt,
+  ZLATA, kresliPodcast, zlataSlova, predstihWhoosh, PODCAST, zvukTitulku, VEDLEJSI, SFX_VARIANTY, varianta, nastavVariantu, hraje, SFX_DRUHY, vlastniZvuky, vlastniZvuk, nastavVlastniZvuk, smazVlastniZvuk, zvukSynt, cinknutiSynt,
   ZELENA, KREMOVA, PISMO_CENA, PISMO_MISTO, STRED_X, MAX_SIRKA,
   oznac, nactiPisma, nactiVlajku, pripravTexty, kresliMisto, kresliSpendlik, stitkyMist, cinknuti, vyvaz, startySlov, barvaSlova, kresliPop, kresliBox,
 };

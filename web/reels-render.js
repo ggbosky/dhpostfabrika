@@ -727,7 +727,9 @@ function casySfxTitulku(p, osa) {
       const tok = String(kus.text || "").split(/[ \t\n]+/).filter(Boolean);
       const zn = T.oznac(tok), st = T.startySlov(kus, tok.length, zn.map((z) => z.t));
       const t0 = seg.od + kus.od;
-      if (t0 < konec) out.pop.push(t0);
+      // styl Podcast: pop u každého slova, přesně když naskočí; ostatní styly: jednou na titulek
+      if (vz.titulkyStyl === "podcast") { for (const x of st) if (seg.od + x < konec) out.pop.push(seg.od + x); }
+      else if (t0 < konec) out.pop.push(t0);
       // u stylu Podcast cvakne každé velké zlaté slovo (začátek zlatého úseku); jinak označená slova a čísla
       const zl = (vz.titulkyStyl === "podcast") ? T.zlataSlova(tok, zn, vz.zvyrazneni !== false) : tok.map((w) => vz.zvyrazneni !== false && (/\*/.test(w) || /\d/.test(w)));
       tok.forEach((w, i) => {
@@ -738,9 +740,11 @@ function casySfxTitulku(p, osa) {
       });
     }
   }
-  const blizko = (t, v) => v.some((x) => Math.abs(x - t) < 0.18);
-  out.pop = T.varianta("pop") === 5 && !T.vlastniZvuky().pop ? [] : out.pop.filter((t) => !blizko(t, ceny));
-  out.klic = out.klic.filter((t) => !blizko(t, ceny) && !blizko(t, out.pop));
+  const podcast = vz.titulkyStyl === "podcast";
+  const blizko = (t, v, mez = 0.18) => v.some((x) => Math.abs(x - t) < mez);
+  out.pop = T.hraje("pop") ? out.pop.filter((t, i, v) => !blizko(t, ceny, podcast ? 0.06 : 0.18) && (i === 0 || t - v[i - 1] > 0.05)) : [];
+  out.klic = T.hraje("klic") ? out.klic.filter((t) => !blizko(t, ceny) && (podcast || !blizko(t, out.pop))) : [];
+  if (!T.hraje("whoosh")) out.whoosh = [];
   return out;
 }
 const textyReelu = (p) => (p.sceny || []).flatMap((s) => (s.titulky || []).map((k) => k.text));
