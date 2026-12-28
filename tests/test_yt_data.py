@@ -94,7 +94,7 @@ def test_stazeni_strankovani_a_filtr(server, tmp_path):
     assert len(videa) == 121 and not {"k01", "k02"} & {v["id"] for v in videa}
     t = next(v for v in videa if v["id"] == "t01")
     assert t["lajky"] is None and t["zhlednuti"] == 100 and t["delka"] == 754 and t["kanal"] == TM and t["nahled"]
-    assert len(snimky) == 1 and len(snimky[0]["zhlednuti"]) == 121
+    assert len(snimky) == 1 and len(snimky[0]["zhlednuti"]) == 120 and "t01" not in snimky[0]["zhlednuti"]  # historie jen u vlastního kanálu
     assert [k["moje"] for k in kanaly] == [True, False]
     # klíč jen v hlavičce, nikde jinde
     assert all(k == KLIC and KLIC not in cesta for k, cesta in server["hlavicky"])
@@ -122,6 +122,12 @@ def test_vypadek_jednoho_kanalu_neztrati_data(server, tmp_path):
     assert kod == 1 and "limit" in vystup and KLIC not in vystup
     assert {v["id"] for v in videa} == {"d01", "t01"} and "limit" in kanaly[1]["chyba"] and "chyba" not in kanaly[0]
     assert set(snimky[-1]["zhlednuti"]) == {"d01"}
+
+
+def test_vypadek_vlastniho_kanalu_ulozi_ostatni(server, tmp_path):
+    server["videa"] = {DH: [], TM: [video("t01")]}
+    assert spust(server, tmp_path)[0] == 1
+    assert [v["id"] for v in cti(tmp_path)[1]] == ["t01"] and cti(tmp_path)[2] == []
 
 
 def test_prazdna_odpoved_je_chyba(server, tmp_path):

@@ -7,7 +7,8 @@ v hlavičce, takže se nedostane do adresy, chybové hlášky ani do uložených
 Výstup (složka z prvního argumentu):
   kanaly.json            sledované kanály (přidání/odebrání: PRIDAT_KANAL, ODEBRAT_KANAL)
   videa.json             poslední známý stav každého videa; video, které zmizí z YouTube, tu zůstane
-  snimky/RRRR-MM.json    denní snímky zhlédnutí, jen se přidávají
+  snimky/RRRR-MM.json    denní snímky zhlédnutí vlastního kanálu, jen se přidávají
+                         (cizí kanály ne: podmínky YouTube API nedovolují schovávat cizí statistiky přes 30 dní)
 
 Použití:  YOUTUBE_API_KEY=... python3 tools/yt_data.py data/youtube
 """
@@ -173,6 +174,7 @@ def main():
     c_snimky = os.path.join(slozka, "snimky", f"{ted:%Y-%m}.json")
     kanaly, videa = nacti(c_kanaly, None) or [dict(k) for k in VYCHOZI_KANALY], nacti(c_videa, {"videa": []})["videa"]
     snimky, dnes, chyby = nacti(c_snimky, []), {}, []
+    zmena = False
 
     try:
         uprav_kanaly(kanaly, os.environ.get("PRIDAT_KANAL", ""), os.environ.get("ODEBRAT_KANAL", ""))
@@ -187,7 +189,9 @@ def main():
             if not nova:
                 raise Chyba("YouTube nevrátilo žádné dlouhé video, starší data zůstala beze změny")
             videa = sluc(videa, nova, k["id"], cas)
-            dnes.update({v["id"]: v["zhlednuti"] for v in nova if v["zhlednuti"] is not None})
+            zmena = True
+            if k.get("moje"):
+                dnes.update({v["id"]: v["zhlednuti"] for v in nova if v["zhlednuti"] is not None})
             k["stazeno"] = cas
             k.pop("chyba", None)
             print(f"{k['nazev']}: {len(nova)} dlouhých videí.")
@@ -196,6 +200,7 @@ def main():
             chyby.append(f"{k.get('nazev') or k['vstup']}: {e}")
     if dnes:
         uloz(c_snimky, snimky + [{"cas": cas, "zhlednuti": dnes}])
+    if zmena:
         uloz(c_videa, {"verze": 1, "aktualizovano": cas, "videa": videa})
     uloz(c_kanaly, kanaly)
     for ch in chyby:
