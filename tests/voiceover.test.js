@@ -33,3 +33,8 @@ test("historie: stejná odpověď a první záběr do 90 dní", () => {
   const o = (odpoved, prvni) => V.opakovani(h, { odpoved, prvni }, ted).length; assert.equal(o("hartford  WHALERS", null), 1); assert.equal(o("Quebec Nordiques", { klic: "k2", od: 0 }), 0); assert.equal(o("Jágr, Hartford Whalers", { klic: "k1", od: 13 }), 2); assert.equal(o("Jágr", { klic: "k1", od: 20 }), 0);
   assert.equal(V.shodaNazvu("sestřih Hartforda Whalers 1986", "Hartford Whalers"), 1); assert.equal(V.shodaNazvu("Jágr gól", "Dominik Hašek"), 0);
 });
+test("jedno video pod celým voiceoverem: začátek, délka a opakování", () => {
+  assert.deepEqual(V.podklad(60, 12.5, 14.84), { od: 12.5, do: 27.34, smycka: 0 }); const konec = V.podklad(20, 18, 14.84); assert.ok(Math.abs(konec.od - 5.11) < 0.001 && konec.do <= 20 && !konec.smycka, "začátek se posune, aby video stačilo");
+  const k = V.podklad(5, 3, 14.84); assert.equal(k.od, 0); assert.ok(Math.abs(k.smycka - 4.95) < 0.001);
+  for (let t = 0; t < 14.84; t += 1 / 30) { const x = V.casPodkladu(k, t); assert.ok(x >= k.od && x < k.do); } assert.ok(Math.abs(V.casPodkladu(k, 6) - 1.05) < 0.001); assert.equal(V.casPodkladu({ od: 2, do: 9, smycka: 0 }, 3), 5); assert.equal(V.casPodkladu({ od: 2, do: 9, smycka: 0 }, 50), 8.98);
+});

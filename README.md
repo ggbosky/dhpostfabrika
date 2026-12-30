@@ -109,6 +109,7 @@ Mapa `brand/svet.json`: Natural Earth 1 : 50 mil. (volné dílo) přes world-atl
 
 Záložka **Reels → Z voiceoveru**: vybrat nahrávku → napsat odpověď (do videa se nepíše) → vybrat záběry → schválit náhled → export.
 
+- Dva způsoby: **jedno video přes celý reel** (vybere se, od které vteřiny; kratší se opakuje) nebo **střídat záběry** na začátcích vět. Videa i fotky vždy vyplní celou výšku.
 - Titulky, SFX, míchání i export jsou stejné funkce jako u longformu (`longform-obraz.js`). `voiceover.js` jim jen podá skládaný zdroj: zvuk voiceoveru a střih z víc klipů bez původního zvuku.
 - Nahrávky jsou v `web/brand/hadanka-*.mp3`, jejich přesný text a časy slov ve `web/voiceover-jadro.js`. „Zaniklý tým“ zatím nahrávku nemá, jde nahrát v aplikaci (do 15 s).
 - Historie hlídá stejnou odpověď a stejný první záběr 90 dní. Všechno zůstává v prohlížeči.

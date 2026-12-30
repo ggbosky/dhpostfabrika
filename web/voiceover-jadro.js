@@ -66,6 +66,11 @@ function prirad(sloty, zabery, stare = []) {
   });
   return out;
 }
+// Jedno video pod celým voiceoverem: od zvolené vteřiny dál, kratší se opakuje. Začátek se posune tak, aby se video nemuselo zbytečně opakovat.
+function podklad(delka, od, celkem) {
+  const z = +Math.max(0, Math.min(od || 0, Math.max(0, delka - celkem - 0.05))).toFixed(2), usek = Math.min(celkem, delka - z - 0.05); return { od: z, do: +(z + usek).toFixed(3), smycka: usek < celkem - 0.05 ? +usek.toFixed(3) : 0 };
+}
+const casPodkladu = (z, t) => (z.smycka ? z.od + (Math.max(0, t) % z.smycka) : Math.min(z.do - 0.02, z.od + Math.max(0, t)));
 const opakovaneSceny = (ids, zabery) => { const m = new Map(zabery.map((z) => [z.id, z.scena])), s = ids.map((id) => m.get(id)); return s.map((x, i) => (x && s.indexOf(x) !== i ? i : -1)).filter((i) => i >= 0); };
 
 // ------------------------------------------------------ odpověď a historie --
@@ -83,5 +88,5 @@ function opakovani(historie, { odpoved, prvni }, ted = Date.now()) {
   return out;
 }
 
-window.DHVoiceoverJadro = { NAHRAVKY, MAX_NAHRAVKA, MIN_ZABER, MAX_ZABER, nahravka, vadaNahravky, slova, zlomy, zacatkyVet, planStrihu, silaZaberu, kousky, vejde, prirad, opakovaneSceny, odpovedi, shodaNazvu, klicKlipu, opakovani };
+window.DHVoiceoverJadro = { NAHRAVKY, MAX_NAHRAVKA, MIN_ZABER, MAX_ZABER, nahravka, vadaNahravky, slova, zlomy, zacatkyVet, planStrihu, silaZaberu, kousky, vejde, prirad, podklad, casPodkladu, opakovaneSceny, odpovedi, shodaNazvu, klicKlipu, opakovani };
 })();
