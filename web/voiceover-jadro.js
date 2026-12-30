@@ -48,7 +48,7 @@ function planStrihu(zacatky, celkem) {
 
 // ---------------------------------------------------------------- záběry --
 // z = záběr z analýzy longformu. Tma, nápis a výzva k odběru stahují dolů, velký obličej a hráč v obraze nahoru.
-const silaZaberu = (z) => Math.round(40 + Math.min(0.3, z.detail || 0) * 160 + (z.auto?.rezim === "vyplnit" ? 15 : 0) - (z.tma || 0) * 50 - (z.napis ? 40 : 0) - (z.vyzva ? 80 : 0));
+const silaZaberu = (z) => Math.round(40 + Math.min(0.3, z.detail || 0) * 160 + (z.auto?.rezim === "vyplnit" && z.auto.jiste !== false ? 15 : 0) - (z.tma || 0) * 50 - (z.napis ? 40 : 0) - (z.vyzva ? 80 : 0));
 // Dlouhý nepřerušený záběr se nabídne po kouscích, které jsou od sebe dost daleko. "scena" říká, že jde pořád o tentýž záběr.
 function kousky(klipId, z, i) {
   const out = []; for (let od = z.od + 0.06, k = 0; z.do - od >= MIN_ZABER && k < 6; od += 6, k++) out.push({ id: `${klipId}:${i}:${k}`, klip: klipId, scena: `${klipId}:${i}`, od: +od.toFixed(3), do: +Math.min(z.do - 0.04, od + MAX_ZABER + 1).toFixed(3), sila: silaZaberu(z) - k, napis: !!z.napis || !!z.vyzva, auto: z.auto });

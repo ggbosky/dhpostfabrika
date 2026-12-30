@@ -55,7 +55,7 @@ const platno = () => Object.assign(document.createElement("canvas"), { width: W,
 // Jeden snímek 9:16 z klipu: výřez podle hráčů stejný jako u longformu, fotka se pomalu přibližuje.
 function kresliKlip(ctx, s, el, t) {
   if (!el) return; const z = s.zaber;
-  if (z.foto) { const k = (t - s.od) / Math.max(0.1, s.do - s.od), sirka = el.width / el.height; if (sirka > 1.1) O.kresliZaber(ctx, el, { rezim: "rozmazane", x: 0.5 }); else ctx.drawImage(el, ...O.vypln(el, 0.5, 0.35, 1.02 + 0.07 * k), 0, 0, W, H); return; }
+  if (z.foto) { const k = (t - s.od) / Math.max(0.1, s.do - s.od), x = z.x ?? 0.5; ctx.drawImage(el, ...O.vypln(el, x, 0.35, 1.02 + 0.07 * k), 0, 0, W, H); return; }
   O.kresliZaber(ctx, el, O.vyrezVCase({ zabery: [z] }, casVKlipu(s, t)));
 }
 class Skladany {
@@ -81,7 +81,7 @@ class Skladany {
 function sestava() {
   const n = nahravka(), slova = V.slova(n, pauza()), D = celkem(), s = sloty();
   const projekt = { styl: "podcast", barva: "cervena", slova, delka: D, nazev: n.nazev };
-  const reel = { useky: [{ w0: slova[0].id, w1: slova.at(-1).id, od: 0, do: D }], texty: {}, zlomy: V.zlomy(n), zvyrazneni: window.DHLongform.zvyraznena(slova), fotky: [], karty: [], zabery: [], bezZaveru: true, zaver: { hlas: false }, sfxTitulky: p.sfx };
+  const reel = { useky: [{ w0: slova[0].id, w1: slova.at(-1).id, od: 0, do: D }], texty: {}, zlomy: V.zlomy(n), zvyrazneni: window.DHLongform.zvyraznena(slova), fotky: [], karty: [], zabery: [], strihy: s.map((x) => x.od), bezZaveru: true, zaver: { hlas: false }, sfxTitulky: p.sfx };
   return { projekt, reel, sloty: s, zdroj: new Skladany(hlasy[p.nahravka].buffer, n, pauza(), s), osa: O.osaReelu(projekt, reel, 0) };
 }
 
@@ -101,7 +101,7 @@ function zmena({ prirad = false } = {}) { p.schvaleno = false; p.exportovano = f
 function vzorky(delka) { if (delka <= 45) return [[0, delka]]; return Array.from({ length: 6 }, (_, i) => { const a = delka * (0.06 + 0.15 * i); return [+a.toFixed(2), +Math.min(delka, a + 7).toFixed(2)]; }); }
 async function analyzuj(id) {
   const k = klip(id); if (k.zabery?.length) return; const o = await otevriKlip(id);
-  if (o.img) { k.zabery = [{ id: `${id}:0:0`, klip: id, scena: `${id}:0`, od: 0, do: 60, foto: true, sila: 45, napis: false }]; return; }
+  if (o.img) { const m = Math.min(1, 640 / Math.max(o.img.width, o.img.height)), c = Object.assign(document.createElement("canvas"), { width: Math.round(o.img.width * m), height: Math.round(o.img.height * m) }); c.getContext("2d").drawImage(o.img, 0, 0, c.width, c.height); const f = (await O.tvare(c).catch(() => []))[0]; k.zabery = [{ x: f ? +((f.x0 + f.x1) / 2).toFixed(3) : 0.5, id: `${id}:0:0`, klip: id, scena: `${id}:0`, od: 0, do: 60, foto: true, sila: 45, napis: false }]; return; }
   k.delka = o.zdroj.delka; const nalez = [], v = vzorky(o.zdroj.delka);
   for (const [i, [a, b]] of v.entries()) nalez.push(...await O.analyzujZabery(o.zdroj, a, b, (t, c) => stav(`${k.nazev}: hledám hráče v záběrech`, c == null ? null : (i + c) / v.length)));
   k.zabery = nalez.flatMap((z, i) => V.kousky(id, z, i));

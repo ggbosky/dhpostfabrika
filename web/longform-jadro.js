@@ -383,16 +383,20 @@ const SCHEMA_OBOHAT = obj({
   nazev: T, popisek: T, hashtagy: pole(T),
   zvyraznit: pole(I),
   jmena: pole(obj({ slovo: I, jmeno: T, typ: { type: "string", enum: ["hrac", "klub"] } })),
-  karty: pole(obj({ typ: { type: "string", enum: ["cislo", "porovnani", "zebricek", "osa", "petka"] }, veta: I, titul: T, podtitul: T, levy: T, pravy: T, radky: pole(CISLO_S_VETOU) })),
+  hook: T, otazka: T,
+  karty: pole(obj({ typ: { type: "string", enum: ["cislo", "mapa", "porovnani", "zebricek", "osa", "petka"] }, veta: I, titul: T, levy: T, pravy: T, radky: pole(CISLO_S_VETOU), mista: pole(obj({ nazev: T, clanek: T })) })),
 });
 async function obohatAI(V, slovaReelu, useky, nazev) {
   const r = await AI().gemini({
     system: `Připravuješ grafiku ke krátkému hokejovému videu kanálu „Deník hokeje“. Pracuj jen s tím, co v textu zazní. Nic nevymýšlej.
 - zvyraznit: čísla slov, která mají svítit barevně (jména, čísla, silné výrazy). Asi každé čtvrté slovo.
 - jmena: hráči a kluby, u kterých pomůže fotka nebo logo. slovo = číslo prvního slova jména, jmeno = celé jméno v 1. pádě (např. „Dominik Hašek“).
-- karty: 0–3 karty se statistikou, jen když v textu opravdu jsou čísla nebo pořadí. veta = číslo věty, ve které údaj zazní. Každé číslo musí v textu doslova zaznít.
-  cislo = jedno velké číslo (radky[0]: hodnota, popisek) · porovnani = dva hráči (levy, pravy, radky s hodnota a hodnota2) · zebricek = popisek a hodnota · osa = časová osa (hodnota = rok, popisek = co se stalo, max 4 slova) · petka = hokejová pětka (6 řádků: popisek = LK, C, PK, LO, PO, B; hodnota = příjmení).
-  Nepoužitá textová pole nech prázdná.
+- hook: velký titulek přes první 3 vteřiny. 3–7 slov, nejvýš 45 znaků, česky, bez emoji. Pojmenuj konkrétní spor, zvrat nebo křivdu z téhle části a nech otevřenou otázku. Musí být pravdivý podle textu, neopakuj doslova první větu a nepiš fráze typu „tohle nečekáš“. Pointu (1–3 slova za sebou) dej mezi *hvězdičky*.
+- otazka: otázka do závěru, na kterou divák dostane odpověď v celém videu, nejvýš 32 znaků. Když taková z textu neplyne, nech prázdné.
+- karty: 0–4 grafiky, které divákovi něco UKÁŽOU. Jen opakovat větu nebo dát do obrazu nedůležité číslo je chyba, to radši žádnou. Střídej druhy. veta = číslo věty, ve které údaj zazní. Každé číslo musí v textu doslova zaznít.
+  mapa = cesta nebo přesun (mista: odkud, kam; jen jedno, když odkud nezazní). nazev = česky v 1. pádě, clanek = přesný název článku o tom městě na anglické Wikipedii, např. „Odessa, Texas“.
+  cislo = číslo, které je pointou věty (radky[0]: hodnota jen číslicemi, popisek = jednotka ve správném tvaru, např. „hodin cesty“, „gólů“, nejvýš 3 slova) · porovnani = dva hráči (levy, pravy, radky s hodnota a hodnota2) · zebricek = popisek a hodnota · osa = časová osa (hodnota = rok, popisek = co se stalo, max 4 slova) · petka = hokejová pětka (6 řádků: popisek = LK, C, PK, LO, PO, B; hodnota = příjmení).
+  titul jen u žebříčku (čí statistika to je), nejvýš 24 znaků. Nepoužitá pole nech prázdná.
 - nazev: krátký úderný název reelu, max 45 znaků, bez emoji.
 - popisek: 2–3 krátké věty, na konci otázka do komentářů. hashtagy: 3–5.
 ${AI().COPY ? "Styl popisku: věcný, vyprávěcí, bez frází." : ""}`,
@@ -422,7 +426,7 @@ function cisloZazni(cislo, text) {
   return false;
 }
 // Ověří všechna čísla karty. Vrací { ok, body: [{ cislo, ok, kde }] }; kde = věta z longformu nebo zadaný zdroj.
-const poleKarty = (k) => (k.typ === "petka" ? [] : (k.radky || []).flatMap((r) => [r.hodnota, r.hodnota2]).concat((k.radky || []).map((r) => cisla(r.popisek).join(" ")), cisla(k.titul), cisla(k.podtitul)));
+const poleKarty = (k) => (k.typ === "petka" || k.typ === "mapa" ? [] : (k.radky || []).flatMap((r) => [r.hodnota, r.hodnota2]).concat((k.radky || []).map((r) => cisla(r.popisek).join(" ")), cisla(k.titul), cisla(k.podtitul)));
 function overKartu(karta, V, reelVety = null) {
   const zdrojOk = !!karta.zdrojOvereno && /^https?:\/\/\S+\.\S+/.test(karta.zdrojUrl || "");
   const body = [];
@@ -442,7 +446,11 @@ function overKartu(karta, V, reelVety = null) {
       body.push({ cislo: r.hodnota, ok: zazni || zdrojOk, kde: zazni ? "zaznělo v longformu" : zdrojOk ? karta.zdrojUrl : "jméno v longformu nezaznělo a chybí ověřený zdroj" });
     }
   }
-  const prazdna = !(karta.radky || []).some((r) => String(r.hodnota || "").trim());
+  if (karta.typ === "mapa") {
+    const cely = ` ${norm(V.map((v) => v.text).join(" "))} `, Tit = window.DHTitulky, zname = new Set(Tit ? V.flatMap((v) => Tit.oznac(v.slova.map((w) => w.text)).map((z) => z.misto?.nazev).filter(Boolean)) : []);
+    for (const m of karta.mista || []) { const q = norm(m.nazev).split(" ")[0], zazni = zname.has(m.nazev) || (q.length > 2 && cely.includes(` ${q.slice(0, Math.max(3, q.length - 2))}`)), bod = !!window.DHGrafika?.bodMapy(m); body.push({ cislo: m.nazev, ok: (zazni || !!m.rucne) && bod, kde: !bod ? "místo jsem na mapě nenašel" : !zazni ? (m.rucne ? "zadáno ručně" : "místo v longformu nezaznělo") : m.zdroj || "zaznělo v longformu" }); }
+  }
+  const prazdna = karta.typ === "mapa" ? !(karta.mista || []).length : !(karta.radky || []).some((r) => String(r.hodnota || "").trim());
   return { ok: !prazdna && body.length > 0 && body.every((b) => b.ok), body, prazdna };
 }
 // Karty bez AI: jen doslova to, co zazní („333 zápasů zakončených bitkou“, „204 gólů, 402 asistencí“).
@@ -450,6 +458,7 @@ const JEDNOTKY = /^(gól|branek|brank|asistenc|bod|zápas|zásah|titul|pohár|cu
 function kartyPravidla(vetyReelu) {
   const out = [];
   for (const v of vetyReelu) {
+    const mapa = window.DHGrafika?.mapaVety(v); if (mapa) { out.push(mapa); continue; }
     const nal = [];
     v.slova.forEach((w, i) => {
       const c = cisla(w.text)[0];
@@ -464,7 +473,7 @@ function kartyPravidla(vetyReelu) {
     });
     const jmeno = jmenaZeSlov(v.slova)[0]?.text;
     if (nal.length >= 2) out.push({ typ: "zebricek", slovo: nal[0].slovo.id, titul: "V číslech", podtitul: "", radky: nal.map(({ hodnota, popisek }) => ({ hodnota, popisek })), jmeno });
-    else if (nal.length === 1 && +nal[0].hodnota >= 5) out.push({ typ: "cislo", slovo: nal[0].slovo.id, titul: "", podtitul: "", radky: [{ hodnota: nal[0].hodnota, popisek: nal[0].popisek }], jmeno });
+    else if (nal.length === 1 && +nal[0].hodnota >= (/titul|pohár|cup|medail/iu.test(nal[0].popisek) ? 2 : 5)) out.push({ typ: "cislo", slovo: nal[0].slovo.id, titul: "", podtitul: "", radky: [{ hodnota: nal[0].hodnota, popisek: nal[0].popisek }], jmeno });
   }
   return out;
 }

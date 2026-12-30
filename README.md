@@ -93,12 +93,17 @@ kontroverzního místa. Postup: nahrát → opravit přepis → vybrat háček �
 - **Vstup:** MP4 nebo MOV, volitelně SRT, fotky (`dominik-hasek.jpg`) a hudba. Video zůstává v počítači a čte se po částech.
 - **Přepis:** Whisper large-v3-turbo v prohlížeči (první stažení asi 560 MB, potom z mezipaměti). Potřebuje Chrome nebo Edge s WebGPU.
 - **Výběr:** s AI klíčem podle významu, bez něj podle pravidel. AI vrací jen čísla vět, text se bere vždy z přepisu.
-- **Čísla na kartách:** jen když v longformu zazní, nebo s odkazem na zdroj a ručním potvrzením. Jiná karta se do videa nedostane.
+- **Obraz:** každý záběr vyplní celých 9:16, výřez sleduje hráče. Celek a přiblížení se střídají na střizích a na začátku vět (jde vypnout ve Výřezu).
+- **Hook a CTA:** v každém reelu je hook přes první 3 vteřiny (celý už na prvním snímku) a závěr s výzvou. Oboje se dá přepsat v kroku Upravit.
+- **Doplňková grafika** (`longform-grafika.js`): mapa s cestou, ciferník, puky/poháry/dresy podle počtu, velké číslo, souboj, časová osa, přehled, sestava. Číslo i místo
+  musí v longformu zaznít, jinak je potřeba zdroj a ruční potvrzení (u mapy ruční zadání místa). Kilometry na mapě se počítají ze souřadnic, je to vzdálenost vzdušnou čarou.
+- **Starší reely** se při otevření s připojeným videem převedou na nový vzhled. Střih, titulky a fotky zůstanou, původní karty jsou uložené v projektu.
 - **Fotky:** jen skutečné, z Wikipedie s volnou licencí (autor se doplní do popisku) nebo vlastní. Aplikace je jen vyřízne.
 - **Závěr:** 3–6 s, voice-over se uloží jako výchozí pro další reely. Export dá i verzi bez něj.
 - **Export:** 1080×1920, 30 fps, H.264 + AAC. Videa jsou i v historii Reels.
 
 Knihovny z CDN: mediabunny (MPL-2.0), transformers.js (Apache-2.0), YOLOS-tiny (Apache-2.0), MediaPipe BlazeFace (Apache-2.0).
+Mapa `brand/svet.json`: Natural Earth 1 : 50 mil. (volné dílo) přes world-atlas (ISC), souřadnice měst z Wikipedie.
 
 ### 🎙️ Reels z voiceoveru
 
@@ -288,7 +293,8 @@ dhpostfabrika/
 │   ├── reels-hlas.js   český hlas Piper TTS, mikrofon, mix zvuku
 │   ├── longform.js     Reels z longformu – postup a editor
 │   ├── longform-jadro.js   čtení videa, přepis, výběr háčků, ověření čísel, fotky
-│   ├── longform-obraz.js   výřez 9:16, titulky, karty, závěr, export
+│   ├── longform-grafika.js doplňková grafika, mapa a hook
+│   ├── longform-obraz.js   výřez 9:16, titulky, závěr, export
 │   ├── voiceover.js    Reels z voiceoveru – postup, náhled, export
 │   ├── voiceover-jadro.js  nahrávky s textem a časy, plán střihu, historie
 │   ├── reels-ulozeni.js projekty a média v IndexedDB
